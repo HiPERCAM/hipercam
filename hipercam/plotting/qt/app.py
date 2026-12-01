@@ -79,19 +79,11 @@ def get_app(offscreen=False):
 
     import pyqtgraph as pg
 
-    try:
-        import numba  # noqa: F401
-
-        have_numba = True
-    except Exception:
-        have_numba = False
-
     pg.setConfigOptions(
         antialias=False,
         imageAxisOrder="row-major",
         background="w",
         foreground="k",
-        useNumba=have_numba,
         enableExperimental=_flag("HIPERCAM_PLOT_EXPERIMENTAL", False),
     )
 

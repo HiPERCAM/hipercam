@@ -44,10 +44,8 @@ Techniques taken from an earlier benchmark of candidate backends
 (`plot_bench/bench_display.py`, "pyqtgraph-fast"): convert float images
 straight to ARGB32 with a parallel kernel into a buffer wrapped by a
 QImage, and draw light curves without pyqtgraph's per-point scatter
-machinery. The image tables below were measured with a numba kernel; it
-was then replaced by C++ (`hipercam/plotting/display.cpp`, pybind11 and
-std::thread, like hipercam's other extensions), which is as fast without
-the extra dependency. Measured with `bench_draw.py` / `bench_draw_lc.py` on a Retina
+machinery. The conversion kernel is C++ (`hipercam/plotting/display.cpp`,
+pybind11 and std::thread, like hipercam's other extensions). Measured with `bench_draw.py` / `bench_draw_lc.py` on a Retina
 display (device pixel ratio 2), drawing only (no server), medians:
 
 | image frame (update + paint) | ImageItem | FastImageItem | FastImageItem, every pixel |
@@ -57,18 +55,18 @@ display (device pixel ratio 2), drawing only (no server), medians:
 | 5 CCDs, raster | 17.7 ms | 5.0 ms | 6.4 ms |
 | 5 CCDs, OpenGL | 19.6 ms | 8.6 ms | 16.4 ms |
 
-With the C++ conversion in place of numba: 1 CCD 4.0 ms, 5 CCDs 4.2 ms
+With the final C++ conversion kernel: 1 CCD 4.0 ms, 5 CCDs 4.2 ms
 (raster).
 
 FastImageItem samples every n-th pixel down to the screen resolution (as
 PGPLOT's pggray did) rather than averaging. The conversion itself, for a
 2048 x 1024 image:
 
-| every n-th pixel | C++ (used) | numba | numpy (fallback) |
-|---|---|---|---|
-| 1 | 0.15 ms | 0.20 ms | 7.4 ms |
-| 2 | 0.21 ms | 0.12 ms | 1.5 ms |
-| 4 | 0.09 ms | 0.10 ms | 0.34 ms |
+| every n-th pixel | C++ (used) | numpy (fallback) |
+|---|---|---|
+| 1 | 0.15 ms | 7.4 ms |
+| 2 | 0.21 ms | 1.5 ms |
+| 4 | 0.09 ms | 0.34 ms |
 
 Light curves, reduce layout (5 panels, 5 series), one point added per
 series per update, at 50,000 points per series:

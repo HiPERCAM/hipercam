@@ -12,7 +12,6 @@ scipy = "*"
 matplotlib = "*"
 cython = "*"
 sep = "*"
-numba = "*"
 websocket-client = "*"
 trm-pgplot = {path = "/home/astro/phsaap/code/Python/pgplot"}
 astropy = "*"

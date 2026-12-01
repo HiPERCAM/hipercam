@@ -144,10 +144,6 @@ your O/S package manager.
          a Qt backend. In opensuse for instance the package
          python3-matplotib-qt5 enables the Qt5Agg backend.
 
-  numba :
-        Another package along with Cython to support faster numerics. Uses
-        "just-in-time" compilation of selected routines.
-
   numpy :
          Python's numerical data package. Highly likely you will have
          it.
