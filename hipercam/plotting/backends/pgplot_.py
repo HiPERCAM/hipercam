@@ -1,0 +1,348 @@
+"""
+PGPLOT backend (requires trm.pgplot).
+
+This reproduces the drawing sequences of the original hipercam PGPLOT code
+(hipercam.pgp and the light curve 'Panel' class formerly in
+hipercam.reduction) so that plots look as they always have. The one
+deliberate difference is that line width and style are set explicitly for
+everything drawn, rather than leaking from one plot element to the next.
+
+PGPLOT draws immediately; it cannot remove items once drawn. Image panels
+are therefore simply painted over by the next image. XY panels keep their
+data so that the whole device can be erased and re-drawn when plot limits
+change, as the original light-curve plotting did.
+"""
+
+import time
+
+import numpy as np
+from trm import pgplot as pg
+
+from ...core import CIS
+from ..base import Device, ImagePanel, XYPanel, Series
+from ..buffers import SeriesData
+from ..layout import grid_shape
+from ..primitives import Polyline, Circle, Arrow, Markers, Text
+from ..scaling import ccd_image
+from ..style import Params
+
+INTERACTIVE = ("xs", "xw", "xwin", "xserve")
+
+
+def _f32(a):
+    return np.ascontiguousarray(a, dtype=np.float32)
+
+
+class PgplotDevice(Device):
+    def __init__(self, spec, kind, width, height):
+        from ... import pgp
+
+        self.interactive = kind in INTERACTIVE
+        self._dev = pgp.Device(spec)
+        if width > 0 and height > 0:
+            pg.pgpap(width, height / width)
+        self._buffered = False
+        self._xypanels = []
+        self._dirty = False
+        self._extra_ci = {}
+        self._closed = False
+
+    # colour handling: CIS indices are set up by pgp.Device; any other
+    # colours given as RGB are assigned spare indices
+    def _ci(self, colour):
+        if isinstance(colour, (tuple, list)):
+            colour = tuple(colour)
+            if colour not in self._extra_ci:
+                ci = len(CIS) + len(self._extra_ci)
+                pg.pgscr(ci, *colour)
+                self._extra_ci[colour] = ci
+            return self._extra_ci[colour]
+        return int(colour)
+
+    def _select(self):
+        """Selects the device, starting buffering if not already."""
+        self._dev.select()
+        if not self._buffered:
+            pg.pgbbuf()
+            self._buffered = True
+
+    def _flush(self):
+        if self._buffered:
+            self._dev.select()
+            pg.pgebuf()
+            self._buffered = False
+
+    def image_panels(self, titles, nx, xlo, xhi, ylo, yhi):
+        P = Params
+        self._select()
+        nx, ny = grid_shape(len(titles), nx)
+        pg.pgsubp(nx, ny)
+        panels = []
+        for n, title in enumerate(titles):
+            pg.pgsci(P["axis.ci"])
+            pg.pgsch(P["axis.number.ch"])
+            pg.pgenv(xlo, xhi, ylo, yhi, 1, 0)
+            pg.pgsci(P["axis.label.ci"])
+            pg.pgsch(P["axis.label.ch"])
+            pg.pglab("X", "Y", title)
+            panels.append(PgplotImagePanel(self, n % nx + 1, n // nx + 1))
+        return panels
+
+    def xy_panels(self, specs, xlabel=""):
+        P = Params
+        self._select()
+
+        # standard viewport, with room for the labels
+        pg.pgsch(max(P["axis.label.ch"], P["axis.number.ch"]))
+        pg.pgvstd()
+        xv1, xv2, yv1, yv2 = pg.pgqvp()
+        total = sum(spec.height for spec in specs)
+        scale = (yv2 - yv1) / total
+
+        # work from the bottom up; only the bottom panel has X numbers / label
+        panels = []
+        ylo = yv1
+        for n, spec in enumerate(reversed(specs)):
+            yhi = ylo + scale * spec.height
+            bottom = n == 0
+            panels.append(
+                PgplotXYPanel(
+                    self, (xv1, xv2, ylo, yhi), xlabel if bottom else "", spec.ylabel,
+                    "bcnst" if bottom else "bcst", "bcnst",
+                    spec.x1, spec.x2, spec.y1, spec.y2,
+                )
+            )
+            ylo = yhi
+        panels.reverse()
+        self._xypanels = panels
+        for panel in panels:
+            panel.plot()
+        return panels
+
+    def _draw(self, prims):
+        """Draws primitives in the current panel."""
+        for p in prims:
+            if isinstance(p, Polyline):
+                pg.pgsci(self._ci(p.ci))
+                pg.pgslw(int(p.lw))
+                pg.pgsls(int(p.ls))
+                pg.pgline(_f32(p.x), _f32(p.y))
+            elif isinstance(p, Circle):
+                pg.pgsfs(2)
+                pg.pgsci(self._ci(p.ci))
+                pg.pgslw(int(p.lw))
+                pg.pgsls(int(p.ls))
+                pg.pgcirc(p.x, p.y, p.r)
+            elif isinstance(p, Arrow):
+                pg.pgsci(self._ci(p.ci))
+                pg.pgslw(int(p.lw))
+                pg.pgsls(1)
+                pg.pgarro(p.x1, p.y1, p.x2, p.y2)
+            elif isinstance(p, Markers):
+                pg.pgsci(self._ci(p.ci))
+                pg.pgsch(p.ch)
+                pg.pgslw(1)
+                pg.pgpt(_f32(p.x), _f32(p.y), int(p.symbol))
+            elif isinstance(p, Text):
+                pg.pgsci(self._ci(p.ci))
+                pg.pgsch(p.ch)
+                pg.pgslw(int(p.lw))
+                pg.pgptxt(p.x, p.y, p.angle, p.fjust, p.text)
+            else:
+                raise TypeError(f"unrecognised primitive {p!r}")
+        pg.pgslw(1)
+        pg.pgsls(1)
+
+    def _replot(self):
+        """Erases the device and re-draws all XY panels."""
+        self._select()
+        pg.pgeras()
+        for panel in self._xypanels:
+            panel.plot()
+            for series in panel._series:
+                series._draw(0)
+            self._draw(panel._overlays)
+        self._dirty = False
+
+    def refresh(self):
+        if self._xypanels:
+            if self._dirty:
+                self._replot()
+            else:
+                for panel in self._xypanels:
+                    for series in panel._series:
+                        if series._ndrawn < len(series._data):
+                            panel.select()
+                            series._draw(series._ndrawn)
+        self._flush()
+
+    def idle(self, seconds):
+        self.refresh()
+        if seconds > 0:
+            time.sleep(seconds)
+
+    def close(self):
+        if not self._closed:
+            self.refresh()
+            self._dev.close()
+            self._closed = True
+
+
+class PgplotImagePanel(ImagePanel):
+    def __init__(self, device, ix, iy):
+        self.device = device
+        self.ix = ix
+        self.iy = iy
+
+    def _select(self):
+        self.device._select()
+        pg.pgpanl(self.ix, self.iy)
+
+    def show_ccd(self, ccd, vmin, vmax):
+        P = Params
+        image = ccd_image(ccd)
+        self._select()
+        pg.pgslw(1)
+        pg.pgsls(1)
+        pg.pgsfs(2)
+        for wimg in image.windows:
+            left, right, bottom, top = wimg.extent
+            ny, nx = wimg.data.shape
+            xbin = (right - left) / nx
+            ybin = (top - bottom) / ny
+            tr = [left + xbin / 2, xbin, 0, bottom + ybin / 2, 0, ybin]
+            pg.pggray(wimg.data, vmax, vmin, tr)
+
+            pg.pgsci(P["win.box.ci"])
+            pg.pgrect(left, right, bottom, top)
+            if wimg.label != "":
+                pg.pgsci(P["win.label.ci"])
+                pg.pgsch(P["win.label.ch"])
+                pg.pgptxt(left, bottom, 0, 1.3, wimg.label)
+
+        pg.pgsci(P["ccd.box.ci"])
+        pg.pgrect(0.5, image.nxtot + 0.5, 0.5, image.nytot + 0.5)
+
+    def draw(self, primitives):
+        self._select()
+        self.device._draw(primitives)
+
+    def clear_overlays(self):
+        # PGPLOT cannot remove items; the next image paints over them
+        pass
+
+    def cursor(self, x, y):
+        dev = self.device
+        dev._flush()
+        dev._dev.select()
+        pg.pgpanl(self.ix, self.iy)
+        x, y, key = pg.pgcurs(x, y)
+        return (x, y, key)
+
+
+class PgplotXYPanel(XYPanel):
+    """Reproduces the original light curve 'Panel' class of reduction.py."""
+
+    def __init__(self, device, viewport, xlabel, ylabel, xopt, yopt, x1, x2, y1, y2):
+        self.device = device
+        self.xv1, self.xv2, self.yv1, self.yv2 = viewport
+        self.xlabel = xlabel
+        self.ylabel = ylabel
+        self.xopt = xopt
+        self.yopt = yopt
+        self.x1, self.x2, self.y1, self.y2 = x1, x2, y1, y2
+        self._series = []
+        self._overlays = []
+
+    def _window(self):
+        # avoid invalid limits warnings from PGPLOT
+        x1, x2 = (0, 1) if self.x1 == self.x2 else (self.x1, self.x2)
+        y1, y2 = (0, 1) if self.y1 == self.y2 else (self.y1, self.y2)
+        return x1, x2, y1, y2
+
+    def plot(self):
+        """Draws the axes."""
+        P = Params
+        self.device._select()
+        pg.pgsci(P["axis.ci"])
+        pg.pgsch(P["axis.number.ch"])
+        pg.pgsvp(self.xv1, self.xv2, self.yv1, self.yv2)
+        pg.pgswin(*self._window())
+        pg.pgbox(self.xopt, 0, 0, self.yopt, 0, 0)
+        pg.pgsci(P["axis.label.ci"])
+        pg.pgsch(P["axis.label.ch"])
+        pg.pglab(self.xlabel, self.ylabel, "")
+
+    def select(self):
+        self.device._select()
+        pg.pgsvp(self.xv1, self.xv2, self.yv1, self.yv2)
+        pg.pgswin(*self._window())
+
+    def series(self, dcol, ecol=None, ch=None):
+        s = PgplotSeries(self, dcol, ecol, Params["lc.symbol.ch"] if ch is None else ch)
+        self._series.append(s)
+        return s
+
+    def set_limits(self, x1=None, x2=None, y1=None, y2=None):
+        old = (self.x1, self.x2, self.y1, self.y2)
+        self.x1 = self.x1 if x1 is None else x1
+        self.x2 = self.x2 if x2 is None else x2
+        self.y1 = self.y1 if y1 is None else y1
+        self.y2 = self.y2 if y2 is None else y2
+        if (self.x1, self.x2, self.y1, self.y2) != old:
+            self.device._dirty = True
+
+    def draw(self, primitives):
+        self._overlays += list(primitives)
+        self.device._dirty = True
+
+    def clear_overlays(self):
+        if self._overlays:
+            self._overlays = []
+        self.device._dirty = True
+
+
+class PgplotSeries(Series):
+    def __init__(self, panel, dcol, ecol, ch):
+        self.panel = panel
+        self.dcol = dcol
+        self.ecol = ecol
+        self.ch = ch
+        self._data = SeriesData()
+        self._ndrawn = 0
+
+    def append(self, t, f, fe, symb):
+        self._data.append(t, f, fe, symb)
+
+    def set_data(self, t, f, fe, symb):
+        self._data.set(t, f, fe, symb)
+        self._ndrawn = 0
+        self.panel.device._dirty = True
+
+    def trim(self, tmin):
+        n = len(self._data)
+        self._data.trim(tmin)
+        self._ndrawn = max(0, self._ndrawn - (n - len(self._data)))
+
+    def _draw(self, i0):
+        """Draws points from index i0 onwards in the current panel."""
+        dev = self.panel.device
+        d = self._data
+        t = _f32(d.t[i0:])
+        f = _f32(d.f[i0:])
+        fe = _f32(d.fe[i0:])
+        symb = d.symb[i0:]
+        if len(t):
+            if self.ecol is not None:
+                pg.pgsci(dev._ci(self.ecol))
+                pg.pgerry(t, f - fe, f + fe, 0)
+            pg.pgsci(dev._ci(self.dcol))
+            pg.pgsch(self.ch)
+            for s in np.unique(symb):
+                ok = symb == s
+                pg.pgpt(t[ok], f[ok], int(s))
+        self._ndrawn = len(d)
+
+
+def open_pgplot_device(spec, name, kind, width, height, title):
+    return PgplotDevice(spec, kind, width, height)

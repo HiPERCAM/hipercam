@@ -17,43 +17,8 @@ from . import defect
 __all__ = ("Params", "Device", "pWin", "pWind", "pCcd")
 
 
-# some look-and-feel globals.
-Params = {
-    # axis label character height
-    "axis.label.ch": 1.2,
-    # axis label colour
-    "axis.label.ci": 2,
-    # axis number character height
-    "axis.number.ch": 1.0,
-    # axis colour index
-    "axis.ci": 4,
-    # window box colour index
-    "ccd.box.ci": 7,
-    # window label character height
-    "win.label.ch": 1.2,
-    # window label colour index
-    "win.label.ci": 5,
-    # window box colour index
-    "win.box.ci": 7,
-    # aperture target colour
-    "aper.target.ci": 1,
-    # aperture reference target colour
-    "aper.reference.ci": 3,
-    # aperture sky colour
-    "aper.sky.ci": 2,
-    # aperture label colour
-    "aper.label.ci": 4,
-    # aperture link colour
-    "aper.link.ci": 5,
-    # aperture mask colour
-    "aper.mask.ci": 5,
-    # aperture extra colour
-    "aper.extra.ci": 1,
-    # moderate defect colour
-    "defect.moderate.ci": 8,
-    # severe defect colour
-    "defect.severe.ci": 2,
-}
+# look-and-feel globals, shared with the hipercam.plotting backends
+from .plotting.style import Params
 
 
 class Device(PGdevice):
