@@ -17,6 +17,9 @@ Run them from the repository root with `PYTHONPATH=.` so that the checkout
 * `scenarios.py` — renders the same scenarios through `hipercam.plotting`
   with any backend; `compare.py` diffs/juxtaposes renders with the
   baselines. `pyqtgraph_renders/` holds the pyqtgraph renders.
+* `bench_draw.py`, `bench_draw_lc.py` — drawing costs alone (in-process,
+  on screen) for image and light curve plots, comparing the image items
+  (HIPERCAM_PLOT_IMAGE), dots vs lines (HIPERCAM_PLOT_LC) and OpenGL.
 * `bench_plotting.py` — timings of the new backends (pgplot, pyqtgraph via
   the plot server, pyqtgraph in-process); `server_check.py` exercises the
   plot server. Results are summarised in `RESULTS.md`.

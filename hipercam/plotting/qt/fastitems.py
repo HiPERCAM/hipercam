@@ -1,0 +1,241 @@
+"""
+Fast plot items for pyqtgraph views: a greyscale image item and a "dots"
+item for light curve points, plus min/max decimation.
+
+FastImageItem
+-------------
+
+pyqtgraph's ImageItem converts float data to an ARGB image with
+single-threaded numpy every time it renders (and, with autoDownsample,
+block-averages the full image first). For hipercam's purposes all that is
+needed is "linear levels -> grey", so this item does exactly that in one
+pass, in multi-threaded C++ (the _display_cpp extension; numpy if it is not
+built):
+
+* the image is sampled at (at most) the resolution of the screen: when a
+  window holds more data pixels than device pixels, every n-th pixel is
+  taken, as PGPLOT's pggray does (rather than averaging), so noise looks the
+  same as it did, and only the sampled pixels are read;
+* levels and greyscale (white = low, black = high) are applied in the same
+  pass, writing straight into a buffer that a QImage wraps without copying.
+
+The image is re-sampled when the view zooms or resizes.
+
+DotsItem
+--------
+
+pyqtgraph's ScatterPlotItem keeps Python-level records for every point,
+which makes updating a light curve of tens of thousands of points cost
+tens of milliseconds. Filled-circle markers are drawn instead by
+QPainter.drawPoints with a round-capped pen, from a QPolygonF filled
+directly from numpy, after min/max decimation to the screen resolution.
+"""
+
+import math
+
+import numpy as np
+import pyqtgraph as pg
+import pyqtgraph.functions as fn
+from pyqtgraph.Qt import QtCore, QtGui
+
+try:
+    # C++ (hipercam/plotting/display.cpp): multi-threaded, runs without the GIL
+    from .._display_cpp import to_argb as _to_argb
+
+    HAVE_CPP = True
+
+except ImportError:  # pragma: no cover - extension not built
+
+    def _to_argb(img, sy, sx, lo, scale, out):
+        sub = img[::sy, ::sx]
+        v = np.clip(255.0 - (sub - lo) * scale, 0.0, 255.0).astype(np.uint32)
+        out[...] = np.uint32(0xFF000000) | (v << 16) | (v << 8) | v
+
+    HAVE_CPP = False
+
+
+FORMAT = QtGui.QImage.Format.Format_ARGB32_Premultiplied
+
+
+class FastImageItem(pg.GraphicsObject):
+    """Greyscale image filling 'rect' (data coordinates, row 0 at the
+    bottom). Set the data with set_image(data, vmin, vmax): vmin is shown
+    white, vmax black (vmin > vmax inverts this)."""
+
+    def __init__(self, rect, downsample=True):
+        super().__init__()
+        self.rect = QtCore.QRectF(rect)
+        self.downsample = downsample
+        self.data = None
+        self.lo = 0.0
+        self.scale = 1.0
+        self.buf = None
+        self.qimage = None
+        self.strides = None
+
+    def set_image(self, data, vmin, vmax):
+        if vmax == vmin:
+            vmax = vmin + 1.0
+        self.data = data
+        self.lo = float(vmin)
+        self.scale = 255.0 / (float(vmax) - float(vmin))
+        self._render()
+        self.update()
+
+    def _sample_strides(self):
+        """Data pixels per device pixel, rounded down (>= 1), in x and y."""
+        ny, nx = self.data.shape
+        if not self.downsample:
+            return 1, 1
+        vb = self.getViewBox()
+        if vb is None:
+            return 1, 1
+        # data units per screen pixel (the item has no transform of its own)
+        ux, uy = vb.viewPixelSize()
+        view = self.getViewWidget()
+        dpr = view.devicePixelRatioF() if view is not None else 1.0
+        # device pixels per data unit along x and y
+        px = dpr / ux if ux > 0 else 0.0
+        py = dpr / uy if uy > 0 else 0.0
+        pw = self.rect.width() / nx
+        ph = self.rect.height() / ny
+        sx = max(1, int(1.0 / (px * pw))) if px * pw > 0 else 1
+        sy = max(1, int(1.0 / (py * ph))) if py * ph > 0 else 1
+        return sx, sy
+
+    def _render(self):
+        if self.data is None:
+            return
+        sx, sy = self._sample_strides()
+        self.strides = (sx, sy)
+        ny, nx = self.data.shape
+        shape = ((ny + sy - 1) // sy, (nx + sx - 1) // sx)
+        if self.buf is None or self.buf.shape != shape:
+            self.buf = np.empty(shape, dtype=np.uint32)
+        data = self.data
+        if data.dtype != np.float32 or not data.flags.c_contiguous:
+            data = np.ascontiguousarray(data, dtype=np.float32)
+        _to_argb(data, sy, sx, np.float32(self.lo), np.float32(self.scale), self.buf)
+        # a new QImage each time: OpenGL paint engines cache textures by
+        # QImage, so changing the buffer under an old one could show stale data
+        self.qimage = pg.functions.ndarray_to_qimage(self.buf, FORMAT)
+
+    def viewTransformChanged(self):
+        # called by pyqtgraph when the view zooms / pans / resizes
+        if self.data is not None and self._sample_strides() != self.strides:
+            self._render()
+            self.update()
+
+    def boundingRect(self):
+        return self.rect
+
+    def paint(self, painter, *args):
+        if self.qimage is not None:
+            painter.drawImage(self.rect, self.qimage)
+
+
+def minmax_decimate(t, f, nbucket):
+    """Reduces points (t, f) to at most ~2*nbucket by keeping the minimum and
+    maximum f of each of nbucket runs of consecutive points (the last
+    incomplete run is kept whole). Extremes and outliers survive and the
+    order of the points is preserved (so the result can be drawn as a
+    line)."""
+    n = len(t)
+    if n <= 2 * nbucket:
+        return t, f
+    k = n // nbucket
+    m = k * nbucket
+    ff = f[:m].reshape(nbucket, k)
+    base = np.arange(nbucket) * k
+    imin = base + ff.argmin(axis=1)
+    imax = base + ff.argmax(axis=1)
+    idx = np.empty(2 * nbucket, dtype=np.intp)
+    idx[0::2] = np.minimum(imin, imax)
+    idx[1::2] = np.maximum(imin, imax)
+    idx = np.concatenate((idx, np.arange(m, n)))
+    return t[idx], f[idx]
+
+
+class DotsItem(pg.GraphicsObject):
+    """Round dots of a fixed pixel diameter at (x, y) data positions.
+
+    Each dot is stamped from one pre-rendered pixmap with
+    QPainter.drawPixmapFragments (as pyqtgraph's ScatterPlotItem does
+    internally, without its per-point bookkeeping), which measured more than
+    twice as fast as drawing round points with a wide pen. SVG output draws
+    vector points instead."""
+
+    def __init__(self, colour, size):
+        super().__init__()
+        self.colour = QtGui.QColor(colour)
+        self.size = float(size)
+        self.pen = QtGui.QPen(self.colour)
+        self.pen.setCosmetic(True)
+        self.pen.setWidthF(max(1.0, self.size))
+        self.pen.setCapStyle(QtCore.Qt.PenCapStyle.RoundCap)
+        self.poly = None
+        self.bounds = QtCore.QRectF()
+        self._stamps = {}
+        self._frags = pg.Qt.internals.PrimitiveArray(QtGui.QPainter.PixmapFragment, 10)
+
+    def set_points(self, x, y):
+        self.prepareGeometryChange()
+        if len(x) == 0:
+            self.poly = None
+            self.bounds = QtCore.QRectF()
+        else:
+            self.poly = fn.create_qpolygonf(len(x))
+            arr = fn.ndarray_from_qpolygonf(self.poly)
+            arr[:, 0] = x
+            arr[:, 1] = y
+            x1, x2, y1, y2 = x.min(), x.max(), y.min(), y.max()
+            # pad by the dot size so that whole dots are repainted
+            vb = self.getViewBox()
+            ux, uy = vb.viewPixelSize() if vb is not None else (0.0, 0.0)
+            px, py = self.size * ux, self.size * uy
+            self.bounds = QtCore.QRectF(x1 - px, y1 - py, x2 - x1 + 2 * px, y2 - y1 + 2 * py)
+        self.update()
+
+    def boundingRect(self):
+        return self.bounds
+
+    def _stamp(self, dpr):
+        """Pixmap of one dot at device resolution, and its side in pixels."""
+        if dpr not in self._stamps:
+            side = int(math.ceil(self.size * dpr)) + 2
+            img = QtGui.QImage(side, side, QtGui.QImage.Format.Format_ARGB32_Premultiplied)
+            img.fill(QtCore.Qt.GlobalColor.transparent)
+            p = QtGui.QPainter(img)
+            p.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+            p.setPen(QtCore.Qt.PenStyle.NoPen)
+            p.setBrush(self.colour)
+            d = self.size * dpr
+            p.drawEllipse(QtCore.QRectF((side - d) / 2, (side - d) / 2, d, d))
+            p.end()
+            self._stamps[dpr] = (QtGui.QPixmap.fromImage(img), side)
+        return self._stamps[dpr]
+
+    def paint(self, painter, *args):
+        if self.poly is None:
+            return
+        engine = painter.paintEngine()
+        if engine is not None and engine.type() == QtGui.QPaintEngine.Type.SVG:
+            painter.setPen(self.pen)
+            painter.drawPoints(self.poly)
+            return
+
+        device = painter.device()
+        dpr = device.devicePixelRatioF() if device is not None else 1.0
+        stamp, side = self._stamp(dpr)
+        tr = painter.transform()
+        pts = fn.ndarray_from_qpolygonf(tr.map(self.poly))
+        np.clip(pts, -(2.0**30), 2.0**30, out=pts)  # avoid Qt overflows
+        self._frags.resize(len(pts))
+        frags = self._frags.ndarray()
+        frags[:, 0:2] = pts
+        frags[:, 2:4] = 0.0
+        frags[:, 4:6] = side
+        frags[:, 6:10] = [1 / dpr, 1 / dpr, 0.0, 1.0]
+        painter.resetTransform()
+        painter.drawPixmapFragments(*self._frags.drawargs(), stamp)
+        painter.setTransform(tr)

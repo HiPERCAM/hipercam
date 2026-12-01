@@ -14,14 +14,14 @@ update.
 |---|---|---|
 | PGPLOT, real `/xs` window: time per frame (blocks the program) | 32 ms | 25 ms |
 | pyqtgraph server: program's cost per frame | 1.4 ms | 3.9 ms |
-| pyqtgraph server: time until on screen | 16.6 ms (60 fps, display-limited) | 36 ms |
-| pyqtgraph server, OpenGL on: time until on screen | 16.7 ms | 45 ms |
-| pyqtgraph in-process: time per frame | 10 ms | 13 ms |
+| pyqtgraph server: time until on screen | 9.2 ms (16.6 ms with ImageItem) | 31 ms (36 ms with ImageItem) |
+| pyqtgraph server, OpenGL on, ImageItem: time until on screen | 16.7 ms | 45 ms |
+| pyqtgraph in-process, ImageItem: time per frame | 10 ms | 13 ms |
 
 With the server, the program only pays for copying the image and queueing
 it; drawing happens in parallel in the server, which skips frames it
-cannot keep up with. The macOS compositor syncs drawing to the display
-(60 Hz here) whatever the vsync setting.
+cannot keep up with. With 5 full-frame CCDs the time is now dominated by
+moving 40 MB per frame to the server.
 
 The 5-CCD PGPLOT figure is lower than the 1-CCD one because PGPLOT only
 draws at device resolution, and five panels are smaller.
@@ -37,6 +37,54 @@ draws at device resolution, and five panels are smaller.
 10,000 updates sent as fast as possible were all drawn by the server
 2.9 s after the first; 100,000 updates (10,000 per second, far beyond any
 real use) took 27 s to draw while the program sent them in 10.5 s.
+
+## Fast image and point items
+
+Techniques taken from an earlier benchmark of candidate backends
+(`plot_bench/bench_display.py`, "pyqtgraph-fast"): convert float images
+straight to ARGB32 with a parallel kernel into a buffer wrapped by a
+QImage, and draw light curves without pyqtgraph's per-point scatter
+machinery. The image tables below were measured with a numba kernel; it
+was then replaced by C++ (`hipercam/plotting/display.cpp`, pybind11 and
+std::thread, like hipercam's other extensions), which is as fast without
+the extra dependency. Measured with `bench_draw.py` / `bench_draw_lc.py` on a Retina
+display (device pixel ratio 2), drawing only (no server), medians:
+
+| image frame (update + paint) | ImageItem | FastImageItem | FastImageItem, every pixel |
+|---|---|---|---|
+| 1 CCD, raster | 8.8 ms | 4.2 ms | 4.1 ms |
+| 1 CCD, OpenGL | 7.8 ms | 4.4 ms | 4.4 ms |
+| 5 CCDs, raster | 17.7 ms | 5.0 ms | 6.4 ms |
+| 5 CCDs, OpenGL | 19.6 ms | 8.6 ms | 16.4 ms |
+
+With the C++ conversion in place of numba: 1 CCD 4.0 ms, 5 CCDs 4.2 ms
+(raster).
+
+FastImageItem samples every n-th pixel down to the screen resolution (as
+PGPLOT's pggray did) rather than averaging. The conversion itself, for a
+2048 x 1024 image:
+
+| every n-th pixel | C++ (used) | numba | numpy (fallback) |
+|---|---|---|---|
+| 1 | 0.15 ms | 0.20 ms | 7.4 ms |
+| 2 | 0.21 ms | 0.12 ms | 1.5 ms |
+| 4 | 0.09 ms | 0.10 ms | 0.34 ms |
+
+Light curves, reduce layout (5 panels, 5 series), one point added per
+series per update, at 50,000 points per series:
+
+| | update | paint |
+|---|---|---|
+| ScatterPlotItem (before) | 41 ms | 7.8 ms |
+| dots: QPainter.drawPoints, round pen | 3.8 ms | 10.8 ms |
+| lines: PlotCurveItem | 3.3 ms | 8.9 ms |
+| dots: pixmap stamped with drawPixmapFragments (default) | 3.7 ms | 4.6 ms |
+
+All use min/max decimation of the visible range to about one bucket per
+device pixel column. Through the server, 10,000 updates sent as fast as
+possible are now drawn as fast as they are sent (1.55 s, previously 2.9 s).
+
+In these tests OpenGL was again no faster than raster drawing on macOS.
 
 ## OpenGL
 

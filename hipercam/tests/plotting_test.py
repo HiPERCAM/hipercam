@@ -554,6 +554,91 @@ class TestQtBackend(unittest.TestCase):
         self.assertIsNone(win.cursor_panel)
         dev.close()
 
+    def test_minmax_decimate(self):
+        from hipercam.plotting.qt.fastitems import minmax_decimate
+
+        t = np.arange(1005.0)
+        f = np.sin(t / 30)
+        f[500] = 10.0
+        f[700] = -10.0
+        td, fd = minmax_decimate(t, f, 100)
+        self.assertLessEqual(len(td), 2 * 100 + 10)
+        self.assertEqual(fd.max(), 10.0)
+        self.assertEqual(fd.min(), -10.0)
+        self.assertTrue(np.all(np.diff(td) > 0))  # order kept
+        self.assertEqual(list(td[-5:]), [1000.0, 1001.0, 1002.0, 1003.0, 1004.0])
+        self.assertEqual(minmax_decimate(t[:50], f[:50], 100)[0].size, 50)
+
+    def test_argb_kernel(self):
+        from hipercam.plotting.qt.fastitems import _to_argb
+
+        img = np.array([[0.0, 50.0, 100.0, 200.0]], dtype=np.float32)
+        out = np.empty((1, 4), dtype=np.uint32)
+        _to_argb(img, 1, 1, np.float32(0.0), np.float32(2.55), out)
+        grey = out & 0xFF
+        self.assertEqual(list(grey[0]), [255, 127, 0, 0])  # low white, high black
+        self.assertTrue(np.all(out >> 24 == 0xFF))
+        out2 = np.empty((1, 2), dtype=np.uint32)
+        _to_argb(img, 1, 2, np.float32(0.0), np.float32(2.55), out2)
+        self.assertEqual(list(out2[0] & 0xFF), [255, 0])
+
+    def test_argb_cpp(self):
+        from hipercam.plotting.qt import fastitems
+
+        self.assertTrue(fastitems.HAVE_CPP, "C++ extension _display_cpp not built")
+        rng = np.random.default_rng(2)
+        img = rng.normal(500, 200, (300, 401)).astype(np.float32)
+        for s in (1, 3):
+            shape = ((300 + s - 1) // s, (401 + s - 1) // s)
+            out = np.empty(shape, dtype=np.uint32)
+            fastitems._to_argb(img, s, s, np.float32(100.0), np.float32(0.5), out)
+            ref = np.clip(255.0 - (img[::s, ::s] - 100.0) * 0.5, 0, 255).astype(int)
+            self.assertLessEqual(np.abs((out & 0xFF).astype(int) - ref).max(), 1)
+        with self.assertRaises(TypeError):
+            fastitems._to_argb(img, 1, 1, 0.0, 1.0, np.empty((300, 401), np.int32))
+        with self.assertRaises(RuntimeError):
+            fastitems._to_argb(img, 1, 1, 0.0, 1.0, np.empty((3, 4), np.uint32))
+
+    def test_image_orientation(self):
+        # high values (black) at the top, row 0 at the bottom
+        from hipercam.window import Window, Winhead
+        from hipercam.group import Group
+        from hipercam.ccd import CCD
+
+        data = np.repeat(np.linspace(0, 1, 100, dtype=np.float32)[:, None], 100, axis=1)
+        winds = Group(Window)
+        winds["E"] = Window(Winhead(1, 1, 100, 100, 1, 1, "LL"), data)
+        ccd = CCD(winds, 100, 100)
+        dev = plotting.open_device("o.png/png", 4, 4, backend="pyqtgraph")
+        (panel,) = dev.image_panels([""], 1, 0.5, 100.5, 0.5, 100.5)
+        panel.show_ccd(ccd, 0.0, 1.0)
+        dev.close()
+        img = self._load("o.png")[:, :, :3].sum(axis=2)
+        col = img[:, img.shape[1] // 2]
+        dark = np.where(col < 0.3)[0]
+        light = np.where(col > 2.7)[0]
+        self.assertLess(dark.mean(), light.mean())  # dark rows nearer the top
+
+    def test_zoom_resamples(self):
+        from hipercam.plotting.qt.fastitems import FastImageItem
+
+        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+            dev = plotting.open_device("8/xs", backend="pyqtgraph")
+        (panel,) = dev.image_panels(["big"], 1, 0.5, 2048.5, 0.5, 1024.5)
+        panel.show_ccd(pdat.make_fullframe_ccd(), 0.0, 3000.0)
+        dev.transport.sync()
+        win = dev.transport.dispatcher.windows["8"]
+        win.resize(400, 300)
+        dev.transport.sync()
+        view = win.image_panels[0]
+        items = [i for i in view.images if isinstance(i, FastImageItem)]
+        self.assertTrue(items)
+        self.assertGreater(max(items[0].strides), 1)
+        view.plot.getViewBox().setRange(xRange=(1, 50), yRange=(1, 40), padding=0)
+        dev.transport.sync()
+        self.assertEqual(items[0].strides, (1, 1))
+        dev.close()
+
     def test_server(self):
         import hipercam.plotting.qt.client as client
 

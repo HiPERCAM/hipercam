@@ -113,6 +113,11 @@ HIPERCAM_PLOT_VSYNC         ``1`` to sync drawing to the display refresh
                             (default off, for speed)
 HIPERCAM_PLOT_EXPERIMENTAL  ``1`` to use pyqtgraph's experimental OpenGL curve
                             drawing (faster but ignores line widths)
+HIPERCAM_PLOT_IMAGE         ``pyqtgraph`` to draw images with pyqtgraph's
+                            ImageItem instead of hipercam's faster image item
+                            (default ``fast``)
+HIPERCAM_PLOT_LC            ``lines`` to join light curve points with lines
+                            instead of drawing dots (default ``dots``)
 HIPERCAM_PLOT_INPROCESS     ``1`` to draw windows in the command's own process
                             rather than the plot server (for debugging). The
                             command then waits for you to close its windows

@@ -8,11 +8,14 @@ updated or replaced, not re-drawn from scratch. Look and feel follows
 :mod:`hipercam.plotting.style`, converted from PGPLOT units to pixels.
 """
 
+import os
+
 import numpy as np
 import pyqtgraph as pg
 from pyqtgraph.Qt import QtCore, QtGui, QtWidgets
 
 from ..buffers import SeriesData
+from .fastitems import DotsItem, FastImageItem, minmax_decimate
 from ..primitives import Arrow, Circle, Markers, Polyline, Text
 from ..style import FSCALE, Params, Symbol, rgb
 
@@ -26,6 +29,14 @@ MARKER_PX = 6.0
 
 #: default window size in pixels
 DEFAULT_SIZE = (900, 700)
+
+#: how to draw images: 'fast' (FastImageItem) or 'pyqtgraph' (ImageItem)
+#: (environment variable HIPERCAM_PLOT_IMAGE)
+IMAGE_ITEM = os.environ.get("HIPERCAM_PLOT_IMAGE", "fast").strip().lower()
+
+#: how to draw light curve points: 'dots' or 'lines'
+#: (environment variable HIPERCAM_PLOT_LC)
+LC_STYLE = os.environ.get("HIPERCAM_PLOT_LC", "dots").strip().lower()
 
 #: greyscale look-up table: low values white, high values black
 LUT = np.repeat(np.linspace(255, 0, 256).astype(np.uint8)[:, None], 3, axis=1)
@@ -281,10 +292,15 @@ class ImagePanelView:
         box_pen = qpen(P["win.box.ci"])
         for wimg in image.windows:
             left, right, bottom, top = wimg.extent
-            item = pg.ImageItem(axisOrder="row-major", autoDownsample=self.downsample)
-            item.setLookupTable(LUT[::-1] if self.inverted else LUT)
-            # the position is set after the data (setRect needs the image size)
-            item.hc_rect = QtCore.QRectF(left, bottom, right - left, top - bottom)
+            rect = QtCore.QRectF(left, bottom, right - left, top - bottom)
+            if IMAGE_ITEM == "pyqtgraph":
+                item = pg.ImageItem(axisOrder="row-major", autoDownsample=self.downsample)
+                item.setLookupTable(LUT[::-1] if self.inverted else LUT)
+                # the position is set after the data (setRect needs the image size)
+                item.hc_rect = rect
+            else:
+                # ('fast-full' draws every pixel; for benchmarking)
+                item = FastImageItem(rect, self.downsample and IMAGE_ITEM != "fast-full")
             self.plot.addItem(item)
             self.images.append(item)
 
@@ -314,24 +330,32 @@ class ImagePanelView:
                 self._build(image)
             if vmin is None or vmax is None:
                 vmin, vmax = 0.0, 1.0
-            inverted = vmin > vmax
-            if inverted:
-                vmin, vmax = vmax, vmin
-            if vmax == vmin:
-                vmax = vmin + 1.0
-            if inverted != self.inverted:
-                self.inverted = inverted
-                for item in self.images:
-                    item.setLookupTable(LUT[::-1] if inverted else LUT)
-            for item, wimg in zip(self.images, image.windows):
-                first = item.image is None
-                item.setImage(wimg.data, autoLevels=False, levels=(vmin, vmax))
-                if first:
-                    item.setRect(item.hc_rect)
+            if IMAGE_ITEM == "pyqtgraph":
+                self._set_imageitems(image, vmin, vmax)
+            else:
+                for item, wimg in zip(self.images, image.windows):
+                    item.set_image(wimg.data, vmin, vmax)
         if clear or image is not None:
             self.clear_overlays()
         if prims:
             self.overlays += draw_primitives(self.plot, prims, self.ch)
+
+    def _set_imageitems(self, image, vmin, vmax):
+        """Updates pyqtgraph ImageItems (HIPERCAM_PLOT_IMAGE=pyqtgraph)."""
+        inverted = vmin > vmax
+        if inverted:
+            vmin, vmax = vmax, vmin
+        if vmax == vmin:
+            vmax = vmin + 1.0
+        if inverted != self.inverted:
+            self.inverted = inverted
+            for item in self.images:
+                item.setLookupTable(LUT[::-1] if inverted else LUT)
+        for item, wimg in zip(self.images, image.windows):
+            first = item.image is None
+            item.setImage(wimg.data, autoLevels=False, levels=(vmin, vmax))
+            if first:
+                item.setRect(item.hc_rect)
 
     def clear_overlays(self):
         for item in self.overlays:
@@ -377,92 +401,100 @@ class ImagePanelView:
 
 
 class SeriesView:
-    """Points of one series, held per symbol, plus error bars drawn as one
-    multi-segment curve restricted to the visible range."""
+    """Points of one series with optional error bars.
+
+    All points are kept in one buffer. When drawn, only those in the visible
+    X range are used, min/max-decimated to the screen resolution. Filled
+    circles (nearly all points) are drawn as DotsItem dots, or as a line if
+    HIPERCAM_PLOT_LC=lines; other symbols (rare: saturated, non-linear) as
+    scatter points; error bars as one multi-segment curve."""
 
     def __init__(self, panel, dcol, ecol, ch):
         self.panel = panel
         self.dcol = dcol
         self.ch = Params["lc.symbol.ch"] if ch is None else ch
-        self.points = {}
-        self.errors = None
+        self.data = SeriesData()
+        size = symbol_style(Symbol.FILLED_CIRCLE, self.ch, dcol)["size"]
+        if LC_STYLE == "lines":
+            self.main = pg.PlotCurveItem(pen=qpen(dcol), skipFiniteCheck=True)
+        else:
+            self.main = DotsItem(qcolor(dcol), size)
+        self.main.setZValue(1)
+        panel.plot.addItem(self.main)
+        self.others = {}
         self.err_item = None
         if ecol is not None:
-            self.errors = SeriesData()
-            self.err_item = pg.PlotCurveItem(connect="pairs", pen=qpen(ecol))
+            self.err_item = pg.PlotCurveItem(
+                connect="pairs", pen=qpen(ecol), skipFiniteCheck=True
+            )
             panel.plot.addItem(self.err_item)
         self.dirty = False
 
-    def _points(self, code):
-        if code not in self.points:
-            item = pg.PlotDataItem(pen=None)
+    def _scatter(self, code):
+        if code not in self.others:
             style = symbol_style(code, self.ch, self.dcol)
-            item.setSymbol(style["symbol"])
-            item.setSymbolSize(style["size"])
-            item.setSymbolPen(style["pen"])
-            item.setSymbolBrush(style["brush"])
-            item.setZValue(1)
+            item = pg.ScatterPlotItem(pxMode=True, **style)
+            item.setZValue(2)
             self.panel.plot.addItem(item)
-            self.points[code] = (SeriesData(), item, [None])
-        return self.points[code]
+            self.others[code] = item
+        return self.others[code]
 
     def append(self, t, f, fe, symb):
-        t = np.atleast_1d(np.asarray(t, dtype=float))
-        f = np.broadcast_to(np.asarray(f, dtype=float), t.shape)
-        fe = np.broadcast_to(np.asarray(fe, dtype=float), t.shape)
-        symb = np.broadcast_to(np.asarray(symb), t.shape)
-        for code in np.unique(symb):
-            ok = symb == code
-            self._points(int(code))[0].append(t[ok], f[ok], 0.0, code)
-        if self.errors is not None:
-            self.errors.append(t, f, fe, 0)
+        self.data.append(t, f, fe, symb)
         self.dirty = True
 
     def set_data(self, t, f, fe, symb):
-        for data, item, mono in self.points.values():
-            data.clear()
-        if self.errors is not None:
-            self.errors.clear()
-        self.append(t, f, fe, symb)
+        self.data.set(t, f, fe, symb)
+        self.dirty = True
 
     def trim(self, tmin):
-        for data, item, mono in self.points.values():
-            data.trim(tmin)
-        if self.errors is not None:
-            self.errors.trim(tmin)
+        self.data.trim(tmin)
         self.dirty = True
 
     def flush(self):
-        if not self.dirty:
-            return
-        for data, item, mono in self.points.values():
-            if mono[0] != data.monotonic:
-                # clipping and downsampling assume increasing X values
-                mono[0] = data.monotonic
-                item.setClipToView(data.monotonic)
-                item.setDownsampling(auto=data.monotonic, method="peak")
-            item.setData(data.t, data.f)
-        self.update_errors()
-        self.dirty = False
+        if self.dirty:
+            self.redraw()
+            self.dirty = False
 
-    def update_errors(self):
-        if self.errors is None:
-            return
-        d = self.errors
+    def redraw(self):
+        """Draws the visible points (also called when the X range changes)."""
+        d = self.data
         vb = self.panel.plot.getViewBox()
         (x1, x2), _ = vb.viewRange()
         sl = d.visible_slice(x1, x2)
-        t, f, fe = d.t[sl], d.f[sl], d.fe[sl]
-        # no point drawing many more error bars than there are pixels
-        width = max(100, int(vb.width()))
-        if len(t) > 2 * width:
-            step = len(t) // width
-            t, f, fe = t[::step], f[::step], fe[::step]
-        x = np.repeat(t, 2)
-        y = np.empty_like(x)
-        y[0::2] = f - fe
-        y[1::2] = f + fe
-        self.err_item.setData(x, y)
+        t, f, fe, symb = d.t[sl], d.f[sl], d.fe[sl], d.symb[sl]
+        # buckets: about one per device pixel column
+        nbucket = max(100, int(vb.width() * self.panel.window.devicePixelRatioF()))
+
+        if LC_STYLE == "lines":
+            tm, fm = t, f
+        else:
+            main = symb == Symbol.FILLED_CIRCLE
+            tm, fm = t[main], f[main]
+        tm, fm = minmax_decimate(tm, fm, nbucket)
+        if LC_STYLE == "lines":
+            self.main.setData(tm, fm, skipFiniteCheck=True)
+        else:
+            self.main.set_points(tm, fm)
+
+        # other symbols (also emptied if no longer visible)
+        for code in set(np.unique(symb).tolist()) | set(self.others):
+            if code == Symbol.FILLED_CIRCLE:
+                continue
+            ok = symb == code
+            ts, fs = minmax_decimate(t[ok], f[ok], nbucket)
+            self._scatter(int(code)).setData(x=ts, y=fs)
+
+        if self.err_item is not None:
+            # no point drawing many more error bars than there are pixels
+            if len(t) > 2 * nbucket:
+                step = len(t) // nbucket
+                t, f, fe = t[::step], f[::step], fe[::step]
+            x = np.repeat(t, 2)
+            y = np.empty_like(x)
+            y[0::2] = f - fe
+            y[1::2] = f + fe
+            self.err_item.setData(x, y, skipFiniteCheck=True)
 
 
 class XYPanelView:
@@ -484,7 +516,7 @@ class XYPanelView:
 
     def _x_changed(self, vb, xrange):
         for series in self.series:
-            series.update_errors()
+            series.redraw()
         # keep the other panels of the stack in step (pyqtgraph's own
         # linking aligns views by screen position, which is fragile)
         self.window.sync_x(self, xrange)
