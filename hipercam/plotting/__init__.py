@@ -53,10 +53,14 @@ INTERACTIVE_KINDS = ("xs", "xw", "xwin", "xserve", "qt")
 #: backend used for on-screen windows unless overridden
 DEFAULT_INTERACTIVE_BACKEND = "pgplot"
 
+#: backend used for png / svg files unless overridden
+DEFAULT_HARDCOPY_BACKEND = "pgplot"
+
 # name -> factory or "module:attribute" string, loaded lazily
 _BACKENDS = {
     "null": "hipercam.plotting.backends.null:open_null_device",
     "pgplot": "hipercam.plotting.backends.pgplot_:open_pgplot_device",
+    "pyqtgraph": "hipercam.plotting.qt.client:open_qt_device",
 }
 
 ENTRY_POINT_GROUP = "hipercam.plot_backends"
@@ -128,8 +132,10 @@ def backend_for(kind):
         return env
     if kind in INTERACTIVE_KINDS:
         return DEFAULT_INTERACTIVE_BACKEND
-    if kind in ("png", "svg"):
-        return "pyqtgraph" if "pyqtgraph" in _BACKENDS else "pgplot"
+    if kind == "svg":
+        return "pyqtgraph"
+    if kind == "png":
+        return DEFAULT_HARDCOPY_BACKEND
     return "pgplot"
 
 

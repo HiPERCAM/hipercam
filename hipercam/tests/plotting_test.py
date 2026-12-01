@@ -26,6 +26,13 @@ try:
 except ImportError:
     HAVE_PGPLOT = False
 
+try:
+    import pyqtgraph  # noqa: F401
+
+    HAVE_PYQTGRAPH = True
+except Exception:
+    HAVE_PYQTGRAPH = False
+
 BASELINES = os.path.join(
     os.path.dirname(__file__), "..", "..", "devtools", "plotting", "baselines"
 )
@@ -380,6 +387,183 @@ class TestPgplotBackend(unittest.TestCase):
         self.assertEqual(s._ndrawn, 4)
         dev.close()
         self.assertTrue(os.path.getsize("lc.png") > 1000)
+
+
+class TestOutbox(unittest.TestCase):
+    def test_coalescing(self):
+        from hipercam.plotting.qt.protocol import Outbox
+
+        box = Outbox()
+        box.put(("open", "t", "1", "", 0, 0, False))
+        box.put(("frame", "t", 0, "img1", 1, 2, True, ["a"]))
+        box.put(("append", "t", 0, [1], [1], [0], [17]))
+        box.put(("frame", "t", 0, None, None, None, False, ["b"]))
+        box.put(("frame", "t", 1, "imgX", 1, 2, True, []))
+        box.put(("frame", "t", 0, "img2", 3, 4, True, ["c"]))
+        box.put(("frame", "t", 0, None, None, None, False, ["d"]))
+        box.put(("limits", "t", 0, 0, 10, None, None))
+        box.put(("limits", "t", 0, None, 20, 1, 2))
+        msgs = [m for tag, m in box.get_all()]
+        self.assertEqual([m[0] for m in msgs], ["open", "frame", "append", "frame", "limits"])
+        # the newer image replaced the older one, keeping later overlays only
+        self.assertEqual(msgs[1], ("frame", "t", 0, "img2", 3, 4, True, ["c", "d"]))
+        self.assertEqual(msgs[3][3], "imgX")
+        self.assertEqual(msgs[4], ("limits", "t", 0, 0, 20, 1, 2))
+
+    def test_overlays_merge(self):
+        from hipercam.plotting.qt.protocol import Outbox
+
+        box = Outbox()
+        box.put(("xy_draw", "t", 0, True, ["a"]))
+        box.put(("xy_draw", "t", 0, False, ["b"]))
+        ((tag, msg),) = box.get_all()
+        self.assertEqual(msg, ("xy_draw", "t", 0, True, ["a", "b"]))
+
+    def test_tags_separate(self):
+        from hipercam.plotting.qt.protocol import Outbox
+
+        box = Outbox()
+        box.put(("frame", "t", 0, "a", 0, 1, True, []), tag=1)
+        box.put(("frame", "t", 0, "b", 0, 1, True, []), tag=2)
+        self.assertEqual(len(box.get_all()), 2)
+
+    def test_wait_empty(self):
+        import threading
+        from hipercam.plotting.qt.protocol import Outbox
+
+        box = Outbox()
+        got = []
+
+        def consume():
+            while True:
+                item = box.get(timeout=2)
+                if item is None:
+                    return
+                got.append(item)
+                box.done()
+
+        thread = threading.Thread(target=consume)
+        thread.start()
+        for n in range(5):
+            box.put(("append", "t", n, [], [], [], []))
+        self.assertTrue(box.wait_empty(5))
+        self.assertEqual(len(got), 5)
+        thread.join()
+
+
+@unittest.skipUnless(HAVE_PYQTGRAPH, "needs pyqtgraph")
+class TestQtBackend(unittest.TestCase):
+    """The pyqtgraph backend, run on Qt's offscreen platform."""
+
+    @classmethod
+    def setUpClass(cls):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+    def setUp(self):
+        self.cwd = os.getcwd()
+        self.tmp = tempfile.TemporaryDirectory()
+        os.chdir(self.tmp.name)
+
+    def tearDown(self):
+        os.chdir(self.cwd)
+        self.tmp.cleanup()
+
+    def _load(self, path):
+        import matplotlib.image as mpimg
+
+        return mpimg.imread(path)
+
+    def test_png(self):
+        dev = plotting.open_device("im.png/png", 8, 4, backend="pyqtgraph")
+        p1, p2 = dev.image_panels(["CCD 1", "CCD 2"], 2, 0.5, 512.5, 0.5, 384.5)
+        mccd = pdat.make_mccd()
+        p1.plot_ccd(mccd["1"], "p", 5, 99)
+        p1.apertures(pdat.make_ccdaper())
+        p2.plot_ccd(mccd["2"], "p", 5, 99)
+        p2.defects(pdat.make_ccddefect())
+        dev.close()
+        img = self._load("im.png")
+        self.assertEqual(img.shape[:2], (340, 680))
+        # plenty of non-white (image) pixels
+        self.assertGreater(np.mean(img[:, :, :3].sum(axis=2) < 2.9), 0.1)
+
+    def test_svg(self):
+        dev = plotting.open_device("lc.svg/svg", 6, 4)
+        (panel,) = dev.xy_panels([PanelSpec("Flux", 0, 10, 0, 1)], "Time")
+        panel.series(2, 3).append(np.arange(10.0), np.linspace(0, 1, 10), 0.05, 17)
+        dev.close()
+        with open("lc.svg") as fin:
+            self.assertIn("<svg", fin.read(1000))
+
+    def test_reduction(self):
+        from hipercam.reduction import ReductionPlotter
+
+        rf = pdat.make_rfile(ldevice="lc.png/png", lwidth=8, lheight=6)
+        plotter = ReductionPlotter(rf, ["1", "2"], 2, None, implot=False, lplot=True,
+                                   psfplot=False, tkeep=5.0, backend="pyqtgraph")
+        for results in pdat.make_results(300, 2):
+            plotter.update(results)
+        win = plotter.lcdev.transport.dispatcher.owners[plotter.lcdev.token]
+        top = win.xy_panels[0].plot.getViewBox()
+        plotter.close()
+        (x1, x2), (y1, y2) = top.viewRange()
+        self.assertEqual((x1, x2), (5.0, 10.0))
+        self.assertTrue(top.state["yInverted"])
+        self.assertTrue(os.path.getsize("lc.png") > 10000)
+
+    def test_cursor(self):
+        from pyqtgraph.Qt import QtCore, QtGui, QtWidgets
+
+        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+            dev = plotting.open_device("9/xs", backend="pyqtgraph")
+        (panel,) = dev.image_panels(["CCD 1"], 1, 0.5, 512.5, 0.5, 384.5)
+        panel.plot_ccd(pdat.make_ccd(), "p", 5, 99)
+        dev.refresh()
+        win = dev.transport.dispatcher.windows["9"]
+
+        def press():
+            event = QtGui.QKeyEvent(
+                QtCore.QEvent.Type.KeyPress, QtCore.Qt.Key.Key_A,
+                QtCore.Qt.KeyboardModifier.NoModifier, "a",
+            )
+            QtWidgets.QApplication.postEvent(win, event)
+
+        QtCore.QTimer.singleShot(50, press)
+        self.assertEqual(panel.cursor(100.0, 200.0), (100.0, 200.0, "a"))
+        self.assertIsNone(win.cursor_panel)
+        dev.close()
+
+    def test_server(self):
+        import hipercam.plotting.qt.client as client
+
+        sockdir = tempfile.mkdtemp(dir="/tmp" if os.path.isdir("/tmp") else None)
+        env = {"HIPERCAM_PLOT_DIR": sockdir, "HIPERCAM_PLOT_INPROCESS": ""}
+        with mock.patch.dict(os.environ, env):
+            saved, client._socket = client._socket, None
+            try:
+                dev = plotting.open_device("3/xs", 6, 4, "test", backend="pyqtgraph")
+                (panel,) = dev.image_panels(["CCD 1"], 1, 0.5, 512.5, 0.5, 384.5)
+                ccd = pdat.make_ccd()
+                for n in range(10):
+                    panel.plot_ccd(ccd, "p", 5, 99)
+                    panel.apertures(pdat.make_ccdaper())
+                    dev.refresh()
+                transport = dev.transport
+                self.assertEqual(transport.sync(), ("sync",))
+                path = os.path.abspath("server.png")
+                self.assertEqual(transport.call(("save", dev.token, path)), ("saved", path))
+                self.assertTrue(os.path.getsize(path) > 10000)
+                dev.close()
+                # a second device re-uses the server and the window
+                dev = plotting.open_device("3/xs", backend="pyqtgraph")
+                self.assertIs(dev.transport, transport)
+                dev.close()
+            finally:
+                self.assertTrue(client.stop_server())
+                client._socket = saved
+                import shutil
+
+                shutil.rmtree(sockdir, ignore_errors=True)
 
 
 if __name__ == "__main__":
