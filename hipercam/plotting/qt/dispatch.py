@@ -20,10 +20,13 @@ class Dispatcher:
         self.use_gl = use_opengl() and not hidden
         self.windows = {}
         self.owners = {}
+        # counters for diagnostics / benchmarks
+        self.stats = {"messages": 0, "images": 0}
 
     def handle(self, msg, reply):
         """Applies one message. 'reply' is called with the reply for messages
         that expect one (possibly later, for 'cursor')."""
+        self.stats["messages"] += 1
         method = getattr(self, "_" + msg[0], None)
         if method is None:
             raise ValueError(f"unknown plot message '{msg[0]}'")
@@ -95,6 +98,8 @@ class Dispatcher:
         win = self._window(token)
         if win is not None:
             win.image_panels[pid].update(image, vmin, vmax, clear, prims)
+            if image is not None:
+                self.stats["images"] += 1
 
     def _xy_draw(self, reply, token, pid, clear, prims):
         win = self._window(token)
@@ -147,6 +152,10 @@ class Dispatcher:
     def _sync(self, reply):
         self.flush()
         reply(("sync",))
+
+    def _stats(self, reply):
+        self.flush()
+        reply(("stats", dict(self.stats)))
 
     def _close(self, reply, token):
         win = self.owners.pop(token, None)

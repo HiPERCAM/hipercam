@@ -24,6 +24,7 @@ Client -> server (no reply unless noted)::
   ("cursor", token, pid, x, y)                        -> ("cursor", x, y, key)
   ("save", token, path)                               -> ("saved", path)
   ("sync",)                                           -> ("sync",)
+  ("stats",)                                          -> ("stats", dict)
   ("close", token)
   ("shutdown",)
 
@@ -42,6 +43,30 @@ import time
 PROTOCOL_VERSION = 1
 
 COALESCED = ("frame", "xy_draw", "limits")
+
+
+#: socket buffer size. The small default buffers of Unix sockets (8 kB on
+#: macOS) make sending a full-frame image ~6 times slower.
+SOCKET_BUFFER = 4 * 1024 * 1024
+
+
+def tune_connection(conn):
+    """Enlarges the socket buffers of a multiprocessing Connection (no-op
+    where not applicable, e.g. Windows pipes)."""
+    import socket
+
+    try:
+        sock = socket.socket(fileno=conn.fileno())
+    except (OSError, ValueError, AttributeError):
+        return
+    try:
+        for opt in (socket.SO_SNDBUF, socket.SO_RCVBUF):
+            try:
+                sock.setsockopt(socket.SOL_SOCKET, opt, SOCKET_BUFFER)
+            except OSError:
+                pass
+    finally:
+        sock.detach()
 
 
 def coalesce_key(msg):

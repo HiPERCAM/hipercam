@@ -14,7 +14,18 @@ Run them from the repository root with `PYTHONPATH=.` so that the checkout
   measured on a real XQuartz window; the others on PGPLOT's in-memory PNG
   driver.
 
+* `scenarios.py` — renders the same scenarios through `hipercam.plotting`
+  with any backend; `compare.py` diffs/juxtaposes renders with the
+  baselines. `pyqtgraph_renders/` holds the pyqtgraph renders.
+* `bench_plotting.py` — timings of the new backends (pgplot, pyqtgraph via
+  the plot server, pyqtgraph in-process); `server_check.py` exercises the
+  plot server. Results are summarised in `RESULTS.md`.
+
 Synthetic data for all of these lives in `hipercam/tests/plotting_data.py`.
+
+To keep test plot servers away from your normal one, set
+`HIPERCAM_PLOT_DIR` to a fresh (short) directory, and
+`QT_QPA_PLATFORM=offscreen` to keep windows off the screen.
 
 Notes on the baselines:
 

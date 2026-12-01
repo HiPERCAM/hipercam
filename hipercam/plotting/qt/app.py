@@ -5,10 +5,13 @@ backend.
 Performance options (environment variables):
 
   HIPERCAM_PLOT_OPENGL      '1' / '0' to force OpenGL rendering on / off.
-                            By default it is on, except over SSH (where
-                            OpenGL via X forwarding is often slow or broken)
-                            and on the offscreen platform.
-  HIPERCAM_PLOT_VSYNC       '1' to keep vsync (default off, for speed).
+                            By default it is on, except on macOS (where
+                            OpenGL runs on top of Metal and measured slower
+                            than Qt's raster drawing), over SSH (OpenGL via
+                            X forwarding is often slow or broken) and on the
+                            offscreen platform.
+  HIPERCAM_PLOT_VSYNC       '1' to keep vsync (default off, for speed; the
+                            macOS compositor syncs to the display regardless).
   HIPERCAM_PLOT_EXPERIMENTAL '1' to use pyqtgraph's experimental raw OpenGL
                             curve drawing (faster, but ignores line widths).
 """
@@ -41,7 +44,8 @@ def use_opengl():
     """Whether to render plot windows with OpenGL."""
     platform = os.environ.get("QT_QPA_PLATFORM", "")
     default = not (
-        os.environ.get("SSH_CONNECTION")
+        sys.platform == "darwin"
+        or os.environ.get("SSH_CONNECTION")
         or os.environ.get("SSH_CLIENT")
         or platform in ("offscreen", "minimal")
         or headless()

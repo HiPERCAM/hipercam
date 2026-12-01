@@ -40,7 +40,7 @@ import numpy as np
 from ..base import Device, ImagePanel, XYPanel, Series
 from ..layout import grid_shape
 from ..scaling import ccd_image
-from .protocol import PROTOCOL_VERSION, Outbox
+from .protocol import PROTOCOL_VERSION, Outbox, tune_connection
 
 INTERACTIVE_KINDS = ("xs", "xw", "xwin", "xserve", "qt")
 HARDCOPY_KINDS = ("png", "svg")
@@ -205,6 +205,7 @@ class InProcessTransport:
         from .dispatch import Dispatcher
 
         self.hidden = hidden
+        self._last_refresh = 0.0
         # hardcopy needs no display, unless windows will be shown too
         self.app = get_app(offscreen=hidden and not _flag("HIPERCAM_PLOT_INPROCESS"))
         self.dispatcher = Dispatcher(hidden=hidden)
@@ -223,28 +224,40 @@ class InProcessTransport:
             loop.quit()
 
         self.dispatcher.handle(msg, reply)
+        self.refresh(True)
         if not result:
             _exec(loop)
         return result[0]
 
-    def refresh(self):
-        self.dispatcher.flush()
-        self.app.processEvents()
+    #: minimum interval between screen updates (seconds); quicker refreshes
+    #: are deferred to the next refresh, idle or hold
+    MIN_REFRESH = 0.02
+
+    def refresh(self, force=False):
+        now = time.monotonic()
+        if force or self.hidden or now - self._last_refresh >= self.MIN_REFRESH:
+            self._last_refresh = now
+            self.dispatcher.flush()
+            self.app.processEvents()
 
     def idle(self, seconds):
-        self.refresh()
+        self.refresh(True)
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             time.sleep(min(0.02, max(0.0, end - time.monotonic())))
             self.app.processEvents()
 
     def flush(self, timeout=None):
-        self.refresh()
+        self.refresh(True)
+
+    def sync(self):
+        self.refresh(True)
+        return ("sync",)
 
     def hold(self):
         if self.hidden or os.environ.get("HIPERCAM_PLOT_NOHOLD"):
             return
-        self.refresh()
+        self.refresh(True)
         if not self.dispatcher.visible_windows():
             return
         from pyqtgraph.Qt import QtCore
@@ -397,6 +410,7 @@ class SocketTransport:
                 time.sleep(0.1)
                 continue
 
+            tune_connection(conn)
             self.conn = conn
             reply = self._exchange(("hello", PROTOCOL_VERSION))
             if reply[0] != "ok":

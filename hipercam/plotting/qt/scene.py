@@ -106,10 +106,15 @@ def style_plot(plot, ch, title="", xlabel="", ylabel="", show_x_values=True):
         axis = plot.getAxis(name)
         axis.setPen(axis_pen)
         axis.setTextPen(axis_pen)
+        # show values as they are (no "x0.001" scaling of the axis)
+        axis.enableAutoSIPrefix(False)
         # inward ticks, numbers only at major ticks as PGPLOT does
         axis.setStyle(tickLength=-int(round(0.6 * ch)), tickFont=numbers, maxTextLevel=0)
         if name in ("right", "top"):
             axis.setStyle(showValues=False)
+        else:
+            # PGPLOT labels the ends of the axes too
+            axis.setStyle(hideOverlappingLabels=False)
     if not show_x_values:
         plot.getAxis("bottom").setStyle(showValues=False)
     if xlabel:

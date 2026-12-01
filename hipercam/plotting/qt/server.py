@@ -28,7 +28,7 @@ import time
 import traceback
 from multiprocessing.connection import Listener
 
-from .protocol import PROTOCOL_VERSION, Outbox
+from .protocol import PROTOCOL_VERSION, Outbox, tune_connection
 
 #: seconds to wait without clients or windows before exiting
 GRACE = 5.0
@@ -93,6 +93,7 @@ class Server:
                 log("connection refused:", repr(err))
                 time.sleep(0.1)
                 continue
+            tune_connection(conn)
             cid = next(self.ids)
             with self.lock:
                 self.clients[cid] = conn
