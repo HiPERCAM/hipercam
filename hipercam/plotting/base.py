@@ -20,6 +20,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 from . import overlays
+from .scaling import intensity_limits
 
 __all__ = ("Device", "ImagePanel", "XYPanel", "Series", "PanelSpec")
 
@@ -118,6 +119,19 @@ class ImagePanel(ABC):
         this panel. (x, y) is the initial cursor position. Returns (x, y, key)
         where key is the character typed, or 'A', 'D' or 'X' for the left,
         middle and right mouse buttons, as PGPLOT's pgcurs does."""
+
+    def plot_ccd(
+        self, ccd, iset="p", plo=5.0, phi=95.0, dlo=0.0, dhi=1000.0,
+        xlo=None, xhi=None, ylo=None, yhi=None,
+    ):
+        """Works out the intensity range (see
+        :func:`hipercam.plotting.scaling.intensity_limits` for the arguments)
+        and shows the CCD, as hipercam.pgp.pCcd used to. Returns (vmin, vmax);
+        nothing is shown if they could not be determined (None)."""
+        vmin, vmax = intensity_limits(ccd, iset, plo, phi, dlo, dhi, xlo, xhi, ylo, yhi)
+        if vmin is not None:
+            self.show_ccd(ccd, vmin, vmax)
+        return vmin, vmax
 
     def apertures(self, ccdaper):
         """Draws a :class:`hipercam.CcdAper`."""

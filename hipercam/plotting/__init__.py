@@ -149,12 +149,13 @@ def open_device(spec, width=0.0, height=0.0, title=None, backend=None):
           window title
 
       backend : str | None
-          backend to use, overriding the automatic choice
+          backend to use, overriding the automatic choice (except that
+          '/null' devices always use the 'null' backend)
 
     Returns a :class:`Device`.
     """
     name, kind = parse_device(spec)
-    if backend is None:
+    if backend is None or kind == "null":
         backend = backend_for(kind)
     factory = _load_backend(backend)
     if not (width > 0 and height > 0):

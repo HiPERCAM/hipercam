@@ -7,31 +7,10 @@ import sys
 import warnings
 
 import numpy as np
-from trm.pgplot import (
-    pgbbuf,
-    pgbox,
-    pgdraw,
-    pgebuf,
-    pgenv,
-    pgeras,
-    pgerry,
-    pglab,
-    pgmove,
-    pgpanl,
-    pgpap,
-    pgpt,
-    pgpt1,
-    pgqvp,
-    pgsch,
-    pgsci,
-    pgsubp,
-    pgsvp,
-    pgswin,
-    pgvstd,
-)
 
 import hipercam as hcam
-from hipercam import fitting, utils
+from hipercam import fitting, plotting, utils
+from hipercam.plotting import PanelSpec
 from hipercam.ccd import crop_calib_frame_to
 
 NaN = float("NaN")
@@ -334,7 +313,7 @@ class Rfile(OrderedDict):
             plot = [plot]
 
         # convert entries to the right type here and try colours to
-        # PGPLOT colour indices.
+        # colour indices (see hipercam.core.CIS).
         for n in range(len(plot)):
             cnam, tnm, cnm, off, fac, dcol, ecol = plot[n].split()
 
@@ -403,7 +382,7 @@ class Rfile(OrderedDict):
                 plot = [plot]
 
             # convert entries to the right type here and try colours to
-            # PGPLOT colour indices.
+            # colour indices (see hipercam.core.CIS).
             for n in range(len(plot)):
                 cnam, tnm, dcol, ecol = plot[n].split()
 
@@ -473,7 +452,7 @@ class Rfile(OrderedDict):
                 plot = [plot]
 
             # convert entries to the right type here and try colours to
-            # PGPLOT colour indices.
+            # colour indices (see hipercam.core.CIS).
             for n in range(len(plot)):
                 cnam, tnm, dcol, ecol = plot[n].split()
 
@@ -530,7 +509,7 @@ class Rfile(OrderedDict):
                 plot = [plot]
 
             # convert entries to the right type here and try colours to
-            # PGPLOT colour indices.
+            # colour indices (see hipercam.core.CIS).
             for n in range(len(plot)):
                 cnam, tnm, dcol, ecol = plot[n].split()
 
@@ -624,396 +603,217 @@ class Rfile(OrderedDict):
             self.gain = crop_calib_frame_to(mccd, self.gain, "gain")
 
 
-def setup_plots(rfile, ccds, nx, plot_lims, implot=True, lplot=True, psfplot=True):
-    """
-    Perform initial setup of image and lightcurve plots for reduction outputs
-    """
-    imdev = lcdev = psfdev = spanel = tpanel = xpanel = ypanel = lpanel = None
-    if implot:
-        xlo, xhi, ylo, yhi = plot_lims
-        # image plot
-        imdev = hcam.pgp.Device(rfile["general"]["idevice"])
-        iwidth = rfile["general"]["iwidth"]
-        iheight = rfile["general"]["iheight"]
+class ReductionPlotter:
+    """Manages the image, PSF-residual and light curve plots of reduce.
 
-        if iwidth > 0 and iheight > 0:
-            pgpap(iwidth, iheight / iwidth)
-
-        # set up panels and axes
-        nccd = len(ccds)
-        ny = nccd // nx if nccd % nx == 0 else nccd // nx + 1
-
-        # slice up viewport
-        pgsubp(nx, ny)
-
-        # plot axes, labels, titles. Happens once only
-        for cnam in ccds:
-            pgsci(hcam.pgp.Params["axis.ci"])
-            pgsch(hcam.pgp.Params["axis.number.ch"])
-            pgenv(xlo, xhi, ylo, yhi, 1, 0)
-            pgsci(hcam.pgp.Params["axis.label.ci"])
-            pgsch(hcam.pgp.Params["axis.label.ch"])
-            pglab("X", "Y", "CCD {:s}".format(cnam))
-
-    if psfplot:
-        xlo, xhi, ylo, yhi = plot_lims
-        # plot of image minus PSF model
-        psfdev = hcam.pgp.Device(rfile["general"].get("psfdevice", "/null"))
-        iwidth = rfile["general"]["iwidth"]
-        iheight = rfile["general"]["iheight"]
-
-        if iwidth > 0 and iheight > 0:
-            pgpap(iwidth, iheight / iwidth)
-        # set up panels and axes
-        nccd = len(ccds)
-        ny = nccd // nx if nccd % nx == 0 else nccd // nx + 1
-
-        # slice up viewport
-        pgsubp(nx, ny)
-
-        # plot axes, labels, titles. Happens once only
-        for cnam in ccds:
-            pgsci(hcam.pgp.Params["axis.ci"])
-            pgsch(hcam.pgp.Params["axis.number.ch"])
-            pgenv(xlo, xhi, ylo, yhi, 1, 0)
-            pgsci(hcam.pgp.Params["axis.label.ci"])
-            pgsch(hcam.pgp.Params["axis.label.ch"])
-            pglab("X", "Y", "CCD {:s}".format(cnam))
-
-    if lplot:
-        # open the light curve plot
-        lcdev = hcam.pgp.Device(rfile["general"]["ldevice"])
-        lwidth = rfile["general"]["lwidth"]
-        lheight = rfile["general"]["lheight"]
-        if lwidth > 0 and lheight > 0:
-            pgpap(lwidth, lheight / lwidth)
-
-        # define and draw panels. 'total' is the total height of all
-        # panel which will be used to work out the fraction occupied
-        # by each one. There is always a light curve panel of unit
-        # height.
-        lheight = 1.0
-        total = lheight
-
-        if rfile.position:
-            pheight = rfile["position"]["height"]
-            total += pheight
-
-        if rfile.transmission:
-            theight = rfile["transmission"]["height"]
-            total += theight
-
-        if rfile.seeing:
-            sheight = rfile["seeing"]["height"]
-            total += sheight
-
-        # define standard viewport. We set the character height to ensure
-        # there is enough room around the edges.
-        pgsch(max(hcam.pgp.Params["axis.label.ch"], hcam.pgp.Params["axis.number.ch"]))
-        pgvstd()
-        xv1, xv2, yv1, yv2 = pgqvp()
-        x1, x2 = 0, rfile["lcplot"]["extend_x"]
-
-        # scale = vertical height of LC panel in device coordinates
-        scale = (yv2 - yv1) / total
-
-        # Work from the bottom up to get the X-axis labelling right
-        # since it has to be turned off for the upper panels.  at each
-        # step yv1, yv2 is the Panel's vertical range
-        xlabel = "Time [mins]"
-        xopt = "bcnst"
-
-        if rfile.seeing:
-            # the seeing panel
-            yv2 = yv1 + scale * sheight
-            spanel = Panel(
-                lcdev,
-                xv1,
-                xv2,
-                yv1,
-                yv2,
-                xlabel,
-                'FWHM (")',
-                "",
-                xopt,
-                "bcnst",
-                x1,
-                x2,
-                0,
-                rfile["seeing"]["ymax"],
-            )
-
-            xlabel = ""
-            xopt = "bcst"
-            yv1 = yv2
-
-        if rfile.transmission:
-            # the transmission panel
-            yv2 = yv1 + scale * theight
-            tpanel = Panel(
-                lcdev,
-                xv1,
-                xv2,
-                yv1,
-                yv2,
-                xlabel,
-                "% trans",
-                "",
-                xopt,
-                "bcnst",
-                x1,
-                x2,
-                0,
-                rfile["transmission"]["ymax"],
-            )
-
-            xlabel = ""
-            xopt = "bcst"
-            yv1 = yv2
-
-        if rfile.position:
-            # the X,Y position panels. First Y
-            yv2 = yv1 + scale * pheight / 2.0
-            ypanel = Panel(
-                lcdev,
-                xv1,
-                xv2,
-                yv1,
-                yv2,
-                xlabel,
-                "Y",
-                "",
-                xopt,
-                "bcnst",
-                x1,
-                x2,
-                rfile["position"]["y_min"],
-                rfile["position"]["y_max"],
-            )
-
-            xlabel = ""
-            xopt = "bcst"
-            yv1 = yv2
-
-            # then X
-            yv2 = yv1 + scale * pheight / 2.0
-            xpanel = Panel(
-                lcdev,
-                xv1,
-                xv2,
-                yv1,
-                yv2,
-                xlabel,
-                "X",
-                "",
-                xopt,
-                "bcnst",
-                x1,
-                x2,
-                rfile["position"]["x_min"],
-                rfile["position"]["x_max"],
-            )
-
-            xlabel = ""
-            xopt = "bcst"
-            yv1 = yv2
-
-        # Light curve is not an option and is always at the top
-        yv2 = yv1 + scale * lheight
-
-        lpanel = Panel(
-            lcdev,
-            xv1,
-            xv2,
-            yv1,
-            yv2,
-            xlabel,
-            "Flux" if rfile["light"]["linear"] else "Magnitudes",
-            "",
-            xopt,
-            "bcnst",
-            x1,
-            x2,
-            rfile["light"]["y1"],
-            rfile["light"]["y2"],
-        )
-
-    return imdev, lcdev, psfdev, spanel, tpanel, xpanel, ypanel, lpanel
-
-
-def setup_plot_buffers(rfile):
-    # create buffers to store the points plotted in each panel
-    lbuffer = []
-    for plot_config in rfile["light"]["plot"]:
-        lbuffer.append(LightCurve(plot_config, rfile["light"]["linear"]))
-
-    xbuffer, ybuffer = [], []
-    if rfile.position:
-        for plot_config in rfile["position"]["plot"]:
-            xbuffer.append(Xposition(plot_config))
-            ybuffer.append(Yposition(plot_config))
-
-    tbuffer = []
-    if rfile.transmission:
-        for plot_config in rfile["transmission"]["plot"]:
-            tbuffer.append(Transmission(plot_config))
-
-    sbuffer = []
-    if rfile.seeing:
-        for plot_config in rfile["seeing"]["plot"]:
-            sbuffer.append(Seeing(plot_config, rfile["general"]["scale"]))
-
-    return lbuffer, xbuffer, ybuffer, tbuffer, sbuffer
-
-
-# Some fancy stuff to keep tzero internal to update_plots
-def static_vars(**kwargs):
-    def decorate(func):
-        for k in kwargs:
-            setattr(func, k, kwargs[k])
-        return func
-
-    return decorate
-
-
-@static_vars(tzero=None)
-def update_plots(
-    results,
-    rfile,
-    implot,
-    lplot,
-    psfplot,
-    imdev,
-    lcdev,
-    psfdev,
-    pccd,
-    ccds,
-    msub,
-    nx,
-    iset,
-    plo,
-    phi,
-    ilo,
-    ihi,
-    xlo,
-    xhi,
-    ylo,
-    yhi,
-    lpanel,
-    xpanel,
-    ypanel,
-    tpanel,
-    spanel,
-    tkeep,
-    lbuffer,
-    xbuffer,
-    ybuffer,
-    tbuffer,
-    sbuffer,
-):
-    """Plot updater routine.
+    All drawing goes through :mod:`hipercam.plotting` so that the plotting
+    backend can be chosen freely. The light curve panels follow the same
+    rules as they always have: the X (time) axis grows in steps of
+    'extend_x', Y ranges are extended by 'extend_y' when points fall
+    outside them, and 'tkeep' limits how much of the past is shown.
 
     Arguments::
-
-       results : list
-          contains tuples with the results for groups of frames for
-          each CCD. See LogWriter.write for more details on its
-          structure.
 
        rfile : Rfile
           reduce file parameters
 
-       implot : bool
-          whether to plot images
+       ccds : list | None
+          CCD labels to plot in the image plots
 
-       lplot : bool
-          whether to plot light curves
+       nx : int
+          number of image panels in X
 
-       psfplot : bool
-          whether to plot PSF residuals
+       plot_lims : tuple | None
+          (xlo, xhi, ylo, yhi) image plot limits (also used to restrict the
+          region used to compute percentiles)
 
-       imdev : hipercam.pgp.Device
-          represents the image plot device (if any)
+       implot, lplot, psfplot : bool
+          which plots to make
 
-       lcdev : hipercam.pgp.Device
-          represents the light curve plot device (if any)
+       msub : bool
+          subtract the median from each window before plotting images
 
-       psfdev : hipercam.pgp.Device
-          represents the psf residuals plot device (if any)
+       iset, plo, phi, ilo, ihi :
+          image intensity scaling (see hipercam.plotting.intensity_limits)
 
-       pccd : MCCD [only matters if imdev]
-          current debiassed, flat-fielded frame. In the case of frame
-          groups, this will be the last one added.
+       tkeep : float
+          number of minutes of light curve to keep on display (0 for all)
 
-       ccds : list [only matters if imdev]
-          list of CCD labels to be plotted
-
-       msub : bool [only matters if imdev]
-          True to force subtraction of median value
-
-       nx : int [only matters if imdev]
-          Number of panels in X for image display
-
-       iset : character [only matters if imdev]
-          'a', 'd', or 'p' to define image display levels
-
-       plo : float [only matters if imdev and iset =='p']
-          Lower percentile level
-
-       phi : float [only matters if imdev and iset =='p']
-          Upper percentile level
-
-       ilo : float [only matters if imdev and iset =='d']
-          Lower intensity level
-
-       ihi : float [only matters if imdev and iset =='d']
-          Upper intensity level
-
-       xlo : int
-          left X-limit for determination of percentiles
-
-       xhi : int
-          right X-limit for determination of percentiles
-
-       ylo : int
-          lower Y-limit for determination of percentiles
-
-       yhi : int
-          upper Y-limit for determination of percentiles
-
-       lpanel, xpanel, ypanel, tpanel, spanel, tkeep, lbuffer,
-        xbuffer, ybuffer, tbuffer, sbuffer -- need doing.
-
-       lbuffer : list of LightCurve
-
+       backend : str | None
+          plotting backend to use, None for the default
     """
 
-    # now the plotting sections
-    if implot:
-        # image plot
-        # select the image device
-        imdev.select()
+    def __init__(
+        self, rfile, ccds, nx, plot_lims, implot=True, lplot=True, psfplot=False,
+        msub=False, iset="p", plo=5.0, phi=95.0, ilo=0.0, ihi=1000.0, tkeep=0.0,
+        backend=None,
+    ):
+        self.rfile = rfile
+        self.ccds = ccds
+        self.implot, self.lplot, self.psfplot = implot, lplot, psfplot
+        self.msub = msub
+        self.iset, self.plo, self.phi, self.ilo, self.ihi = iset, plo, phi, ilo, ihi
+        self.tkeep = tkeep
+        self.tzero = None
+        if plot_lims is None:
+            plot_lims = (None, None, None, None)
+        self.xlo, self.xhi, self.ylo, self.yhi = plot_lims
 
-        # display the CCDs chosen
+        gen = rfile["general"]
+        self.devices = []
+        self.imdev = self.psfdev = self.lcdev = None
+
+        if implot:
+            self.imdev = self._open(
+                gen["idevice"], gen["iwidth"], gen["iheight"], "reduce: images", backend
+            )
+            self.impanels = self.imdev.image_panels(
+                ["CCD {:s}".format(cnam) for cnam in ccds], nx, *plot_lims
+            )
+
+        if psfplot:
+            self.psfdev = self._open(
+                gen.get("psfdevice", "/null"), gen["iwidth"], gen["iheight"],
+                "reduce: PSF residuals", backend,
+            )
+            self.psfpanels = self.psfdev.image_panels(
+                ["CCD {:s}".format(cnam) for cnam in ccds], nx, *plot_lims
+            )
+
+        if lplot:
+            self._setup_lightcurves(backend)
+
+    def _open(self, spec, width, height, title, backend):
+        dev = plotting.open_device(spec, width, height, title, backend)
+        self.devices.append(dev)
+        return dev
+
+    def _setup_lightcurves(self, backend):
+        rf = self.rfile
+        gen = rf["general"]
+        self.lcdev = self._open(
+            gen["ldevice"], gen["lwidth"], gen["lheight"], "reduce: light curves", backend
+        )
+
+        # Panels from the top down. The light curve panel is always present,
+        # with unit height; the others are optional.
+        x2 = rf["lcplot"]["extend_x"]
+        sect = rf["light"]
+        keys = ["light"]
+        specs = [
+            PanelSpec(
+                "Flux" if sect["linear"] else "Magnitudes", 0, x2,
+                sect["y1"], sect["y2"], 1.0,
+            )
+        ]
+        if rf.position:
+            psect = rf["position"]
+            keys += ["x", "y"]
+            specs += [
+                PanelSpec("X", 0, x2, psect["x_min"], psect["x_max"], psect["height"] / 2),
+                PanelSpec("Y", 0, x2, psect["y_min"], psect["y_max"], psect["height"] / 2),
+            ]
+        if rf.transmission:
+            tsect = rf["transmission"]
+            keys.append("trans")
+            specs.append(PanelSpec("% trans", 0, x2, 0, tsect["ymax"], tsect["height"]))
+        if rf.seeing:
+            ssect = rf["seeing"]
+            keys.append("seeing")
+            specs.append(PanelSpec('FWHM (")', 0, x2, 0, ssect["ymax"], ssect["height"]))
+
+        panels = self.lcdev.xy_panels(specs, "Time [mins]")
+        self.panels = dict(zip(keys, panels))
+
+        # current limits [x1, x2, y1, y2] of each panel, and those last sent
+        # to the plot device
+        self.limits = {k: [s.x1, s.x2, s.y1, s.y2] for k, s in zip(keys, specs)}
+        self._sent = {k: list(v) for k, v in self.limits.items()}
+
+        # data buffers, each paired with its plot series
+        def pairs(key, buffers):
+            return [(buf, self.panels[key].series(buf.dcol, buf.ecol)) for buf in buffers]
+
+        self.buffers = {
+            "light": pairs(
+                "light", [LightCurve(cfg, sect["linear"]) for cfg in sect["plot"]]
+            )
+        }
+        if rf.position:
+            self.buffers["x"] = pairs("x", [Xposition(cfg) for cfg in psect["plot"]])
+            self.buffers["y"] = pairs("y", [Yposition(cfg) for cfg in psect["plot"]])
+        if rf.transmission:
+            self.buffers["trans"] = pairs(
+                "trans", [Transmission(cfg) for cfg in tsect["plot"]]
+            )
+        if rf.seeing:
+            self.buffers["seeing"] = pairs(
+                "seeing", [Seeing(cfg, gen["scale"]) for cfg in ssect["plot"]]
+            )
+
+    def update(self, results, pccd=None):
+        """Updates the plots with a new set of results.
+
+        Arguments::
+
+           results : list
+              contains tuples with the results for groups of frames for
+              each CCD. See LogWriter.write for more details on its
+              structure.
+
+           pccd : MCCD
+              current debiassed, flat-fielded frame (needed for image plots).
+              In the case of frame groups, this will be the last one added.
+        """
+        if self.implot:
+            self._plot_images(results, pccd)
+        if self.psfplot:
+            self._plot_psf(results, pccd)
+        if self.lplot:
+            self._plot_lightcurves(results)
+
+    def refresh(self):
+        """Refreshes all plot devices (keeps windows responsive while
+        waiting)."""
+        for dev in self.devices:
+            dev.refresh()
+
+    def hold(self):
+        """To be called at the end of reduce: gives backends whose windows
+        would vanish when the program ends the chance to keep them up."""
+        for dev in self.devices:
+            dev.hold()
+
+    def close(self):
+        for dev in self.devices:
+            dev.close()
+
+    def _apertures(self, results, cnam):
+        """The CcdAper for CCD cnam to plot, or None."""
+        if cnam in self.rfile.aper and len(self.rfile.aper[cnam]) > 0:
+            # find the result for this ccd name, use the last of the group
+            res = next(res for (this_cnam, res) in results if this_cnam == cnam)
+            return res[-1][2]
+        return None
+
+    def _plot_images(self, results, pccd):
         message = "; "
-        for nc, cnam in enumerate(ccds):
+        for nc, cnam in enumerate(self.ccds):
             ccd = pccd[cnam]
 
             if ccd.is_data():
                 # this should be data as opposed to a blank frame
                 # between data frames that occur with nskip > 0
 
-                if msub:
+                if self.msub:
                     # subtract median from each window
                     for wind in ccd.values():
                         wind -= wind.median()
 
-                # set to the correct panel and then plot CCD
-                ix = (nc % nx) + 1
-                iy = nc // nx + 1
-                pgpanl(ix, iy)
-                vmin, vmax = hcam.pgp.pCcd(
-                    ccd, iset, plo, phi, ilo, ihi, xlo=xlo, xhi=xhi, ylo=ylo, yhi=yhi
+                panel = self.impanels[nc]
+                vmin, vmax = panel.plot_ccd(
+                    ccd, self.iset, self.plo, self.phi, self.ilo, self.ihi,
+                    xlo=self.xlo, xhi=self.xhi, ylo=self.ylo, yhi=self.yhi,
                 )
 
                 # accumulate string of image scalings
@@ -1022,35 +822,19 @@ def update_plots(
                 else:
                     message += "ccd {:s}: {:.2f} to {:.2f}".format(cnam, vmin, vmax)
 
-                # plot apertures
-                if cnam in rfile.aper and len(rfile.aper[cnam]) > 0:
-                    # find the result for this ccd name
-                    res = next(res for (this_cnam, res) in results if this_cnam == cnam)
-                    # we always use the last result in the parallel group
-                    last_res = res[-1]
-                    ccd_aper = last_res[2]
-                    hcam.pgp.pCcdAper(ccd_aper)
+                ccd_aper = self._apertures(results, cnam)
+                if ccd_aper is not None:
+                    panel.apertures(ccd_aper)
 
-        # end of CCD display loop
+        self.imdev.refresh()
         print(message)
 
-    if psfplot:
-        # plot the PSF residuals
-        psfdev.select()
-
-        # display the CCDs chosen
-        message = "; "
-        for nc, cnam in enumerate(ccds):
+    def _plot_psf(self, results, pccd):
+        for nc, cnam in enumerate(self.ccds):
             ccd = pccd[cnam]
 
             if ccd.is_data():
-                # this should be data as opposed to a blank frame
-                # between data frames that occur with nskip > 0
-
-                # set to the correct panel and then plot CCD
-                ix = (nc % nx) + 1
-                iy = nc // nx + 1
-                pgpanl(ix, iy)
+                panel = self.psfpanels[nc]
                 res = next(res for this_cnam, res in results if this_cnam == cnam)
                 psf_store = res[-1][1]
                 psf_model, box_wnam, box_limits = psf_store.get(
@@ -1074,260 +858,148 @@ def update_plots(
                     data = window.data[iy1:iy2, ix1:ix2]
                     resid = psf_model.make_residual_image(data)
                     data_minus_model[box_wnam].data[iy1:iy2, ix1:ix2] = resid
-                    vmin, vmax = ccd.percentile((plo, phi), xlo, xhi, ylo, yhi)
-                    hcam.pgp.pCcd(
-                        data_minus_model,
-                        iset="d",
-                        dlo=vmin,
-                        dhi=vmax,
-                        xlo=xlo,
-                        xhi=xhi,
-                        ylo=ylo,
-                        yhi=yhi,
+                    vmin, vmax = ccd.percentile(
+                        (self.plo, self.phi), self.xlo, self.xhi, self.ylo, self.yhi
                     )
+                    panel.show_ccd(data_minus_model, vmin, vmax)
 
-                # plot apertures
-                if cnam in rfile.aper and len(rfile.aper[cnam]) > 0:
-                    # find the result for this ccd name
-                    res = next(res for (this_cnam, res) in results if this_cnam == cnam)
-                    # we always use the last result in the parallel group
-                    last_res = res[-1]
-                    ccd_aper = last_res[2]
-                    hcam.pgp.pCcdAper(ccd_aper)
+                ccd_aper = self._apertures(results, cnam)
+                if ccd_aper is not None:
+                    panel.apertures(ccd_aper)
 
-        # end of PSF display loop
+        self.psfdev.refresh()
 
-    if lplot:
-        # plot the light curve
+    def _set_tzero(self, results):
+        skipbadt = self.rfile["general"]["skipbadt"]
+        for cnam, res in results:
+            for (nframe, store, ccdaper, reses, mjdint, mjdfrac, mjdok, expose) in res:
+                if mjdok or not skipbadt:
+                    self.tzero = mjdint + mjdfrac
+                    return
 
-        if update_plots.tzero is None:
-            # first set the tzero if it is not set yet
+    def _plot_lightcurves(self, results):
+        rf = self.rfile
+        if self.tzero is None:
+            self._set_tzero(results)
+            if self.tzero is None:
+                # Must have a tzero to get going at all
+                return
 
-            skipbadt = rfile["general"]["skipbadt"]
-            for cnam, res in results:
-                for (
-                    nframe,
-                    store,
-                    ccdaper,
-                    reses,
-                    mjdint,
-                    mjdfrac,
-                    mjdok,
-                    expose,
-                ) in res:
-                    if mjdok or not skipbadt:
-                        update_plots.tzero = mjdint + mjdfrac
-                        break
-                if update_plots.tzero is not None:
-                    break
+        tzero = self.tzero
+        tkeep = self.tkeep
+        skipbadt = rf["general"]["skipbadt"]
 
-        if update_plots.tzero is None:
-            # Must have a tzero to get going at all
-            return
-
-        tzero = update_plots.tzero
+        # 'replot' indicates the conditions under which the original PGPLOT
+        # code erased and re-drew the plot. It is used to decide when to move
+        # the start of the time axis if tkeep > 0.
+        replot = False
 
         # track the maximum time
         tmax = None
 
-        replot, ltmax = plotLight(lpanel, tzero, results, rfile, tkeep, lbuffer)
-        tmax = tmax if ltmax is None else ltmax if tmax is None else max(tmax, ltmax)
+        # light curves: extend the Y range if points fall outside
+        sect = rf["light"]
+        lim = self.limits["light"]
+        ymin, ymax = min(lim[2], lim[3]), max(lim[2], lim[3])
+        fmin = fmax = None
+        for buf, series in self.buffers["light"]:
+            tmax, fmin, fmax = buf.add_point(results, tzero, tmax, fmin, fmax, skipbadt)
+            buf.trim(tkeep)
 
-        if rfile.position:
-            # plot the positions
-            rep, ptmax = plotPosition(
-                xpanel, ypanel, tzero, results, rfile, tkeep, xbuffer, ybuffer
-            )
-            replot |= rep
-            tmax = (
-                tmax if ptmax is None else ptmax if tmax is None else max(tmax, ptmax)
-            )
-
-        if rfile.transmission:
-            # plot the transmission
-            rep, ttmax = plotTrans(tpanel, tzero, results, rfile, tkeep, tbuffer)
-            replot |= rep
-            tmax = (
-                tmax if ttmax is None else ttmax if tmax is None else max(tmax, ttmax)
-            )
-
-        if rfile.seeing:
-            # plot the seeing
-            rep, stmax = plotSeeing(spanel, tzero, results, rfile, tkeep, sbuffer)
-            replot |= rep
-            tmax = (
-                tmax if stmax is None else stmax if tmax is None else max(tmax, stmax)
-            )
-
-        # check the time
-        if tmax is not None and tmax > lpanel.x2:
-            # extend range by multiple of extend_x
-            x2 = lpanel.x2
-            while tmax > x2:
-                x2 += rfile["lcplot"]["extend_x"]
-
-            # need to re-plot
+        if (
+            not sect["y_fixed"]
+            and fmin is not None
+            and ((ymin == ymax) or (fmin < ymin or fmax > ymax))
+        ):
             replot = True
-            lpanel.x2 = x2
+            if ymin == ymax:
+                # First time through just use data
+                extend = sect["extend_y"] * (fmax - fmin)
+                # for one CCD, fmin==fmax after first frame,
+                # and we never get out of ymin==ymax and the scale
+                # is never reset
+                if extend == 0:
+                    extend = 0.001 * fmax if sect["linear"] else 0.001
+                ymin = fmin - extend
+                ymax = fmax + extend
+            else:
+                # subsequently use the plot range
+                extend = sect["extend_y"] * (ymax - ymin)
+                if fmin < ymin:
+                    ymin = fmin - extend
+                if fmax > ymax:
+                    ymax = fmax + extend
 
-            if rfile.position:
-                xpanel.x2 = x2
-                ypanel.x2 = x2
+            lim[2:] = [ymin, ymax] if sect["linear"] else [ymax, ymin]
 
-            if rfile.transmission:
-                tpanel.x2 = x2
+        if rf.position:
+            sect = rf["position"]
+            for key, fixed in (("x", sect["x_fixed"]), ("y", sect["y_fixed"])):
+                lim = self.limits[key]
+                pmin = pmax = None
+                for buf, series in self.buffers[key]:
+                    tmax, pmin, pmax = buf.add_point(
+                        results, tzero, tmax, pmin, pmax, skipbadt
+                    )
+                    buf.trim(tkeep)
 
-            if rfile.seeing:
-                spanel.x2 = x2
+                if pmin is not None and (pmin < lim[2] or pmax > lim[3]) and not fixed:
+                    replot = True
+                    extend = sect["extend_y"] * (lim[3] - lim[2])
+                    if pmin < lim[2]:
+                        lim[2] = pmin - extend
+                    if pmax > lim[3]:
+                        lim[3] = pmax + extend
 
-        if replot:
-            # re-plot.
+        if rf.transmission:
+            # rescale the transmission of any series that exceeds the plot
+            lim = self.limits["trans"]
+            for buf, series in self.buffers["trans"]:
+                tmax, ftmax = buf.add_point(results, tzero, tmax, skipbadt)
+                if ftmax is not None and ftmax > lim[3]:
+                    buf.fmax *= ftmax / 100
+                    buf.rescaled = True
+                    replot = True
+                buf.trim(tkeep)
 
-            if tkeep > 0:
-                # adjust start time if tkeep in use
-                tstart = max(0, lpanel.x2 - tkeep)
+        if rf.seeing:
+            sect = rf["seeing"]
+            lim = self.limits["seeing"]
+            fmax = None
+            for buf, series in self.buffers["seeing"]:
+                tmax, fmax = buf.add_point(results, tzero, tmax, fmax, skipbadt)
+                buf.trim(tkeep)
 
-                lpanel.x1 = tstart
+            if fmax is not None and fmax > lim[3] and not sect["y_fixed"]:
+                replot = True
+                lim[3] = (1 + sect["extend_y"]) * fmax
 
-                if rfile.position:
-                    xpanel.x1 = tstart
-                    ypanel.x1 = tstart
+        # extend the time axis by multiples of extend_x if need be
+        x2 = self.limits["light"][1]
+        if tmax is not None and tmax > x2:
+            while tmax > x2:
+                x2 += rf["lcplot"]["extend_x"]
+            replot = True
+            for lim in self.limits.values():
+                lim[1] = x2
 
-                if rfile.transmission:
-                    tpanel.x1 = tstart
+        if replot and tkeep > 0:
+            # adjust start time if tkeep in use
+            tstart = max(0, x2 - tkeep)
+            for lim in self.limits.values():
+                lim[0] = tstart
 
-                if rfile.seeing:
-                    spanel.x1 = tstart
+        # send everything new to the plot
+        for key, panel in self.panels.items():
+            lim = self.limits[key]
+            if lim != self._sent[key]:
+                panel.set_limits(*lim)
+                self._sent[key] = list(lim)
 
-            # start buffering
-            pgbbuf()
+            for buf, series in self.buffers[key]:
+                buf.send(series)
 
-            # erase plot
-            pgeras()
-
-            # re-draw the light curve panel
-            lpanel.plot()
-
-            for lc in lbuffer:
-                # convert the buffered data into float32 ndarrays
-                t = np.array(lc.t, dtype=np.float32)
-                f = np.array(lc.f, dtype=np.float32)
-                fe = np.array(lc.fe, dtype=np.float32)
-                symbs = np.array(lc.symb, dtype=np.int32)
-                asymbs = set(symbs)
-
-                # Plot the error bars
-                if lc.ecol is not None:
-                    pgsci(lc.ecol)
-                    pgerry(t, f - fe, f + fe, 0)
-
-                # Plot the data
-                pgsci(lc.dcol)
-                pgsch(0.5)
-                for symb in asymbs:
-                    ok = symbs == symb
-                    pgpt(t[ok], f[ok], symb)
-
-            if rfile.position:
-                # re-draw the position panels
-
-                xpanel.plot()
-                for xpos in xbuffer:
-                    # convert the buffered data into float32 ndarrays
-                    t = np.array(xpos.t, dtype=np.float32)
-                    f = np.array(xpos.f, dtype=np.float32)
-                    fe = np.array(xpos.fe, dtype=np.float32)
-                    symbs = np.array(xpos.symb, dtype=np.int32)
-                    asymbs = set(symbs)
-
-                    # Plot the error bars
-                    if xpos.ecol is not None:
-                        pgsci(xpos.ecol)
-                        pgerry(t, f - fe, f + fe, 0)
-
-                    # Plot the data
-                    pgsci(xpos.dcol)
-                    pgsch(0.5)
-                    for symb in asymbs:
-                        ok = symbs == symb
-                        pgpt(t[ok], f[ok], symb)
-
-                ypanel.plot()
-                for ypos in ybuffer:
-                    # convert the buffered data into float32 ndarrays
-                    t = np.array(ypos.t, dtype=np.float32)
-                    f = np.array(ypos.f, dtype=np.float32)
-                    fe = np.array(ypos.fe, dtype=np.float32)
-                    symbs = np.array(ypos.symb, dtype=np.int32)
-                    asymbs = set(symbs)
-
-                    # Plot the error bars
-                    if ypos.ecol is not None:
-                        pgsci(ypos.ecol)
-                        pgerry(t, f - fe, f + fe, 0)
-
-                    # Plot the data
-                    pgsci(ypos.dcol)
-                    pgsch(0.5)
-                    for symb in asymbs:
-                        ok = symbs == symb
-                        pgpt(t[ok], f[ok], symb)
-
-            if rfile.transmission:
-                # re-draw the transmission panel
-                tpanel.plot()
-
-                for trans in tbuffer:
-                    if trans.fmax:
-                        # convert the buffered data into float32
-                        # ndarrays
-                        t = np.array(trans.t, dtype=np.float32)
-                        f = np.array(trans.f, dtype=np.float32)
-                        fe = np.array(trans.fe, dtype=np.float32)
-                        scale = np.float32(100.0 / trans.fmax)
-                        f *= scale
-                        fe *= scale
-                        symbs = np.array(trans.symb, dtype=np.int32)
-                        asymbs = set(symbs)
-
-                        # Plot the error bars
-                        if trans.ecol is not None:
-                            pgsci(trans.ecol)
-                            pgerry(t, f - fe, f + fe, 0)
-
-                        # Plot the data
-                        pgsci(trans.dcol)
-                        pgsch(0.5)
-                        for symb in asymbs:
-                            ok = symbs == symb
-                            pgpt(t[ok], f[ok], symb)
-
-            if rfile.seeing:
-                # re-draw the seeing panel
-                spanel.plot()
-
-                for see in sbuffer:
-                    # convert the buffered data into float32 ndarrays
-                    t = np.array(see.t, dtype=np.float32)
-                    f = np.array(see.f, dtype=np.float32)
-                    fe = np.array(see.fe, dtype=np.float32)
-                    symbs = np.array(see.symb, dtype=np.int32)
-                    asymbs = set(symbs)
-
-                    # Plot the error bars
-                    if see.ecol is not None:
-                        pgsci(see.ecol)
-                        pgerry(t, f - fe, f + fe, 0)
-
-                    # Plot the data
-                    pgsci(see.dcol)
-                    pgsch(0.5)
-                    for symb in asymbs:
-                        ok = symbs == symb
-                        pgpt(t[ok], f[ok], symb)
-
-            # end buffering
-            pgebuf()
+        self.lcdev.refresh()
 
 
 def initial_checks(mccd, rfile):
@@ -2749,316 +2421,14 @@ def extractFlux(cnam, ccd, bccd, rccd, read, gain, ccdwin, rfile, store):
 ##
 
 
-class Panel:
-    """
-    Keeps track of the configuration of particular panels of plots so that
-    they can be easily re-plotted and selected for additional plotting if
-    need be.
-    """
-
-    def __init__(
-        self,
-        device,
-        xv1,
-        xv2,
-        yv1,
-        yv2,
-        xlabel,
-        ylabel,
-        tlabel,
-        xopt,
-        yopt,
-        x1,
-        x2,
-        y1,
-        y2,
-    ):
-        """
-        This takes all the arguments needs to set up some axes
-        at an arbitrary location, using PGPLOT commands pgsvp, pgswin,
-        pgbox and pglab. 'device' is the hipercam.pgp.Device to use
-        for the plot. It only stores these values. 'plot' actually
-        draws the axes.
-        """
-        self.device = device
-        self.xv1 = xv1
-        self.xv2 = xv2
-        self.yv1 = yv1
-        self.yv2 = yv2
-        self.xlabel = xlabel
-        self.ylabel = ylabel
-        self.tlabel = tlabel
-        self.xopt = xopt
-        self.yopt = yopt
-        self.x1 = x1
-        self.x2 = x2
-        self.y1 = y1
-        self.y2 = y2
-
-        # Plot it
-        self.plot()
-
-    def plot(self):
-        """Plot the Panel. After running this you can plot to the Panel. If you plot
-        to another Panel, you can return to this one using 'select'.
-
-        """
-
-        # select the device
-        self.device.select()
-
-        # draw the axes
-        pgsci(hcam.pgp.Params["axis.ci"])
-        pgsch(hcam.pgp.Params["axis.number.ch"])
-        pgsvp(self.xv1, self.xv2, self.yv1, self.yv2)
-
-        # avoid invalid limits warnings from PGPLOT
-        if self.x1 == self.x2:
-            x1, x2 = 0, 1
-        else:
-            x1, x2 = self.x1, self.x2
-        if self.y1 == self.y2:
-            y1, y2 = 0, 1
-        else:
-            y1, y2 = self.y1, self.y2
-        pgswin(x1, x2, y1, y2)
-
-        pgbox(self.xopt, 0, 0, self.yopt, 0, 0)
-
-        # plot the labels
-        pgsci(hcam.pgp.Params["axis.label.ci"])
-        pgsch(hcam.pgp.Params["axis.label.ch"])
-        pglab(self.xlabel, self.ylabel, self.tlabel)
-
-    def select(self):
-        """
-        Selects this panel as the one to plot to. You can only use this if you
-        have plotted the panel.
-        """
-
-        # select the device
-        self.device.select()
-
-        # set the physical scales and the viewport
-        pgsvp(self.xv1, self.xv2, self.yv1, self.yv2)
-
-        # avoid invalid limits warnings from PGPLOT
-        if self.x1 == self.x2:
-            x1, x2 = 0, 1.0
-        else:
-            x1, x2 = self.x1, self.x2
-        if self.y1 == self.y2:
-            y1, y2 = 0, 1.0
-        else:
-            y1, y2 = self.y1, self.y2
-        pgswin(x1, x2, y1, y2)
-
-
-def plotLight(panel, tzero, results, rfile, tkeep, lbuffer):
-    """Plots one set of results in the light curve panel. Handles storage of
-    points for future re-plots, computing new plot limits where needed.
-
-    It returns a bool which if True means that there is a need to re-plot, and
-    a maximum time of a plotted point for use in adjusting the X-axis.  The
-    latter is returned as None if no plot is plotted.  This is deferred since
-    there may be other panels to be adjusted as well since if a plot is
-    cleared, everything has to be re-built.
-
-    """
-
-    # by default, don't re-plot
-    replot = False
-
-    skipbadt = rfile["general"]["skipbadt"]
-
-    # shorthand
-    sect = rfile["light"]
-
-    # select the light curve panel
-    panel.select()
-
-    # Get the current y-range
-    ymin, ymax = panel.y1, panel.y2
-    if ymin > ymax:
-        ymin, ymax = ymax, ymin
-
-    # add points to the plot and buffers, tracking the minimum and
-    # maximum values
-    tmax = fmin = fmax = None
-    for lc in lbuffer:
-        tmax, fmin, fmax = lc.add_point(results, tzero, tmax, fmin, fmax, skipbadt)
-        lc.trim(tkeep)
-
-    if (
-        not sect["y_fixed"]
-        and fmin is not None
-        and ((ymin == ymax) or (fmin < ymin or fmax > ymax))
-    ):
-        # we are going to have to replot because we have moved
-        # outside the y-limits of the panel. We extend a little bit
-        # more than necessary according to extend_y in order to
-        # reduce the amount of such re-plotting
-        replot = True
-
-        if ymin == ymax:
-            # First time through just use data
-            extend = sect["extend_y"] * (fmax - fmin)
-            # for one CCD, fmin==fmax after first frame,
-            # and we never get out of ymin==ymax and the scale
-            # is never reset
-            if extend == 0:
-                extend = 0.001 * fmax if sect["linear"] else 0.001
-            ymin = fmin - extend
-            ymax = fmax + extend
-        else:
-            # subsequently use the plot range
-            extend = sect["extend_y"] * (ymax - ymin)
-            if fmin < ymin:
-                ymin = fmin - extend
-            if fmax > ymax:
-                ymax = fmax + extend
-
-        if sect["linear"]:
-            panel.y1, panel.y2 = ymin, ymax
-        else:
-            panel.y1, panel.y2 = ymax, ymin
-
-    return (replot, tmax)
-
-
-def plotPosition(xpanel, ypanel, tzero, results, rfile, tkeep, xbuffer, ybuffer):
-    """Plots one set of results in the seeing panel. Handles storage of
-    points for future re-plots, computing new plot limits where needed.
-
-    It returns a bool which if True means that there is a need to re-plot.
-    This is deferred since there may be other panels to be adjusted as well
-    since if a plot is cleared, everything has to be re-built.
-    """
-
-    # by default, don't re-plot
-    replot = False
-
-    skipbadt = rfile["general"]["skipbadt"]
-
-    # shorthand
-    sect = rfile["position"]
-
-    # select the X panel
-    xpanel.select()
-
-    # add points to the plot and buffers
-    tmax = xmin = xmax = None
-    for xpos in xbuffer:
-        tmax, xmin, xmax = xpos.add_point(results, tzero, tmax, xmin, xmax, skipbadt)
-        xpos.trim(tkeep)
-
-    if (
-        xmin is not None
-        and (xmin < xpanel.y1 or xmax > xpanel.y2)
-        and not sect["x_fixed"]
-    ):
-        replot = True
-        extend = sect["extend_y"] * (xpanel.y2 - xpanel.y1)
-        if xmin < xpanel.y1:
-            xpanel.y1 = xmin - extend
-
-        if xmax > xpanel.y2:
-            xpanel.y2 = xmax + extend
-
-    # select the panel
-    ypanel.select()
-
-    # add points to the plot and buffers
-    ymin = ymax = None
-    for ypos in ybuffer:
-        tmax, ymin, ymax = ypos.add_point(results, tzero, tmax, ymin, ymax, skipbadt)
-        ypos.trim(tkeep)
-
-    if (
-        ymin is not None
-        and (ymin < ypanel.y1 or ymax > ypanel.y2)
-        and not sect["y_fixed"]
-    ):
-        replot = True
-        extend = sect["extend_y"] * (ypanel.y2 - ypanel.y1)
-        if ymin < ypanel.y1:
-            ypanel.y1 = ymin - extend
-
-        if ymax > ypanel.y2:
-            ypanel.y2 = ymax + extend
-
-    return (replot, tmax)
-
-
-def plotTrans(panel, tzero, results, rfile, tkeep, tbuffer):
-    """Plots one set of results in the transmission panel. Handles storage of
-    points for future re-plots, computing new plot limits where needed.
-
-    It returns a bool which if True means that there is a need to re-plot.
-    This is deferred since there may be other panels to be adjusted as well
-    since if a plot is cleared, everything has to be re-built.
-    """
-
-    # by default, don't re-plot
-    replot = False
-
-    skipbadt = rfile["general"]["skipbadt"]
-
-    # select the light curve panel
-    panel.select()
-
-    # add points to the plot and buffers, resetting the maximum
-    # transmission where necessary
-    tmax = None
-    for trans in tbuffer:
-        tmax, fmax = trans.add_point(results, tzero, tmax, skipbadt)
-        if fmax is not None and fmax > panel.y2:
-            trans.fmax *= fmax / 100
-            replot = True
-        trans.trim(tkeep)
-
-    return (replot, tmax)
-
-
-def plotSeeing(panel, tzero, results, rfile, tkeep, sbuffer):
-    """Plots one set of results in the seeing panel. Handles storage of
-    points for future re-plots, computing new plot limits where needed.
-
-    It returns a bool which if True means that there is a need to re-plot.
-    This is deferred since there may be other panels to be adjusted as well
-    since if a plot is cleared, everything has to be re-built.
-    """
-
-    # by default, don't re-plot
-    replot = False
-
-    skipbadt = rfile["general"]["skipbadt"]
-
-    # shorthand
-    sect = rfile["seeing"]
-
-    # select the light curve panel
-    panel.select()
-
-    # add points to the plot and buffers, resetting the maximum
-    # transmission where necessary
-    tmax = fmax = None
-    for see in sbuffer:
-        tmax, fmax = see.add_point(results, tzero, tmax, fmax, skipbadt)
-        see.trim(tkeep)
-
-    if fmax is not None and fmax > panel.y2 and not sect["y_fixed"]:
-        replot = True
-        panel.y2 = (1 + sect["extend_y"]) * fmax
-
-    return (replot, tmax)
-
-
 class BaseBuffer:
     """
     Base class for buffer classes to define a few things in common.
     Container for light curves so they can be re-plotted as they come in.
     There should be one of these per plot line in the 'light' section.
+
+    Points are added with 'add_point' (defined by sub-classes) and passed
+    on to a plot series with 'send', which only sends what is new.
     """
 
     def __init__(self, plot_config):
@@ -3070,6 +2440,10 @@ class BaseBuffer:
         self.f = []
         self.fe = []
         self.symb = []
+        # number of points already sent to the plot series, and the time of
+        # the first point if the buffer has been trimmed since the last send
+        self.nsent = 0
+        self.tmin_trim = None
 
     def trim(self, tkeep):
         """
@@ -3088,6 +2462,30 @@ class BaseBuffer:
                 self.f = self.f[ntrim:]
                 self.fe = self.fe[ntrim:]
                 self.symb = self.symb[ntrim:]
+                self.nsent = max(0, self.nsent - ntrim)
+                self.tmin_trim = self.t[0]
+
+    def new_points(self):
+        """Returns arrays (t, f, fe, symb) of the points added since the last
+        call."""
+        n = self.nsent
+        self.nsent = len(self.t)
+        return (
+            np.array(self.t[n:]),
+            np.array(self.f[n:]),
+            np.array(self.fe[n:]),
+            np.array(self.symb[n:], dtype=np.int16),
+        )
+
+    def send(self, series):
+        """Passes on any trimming and new points to a
+        :class:`hipercam.plotting.Series`."""
+        if self.tmin_trim is not None:
+            series.trim(self.tmin_trim)
+            self.tmin_trim = None
+        t, f, fe, symb = self.new_points()
+        if len(t):
+            series.append(t, f, fe, symb)
 
     def tstart(self):
         """
@@ -3213,15 +2611,6 @@ class LightCurve(BaseBuffer):
                     # blob if OK
                     self.symb.append(17)
 
-                # Plot the point in minutes from start point
-                pgsch(0.5)
-                if self.ecol is not None:
-                    pgsci(self.ecol)
-                    pgmove(tmins, f - fe)
-                    pgdraw(tmins, f + fe)
-
-                pgsci(self.dcol)
-                pgpt1(tmins, f, self.symb[-1])
 
                 # track the limits
                 tmax = tmins if tmax is None else max(tmins, tmax)
@@ -3309,14 +2698,6 @@ class Xposition(BaseBuffer):
                     # blob if OK
                     self.symb.append(17)
 
-                # Plot the point in minutes from start point
-                pgsch(0.5)
-                if self.ecol is not None:
-                    pgsci(self.ecol)
-                    pgmove(tmins, x - xe)
-                    pgdraw(tmins, x + xe)
-                pgsci(self.dcol)
-                pgpt1(tmins, x, self.symb[-1])
 
                 # track the limits
                 tmax = tmins if tmax is None else max(tmins, tmax)
@@ -3404,14 +2785,6 @@ class Yposition(BaseBuffer):
                     # blob if OK
                     self.symb.append(17)
 
-                # Plot the point in minutes from start point
-                pgsch(0.5)
-                if self.ecol is not None:
-                    pgsci(self.ecol)
-                    pgmove(tmins, y - ye)
-                    pgdraw(tmins, y + ye)
-                pgsci(self.dcol)
-                pgpt1(tmins, y, self.symb[-1])
 
                 # track the limits
                 tmax = tmins if tmax is None else max(tmins, tmax)
@@ -3430,6 +2803,30 @@ class Transmission(BaseBuffer):
     def __init__(self, plot_config):
         super().__init__(plot_config)
         self.fmax = None  # Maximum to scale the transmission
+        self.rescaled = False  # set when fmax is changed
+
+    def send(self, series):
+        """Sends points scaled to percentages of fmax; all of them if fmax has
+        changed."""
+        if self.rescaled:
+            scale = 100 / self.fmax
+            series.set_data(
+                np.array(self.t),
+                scale * np.array(self.f),
+                scale * np.array(self.fe),
+                np.array(self.symb, dtype=np.int16),
+            )
+            self.nsent = len(self.t)
+            self.tmin_trim = None
+            self.rescaled = False
+        else:
+            if self.tmin_trim is not None:
+                series.trim(self.tmin_trim)
+                self.tmin_trim = None
+            t, f, fe, symb = self.new_points()
+            if len(t):
+                scale = 100 / self.fmax
+                series.append(t, scale * f, scale * fe, symb)
 
     def add_point(self, results, tzero, tmax, skipbadt):
         """
@@ -3484,14 +2881,6 @@ class Transmission(BaseBuffer):
                 f *= 100 / self.fmax
                 fe *= 100 / self.fmax
 
-                # Plot the point in minutes from start point
-                pgsch(0.5)
-                if self.ecol is not None:
-                    pgsci(self.ecol)
-                    pgmove(tmins, f - fe)
-                    pgdraw(tmins, f + fe)
-                pgsci(self.dcol)
-                pgpt1(tmins, f, self.symb[-1])
 
                 # track the limits
                 tmax = tmins if tmax is None else max(tmins, tmax)
@@ -3558,14 +2947,6 @@ class Seeing(BaseBuffer):
                     # blob if OK
                     self.symb.append(17)
 
-                # Plot the point in minutes from start point
-                pgsch(0.5)
-                if self.ecol is not None:
-                    pgsci(self.ecol)
-                    pgmove(tmins, f - fe)
-                    pgdraw(tmins, f + fe)
-                pgsci(self.dcol)
-                pgpt1(tmins, f, self.symb[-1])
 
                 # track the limits
                 tmax = tmins if tmax is None else max(tmins, tmax)
@@ -3576,7 +2957,7 @@ class Seeing(BaseBuffer):
 
 def ctrans(cname):
     """
-    Translates a colour name (cname) into a PGPLOT index
+    Translates a colour name (cname) into a colour index (hipercam.core.CIS)
     which is the return value. Defaults to index 1 and prints
     a message if cname not recognised. Returns None if cname is None
     """

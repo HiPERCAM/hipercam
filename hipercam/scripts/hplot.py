@@ -7,10 +7,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 from trm import cline
 from trm.cline import Cline
-from trm.pgplot import *
 
 import hipercam as hcam
-from hipercam import utils
+from hipercam import plotting, utils
 from hipercam.scripts.nrtplot import Fpar
 
 ###################################
@@ -24,7 +23,8 @@ def hplot(args=None):
     """``hplot input [device] ccd nx msub ([cmap]) hsbox iset (ilo ihi | plo
     phi) xlo xhi ylo yhi [width height]``
 
-    Plots a multi-CCD image. Can use PGPLOT or matplotlib. The matplotlib
+    Plots a multi-CCD image. Can use hipercam.plotting (PGPLOT-style device
+    names) or matplotlib. The matplotlib
     version is slightly clunky in its choice of the viewing area but has some
     features that could be useful, in particular, the interactive plot
     (device='/mpl') allows one to pan and zoom and to compare the same part of
@@ -45,12 +45,16 @@ def hplot(args=None):
          Plot device name. Uses characters after a final trailing '/' to
          identify the type in PGPLOT style. Thus:
 
-          |  /xs : PGPLOT xserver interactive plot
-          |  1/xs : PGPLOT xserver interactive plot called '1'
-          |  plot.ps/cps : PGPLOT colour postscript called 'plot.ps'
-          |  plot.ps/vps : PGPLOT B&W portrait oriented plot
+          |  /xs : interactive plot window
+          |  1/xs : interactive plot window called '1'
+          |  plot.png/png : PNG file called 'plot.png' (also /svg)
+          |  plot.ps/cps : colour postscript called 'plot.ps' (needs PGPLOT)
+          |  plot.ps/vps : B&W portrait oriented plot (needs PGPLOT)
           |  /mpl : matplotlib interactive plot
           |  plot.pdf/mpl : matplotlib PDF plot
+
+         All but the '/mpl' devices are handled by hipercam.plotting (see
+         its documentation for how to select the plotting backend).
 
       ccd : string
          CCD(s) to plot, '0' for all. If not '0' then '1', '2' or even '3 4'
@@ -453,26 +457,22 @@ def hplot(args=None):
             plt.savefig(hard, bbox_inches="tight", pad_inches=0)
 
     elif ptype == "PGP":
-        # open the plot
-        dev = hcam.pgp.Device(device)
-        if width > 0 and height > 0:
-            pgpap(width, height / width)
+        # 'PGPLOT-style' device names are handled by hipercam.plotting
+        dev = plotting.open_device(device, width, height, "hplot")
+        panels = dev.image_panels(
+            ["CCD {:s}".format(cnam) for cnam in ccds], nx, xlo, xhi, ylo, yhi
+        )
+        for cnam, panel in zip(ccds, panels):
+            if msub:
+                # subtract median from each window
+                for wind in mccd[cnam].values():
+                    wind -= wind.median()
 
-        nccd = len(ccds)
-        ny = nccd // nx if nccd % nx == 0 else nccd // nx + 1
-
-        # set up panels and axes
-        pgsubp(nx, ny)
-
-        for cnam in ccds:
-            pgsci(hcam.pgp.Params["axis.ci"])
-            pgsch(hcam.pgp.Params["axis.number.ch"])
-            pgenv(xlo, xhi, ylo, yhi, 1, 0)
-
-            vmin, vmax = hcam.pgp.pCcd(
-                mccd[cnam], iset, plo, phi, ilo, ihi, "CCD {:s}".format(cnam)
-            )
+            vmin, vmax = panel.plot_ccd(mccd[cnam], iset, plo, phi, ilo, ihi)
             print("CCD =", cnam, "plot range =", vmin, "to", vmax)
+        dev.refresh()
+        dev.hold()
+        dev.close()
 
 
 class OnDemandFit(object):

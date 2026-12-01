@@ -11,15 +11,13 @@ import hipercam as hcam
 from hipercam import spooler
 from hipercam.instruments import available_instruments
 from hipercam.reduction import (
-    LogWriter,
-    ProcessCCDs,
-    Rfile,
     ccdproc,
     extractFlux,
     initial_checks,
-    setup_plot_buffers,
-    setup_plots,
-    update_plots,
+    LogWriter,
+    ProcessCCDs,
+    ReductionPlotter,
+    Rfile,
 )
 
 # get hipercam version to write into the reduce log file
@@ -417,17 +415,25 @@ def reduce(args=None):
     else:
         plot_lims = None
 
-    imdev, lcdev, psfdev, spanel, tpanel, xpanel, ypanel, lpanel = setup_plots(
-        rfile, ccds, nx, plot_lims, implot, lplot, psfplot
+    plotter = ReductionPlotter(
+        rfile,
+        ccds,
+        nx,
+        plot_lims,
+        implot,
+        lplot,
+        psfplot,
+        msub,
+        iset,
+        plo,
+        phi,
+        ilo,
+        ihi,
+        tkeep,
     )
 
     # a couple of initialisations
     total_time = 0  # time waiting for new frame
-
-    if lplot:
-        lbuffer, xbuffer, ybuffer, tbuffer, sbuffer = setup_plot_buffers(rfile)
-    else:
-        lbuffer, xbuffer, ybuffer, tbuffer, sbuffer = None, None, None, None, None
 
     ############################################
     #
@@ -436,7 +442,13 @@ def reduce(args=None):
     with LogWriter(log, rfile, hipercam_version, plist) as logfile:
         ncpu = rfile["general"]["ncpu"]
         if ncpu > 1:
-            pool = multiprocessing.Pool(processes=ncpu)
+            # avoid 'fork', which is unsafe once plotting may have started
+            # threads or a GUI
+            methods = multiprocessing.get_all_start_methods()
+            context = multiprocessing.get_context(
+                "forkserver" if "forkserver" in methods else "spawn"
+            )
+            pool = context.Pool(processes=ncpu)
         else:
             pool = None
 
@@ -458,7 +470,7 @@ def reduce(args=None):
                 if server_or_local:
                     # Handle the waiting game ...
                     give_up, try_again, total_time = spooler.hang_about(
-                        mccd, twait, tmx, total_time
+                        mccd, twait, tmx, total_time, (plotter.refresh,), 0.25
                     )
 
                     if give_up:
@@ -479,40 +491,7 @@ def reduce(args=None):
                             if len(alerts):
                                 print("\n".join(alerts))
 
-                            update_plots(
-                                results,
-                                rfile,
-                                implot,
-                                lplot,
-                                psfplot,
-                                imdev,
-                                lcdev,
-                                psfdev,
-                                pccd,
-                                ccds,
-                                msub,
-                                nx,
-                                iset,
-                                plo,
-                                phi,
-                                ilo,
-                                ihi,
-                                xlo,
-                                xhi,
-                                ylo,
-                                yhi,
-                                lpanel,
-                                xpanel,
-                                ypanel,
-                                tpanel,
-                                spanel,
-                                tkeep,
-                                lbuffer,
-                                xbuffer,
-                                ybuffer,
-                                tbuffer,
-                                sbuffer,
-                            )
+                            plotter.update(results, pccd)
                             mccds = []
 
                         print("reduce finished")
@@ -548,40 +527,7 @@ def reduce(args=None):
                         if len(alerts):
                             print("\n".join(alerts))
 
-                        update_plots(
-                            results,
-                            rfile,
-                            implot,
-                            lplot,
-                            psfplot,
-                            imdev,
-                            lcdev,
-                            psfdev,
-                            pccd,
-                            ccds,
-                            msub,
-                            nx,
-                            iset,
-                            plo,
-                            phi,
-                            ilo,
-                            ihi,
-                            xlo,
-                            xhi,
-                            ylo,
-                            yhi,
-                            lpanel,
-                            xpanel,
-                            ypanel,
-                            tpanel,
-                            spanel,
-                            tkeep,
-                            lbuffer,
-                            xbuffer,
-                            ybuffer,
-                            tbuffer,
-                            sbuffer,
-                        )
+                        plotter.update(results, pccd)
                         mccds = []
 
                     print("\nHave reduced up to the last frame set.")
@@ -726,40 +672,7 @@ def reduce(args=None):
                     if len(alerts):
                         print("\n".join(alerts))
 
-                    update_plots(
-                        results,
-                        rfile,
-                        implot,
-                        lplot,
-                        psfplot,
-                        imdev,
-                        lcdev,
-                        psfdev,
-                        pccds[-1],
-                        ccds,
-                        msub,
-                        nx,
-                        iset,
-                        plo,
-                        phi,
-                        ilo,
-                        ihi,
-                        xlo,
-                        xhi,
-                        ylo,
-                        yhi,
-                        lpanel,
-                        xpanel,
-                        ypanel,
-                        tpanel,
-                        spanel,
-                        tkeep,
-                        lbuffer,
-                        xbuffer,
-                        ybuffer,
-                        tbuffer,
-                        sbuffer,
-                    )
+                    plotter.update(results, pccds[-1])
 
                     # Reset the frame buffers
                     pccds, bccds, mccds, nframes = [], [], [], []
@@ -776,39 +689,10 @@ def reduce(args=None):
             if len(alerts):
                 print("\n".join(alerts))
 
-            update_plots(
-                results,
-                rfile,
-                implot,
-                lplot,
-                psfplot,
-                imdev,
-                lcdev,
-                psfdev,
-                pccd,
-                ccds,
-                msub,
-                nx,
-                iset,
-                plo,
-                phi,
-                ilo,
-                ihi,
-                xlo,
-                xhi,
-                ylo,
-                yhi,
-                lpanel,
-                xpanel,
-                ypanel,
-                tpanel,
-                spanel,
-                tkeep,
-                lbuffer,
-                xbuffer,
-                ybuffer,
-                tbuffer,
-                sbuffer,
-            )
+            plotter.update(results, pccd)
 
             print("reduce finished")
+
+    # give the plotting the chance to keep windows up, then close
+    plotter.hold()
+    plotter.close()

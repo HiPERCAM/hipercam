@@ -16,12 +16,11 @@ import sep
 from astropy.stats import gaussian_fwhm_to_sigma, sigma_clip
 from astropy.convolution import Gaussian2DKernel
 
-from trm.pgplot import *
 from trm import cline
 from trm.cline import Cline
 
 import hipercam as hcam
-from hipercam import spooler
+from hipercam import plotting, spooler
 from hipercam.extraction import findStars
 from hipercam.ccd import crop_calib_frame_to
 from hipercam.instruments import available_instruments
@@ -299,9 +298,8 @@ def aligntool(args=None):
            specifying either ``<instrument>:local`` or ``<instrument>:server``.
 
         device  : (string) [hidden]
-          Plot device. PGPLOT is used so this should be a PGPLOT-style name,
-          e.g. '/xs', '1/xs' etc. At the moment only ones ending /xs are
-          supported.
+          Plot device for the images, a PGPLOT-style name, e.g. '/xs', '1/xs'
+          (see hipercam.plotting).
 
         width   : (float) [hidden]
            plot width (inches). Set = 0 to let the program choose.
@@ -505,16 +503,8 @@ def aligntool(args=None):
 
     # arguments defined, let's do something!
     # open image plot device
-    imdev = hcam.pgp.Device(device)
-    if width > 0 and height > 0:
-        pgpap(width, height / width)
-
-    pgsubp(1, 2)
-    for i in range(2):
-        pgsci(hcam.pgp.Params["axis.ci"])
-        pgsch(hcam.pgp.Params["axis.number.ch"])
-        pgenv(xlo, xhi, ylo, yhi, 1, 0)
-        pglab("X", "Y", ("reference", "data")[i])
+    imdev = plotting.open_device(device, width, height, "aligntool")
+    panels = imdev.image_panels(["reference", "data"], 1, xlo, xhi, ylo, yhi)
 
     total_time = 0  # time waiting for new frame
 
@@ -563,9 +553,9 @@ def aligntool(args=None):
             for i in range(2):
                 this_ccd = (ref_ccd, ccd)[i]
                 name = ("ref: ", "data: ")[i]
-                pgpanl(1, i + 1)
-                vmin, vmax = hcam.pgp.pCcd(this_ccd, iset, plo, phi, ilo, ihi)
+                vmin, vmax = panels[i].plot_ccd(this_ccd, iset, plo, phi, ilo, ihi)
                 message += " {:s}: {:.2f} to {:.2f}".format(name, vmin, vmax)
+            imdev.refresh()
             print(message)
 
             # time for measurement of spots!

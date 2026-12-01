@@ -10,12 +10,12 @@ from scipy import spatial
 from astropy.time import Time
 import sep
 
-from trm.pgplot import *
 from trm import cline
 from trm.cline import Cline
 
 import hipercam as hcam
-from hipercam import core, spooler, defect
+from hipercam import core, spooler, defect, plotting
+from hipercam.plotting.primitives import Polyline, rect
 from hipercam.ccd import crop_calib_frame_to
 from hipercam.extraction import findStars
 from hipercam.instruments import available_instruments
@@ -81,9 +81,8 @@ def ftargets(args=None):
            specifying either ``<instrument>:local`` or ``<instrument>:server``.
 
         device : string [hidden]
-          Plot device. PGPLOT is used so this should be a PGPLOT-style name,
-          e.g. '/xs', '1/xs' etc. At the moment only ones ending /xs are
-          supported.
+          Plot device, a PGPLOT-style name, e.g. '/xs', '1/xs' (see
+          hipercam.plotting).
 
         width : float [hidden]
            plot width (inches). Set = 0 to let the program choose.
@@ -423,23 +422,10 @@ def ftargets(args=None):
     # all the inputs have now been obtained. Get on with doing stuff
 
     # open image plot device
-    imdev = hcam.pgp.Device(device)
-    if width > 0 and height > 0:
-        pgpap(width, height / width)
-
-    # set up panels and axes
-    nccd = len(ccds)
-    ny = nccd // nx if nccd % nx == 0 else nccd // nx + 1
-
-    # slice up viewport
-    pgsubp(nx, ny)
-
-    # plot axes, labels, titles. Happens once only
-    for cnam in ccds:
-        pgsci(hcam.pgp.Params["axis.ci"])
-        pgsch(hcam.pgp.Params["axis.number.ch"])
-        pgenv(xlo, xhi, ylo, yhi, 1, 0)
-        pglab("X", "Y", "CCD {:s}".format(cnam))
+    imdev = plotting.open_device(device, width, height, "ftargets")
+    panels = imdev.image_panels(
+        ["CCD {:s}".format(cnam) for cnam in ccds], nx, xlo, xhi, ylo, yhi
+    )
 
     # initialisations. 'last_ok' is used to store the last OK frames of each
     # CCD for retrieval when coping with skipped data.
@@ -522,7 +508,6 @@ def ftargets(args=None):
 
                 # display the CCDs chosen
                 message = ""
-                pgbbuf()
                 for nc, cnam in enumerate(ccds):
                     ccd = mccd[cnam]
 
@@ -699,11 +684,9 @@ def ftargets(args=None):
                             objs = np.concatenate(objs)
                             dofwhms = np.concatenate(dofwhms)
 
-                            # set to the correct panel and then plot CCD
-                            ix = (nc % nx) + 1
-                            iy = nc // nx + 1
-                            pgpanl(ix, iy)
-                            vmin, vmax = hcam.pgp.pCcd(
+                            # plot the CCD, then the targets found
+                            panel = panels[nc]
+                            vmin, vmax = panel.plot_ccd(
                                 ccd,
                                 iset,
                                 plo,
@@ -716,7 +699,7 @@ def ftargets(args=None):
                                 yhi=yhi,
                             )
 
-                            pgsci(core.CNAMS["red"])
+                            prims = []
                             As, Bs, Thetas, Xs, Ys = (
                                 objs["a"],
                                 objs["b"],
@@ -727,23 +710,25 @@ def ftargets(args=None):
                             for a, b, theta0, x, y in zip(As, Bs, Thetas, Xs, Ys):
                                 xs = x + 3 * a * np.cos(thetas + theta0)
                                 ys = y + 3 * b * np.sin(thetas + theta0)
-                                pgline(xs, ys)
+                                prims.append(Polyline(xs, ys, core.CNAMS["red"]))
 
-                            pgsci(core.CNAMS["green"])
                             for xmin, xmax, ymin, ymax in zip(
                                 objs["xmin"], objs["xmax"], objs["ymin"], objs["ymax"]
                             ):
-                                xs = [xmin, xmax, xmax, xmin, xmin]
-                                ys = [ymin, ymin, ymax, ymax, ymin]
-                                pgline(xs, ys)
+                                prims.append(
+                                    rect(xmin, xmax, ymin, ymax, core.CNAMS["green"])
+                                )
 
-                            pgsci(core.CNAMS["blue"])
                             if len(dofwhms):
                                 print(dofwhms)
                                 for x, y in zip(objs["x"][dofwhms], objs["y"][dofwhms]):
-                                    xs = [x - rmin, x + rmin, x + rmin, x - rmin, x - rmin]
-                                    ys = [y - rmin, y - rmin, y + rmin, y + rmin, y - rmin]
-                                    pgline(xs, ys)
+                                    prims.append(
+                                        rect(
+                                            x - rmin, x + rmin, y - rmin, y + rmin,
+                                            core.CNAMS["blue"],
+                                        )
+                                    )
+                            panel.draw(prims)
 
                             # remove some less useful fields to save a
                             # bit more space prior to saving to disk
@@ -785,7 +770,7 @@ def ftargets(args=None):
                                 cnam, vmin, vmax, mccd.head["EXPTIME"]
                             )
 
-                pgebuf()
+                imdev.refresh()
                 # end of CCD display loop
                 print(message)
                 for emessage in emessages:
@@ -793,7 +778,7 @@ def ftargets(args=None):
 
                 if pause > 0.0:
                     # pause between frames
-                    time.sleep(pause)
+                    imdev.idle(pause)
 
                 # update the frame number
                 n += 1

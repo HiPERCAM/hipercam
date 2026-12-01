@@ -209,6 +209,103 @@ class TestNullBackend(unittest.TestCase):
         dev.close()
 
 
+class TestReductionPlotter(unittest.TestCase):
+    """Light curve axis logic, independent of any plot device."""
+
+    def run_plotter(self, tkeep, nframes=400, ngroup=1, **kwargs):
+        from hipercam.reduction import ReductionPlotter
+
+        rf = pdat.make_rfile(**kwargs)
+        plotter = ReductionPlotter(
+            rf, ["1", "2"], 2, None, implot=False, lplot=True, psfplot=False, tkeep=tkeep
+        )
+        for results in pdat.make_results(nframes, ngroup):
+            plotter.update(results)
+        return plotter
+
+    def test_time_axis(self):
+        # 400 frames at 2 secs = 13.3 minutes; extend_x = 10
+        p = self.run_plotter(0.0)
+        for lim in p.limits.values():
+            self.assertEqual(lim[:2], [0, 20.0])
+        p = self.run_plotter(5.0)
+        for lim in p.limits.values():
+            self.assertEqual(lim[:2], [15.0, 20.0])
+        # buffers were trimmed to the last 5 minutes (+1 for hysteresis)
+        buf = p.buffers["light"][0][0]
+        self.assertLess(buf.t[-1] - buf.t[0], 6.0)
+
+    def test_magnitudes_inverted(self):
+        p = self.run_plotter(0.0)
+        y1, y2 = p.limits["light"][2:]
+        self.assertGreater(y1, y2)
+        fs = np.concatenate([np.array(b.f) for b, s in p.buffers["light"]])
+        self.assertTrue(y2 <= fs.min() and fs.max() <= y1)
+
+    def test_flux(self):
+        p = self.run_plotter(0.0, linear=True, position=False, transmission=False,
+                             seeing=False)
+        self.assertEqual(list(p.panels), ["light"])
+        y1, y2 = p.limits["light"][2:]
+        self.assertLess(y1, y2)
+
+    def test_everything_sent(self):
+        p = self.run_plotter(0.0, ngroup=3)
+        for pairs in p.buffers.values():
+            for buf, series in pairs:
+                self.assertEqual(buf.nsent, len(buf.t))
+                self.assertFalse(getattr(buf, "rescaled", False))
+        # transmission drops by 30% after 70% of the run, so its
+        # normalisation will have been increased at the start
+        self.assertTrue(all(100 * b.f[0] / b.fmax <= 110 for b, s in p.buffers["trans"]))
+
+
+class TestScripts(unittest.TestCase):
+    """Runs scripts that plot with a '/null' device."""
+
+    def setUp(self):
+        self.cwd = os.getcwd()
+        self.tmp = tempfile.TemporaryDirectory()
+        os.chdir(self.tmp.name)
+        self.env = mock.patch.dict(os.environ, {"HIPERCAM_ENV": self.tmp.name})
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+        os.chdir(self.cwd)
+        self.tmp.cleanup()
+
+    def test_hplot(self):
+        from hipercam.scripts.hplot import hplot
+
+        pdat.make_mccd().write("syn.hcm")
+        hplot(["hplot", "syn", "device=/null", "ccd=0", "nx=2", "msub=yes", "iset=p",
+               "plo=5", "phi=99", "xlo=0.5", "xhi=512.5", "ylo=0.5", "yhi=384.5",
+               "width=0", "height=0"])
+
+    def test_rtplot(self):
+        from hipercam.scripts.rtplot import rtplot
+        from hipercam import defect
+
+        names = []
+        for i in range(3):
+            m = pdat.make_mccd()
+            m.head["TIMSTAMP"] = "2026-12-01T00:00:%02d.000" % i
+            m.head["EXPTIME"] = 1.0
+            m.write(f"f{i}.hcm")
+            names.append(f"f{i}.hcm")
+        with open("frames.lis", "w") as fout:
+            fout.write("\n".join(names) + "\n")
+        md = defect.MccdDefect()
+        md["1"] = pdat.make_ccddefect()
+        md.write("syn.dft")
+        rtplot(["rtplot", "source=hf", "device=/null", "width=0", "height=0",
+                "flist=frames.lis", "trim=no", "ccd=0", "nx=2", "pause=0",
+                "plotall=no", "bias=none", "flat=none", "defect=syn", "setup=no",
+                "msub=no", "iset=p", "plo=5", "phi=99.5", "xlo=0.5", "xhi=512.5",
+                "ylo=0.5", "yhi=384.5", "profit=no"])
+
+
 @unittest.skipUnless(HAVE_PGPLOT, "needs trm.pgplot")
 class TestPgplotBackend(unittest.TestCase):
     """Renders to PGPLOT's PNG driver. PGPLOT silently fails with long file
@@ -244,6 +341,23 @@ class TestPgplotBackend(unittest.TestCase):
         # widths.
         half = a.shape[1] // 2
         self.assertLess(compare.diff_fraction(a[:, :half], b[:, :half]), 0.002)
+
+    def test_reduce_matches_baseline(self):
+        import sys
+
+        sys.path.insert(0, os.path.join(BASELINES, ".."))
+        try:
+            import scenarios
+            import compare
+        finally:
+            sys.path.pop(0)
+        for name in ("reduce_mag", "reduce_tkeep"):
+            base = os.path.join(BASELINES, name + ".png")
+            if not os.path.exists(base):
+                self.skipTest("baselines not available")
+            getattr(scenarios, "scenario_" + name)("pgplot", ".")
+            frac = compare.diff_fraction(compare.load(base), compare.load(name + ".png"))
+            self.assertLess(frac, 0.001, name)
 
     def test_xy_replot(self):
         dev = plotting.open_device("lc.png/png", 8, 6, backend="pgplot")

@@ -5,13 +5,15 @@ import time
 import numpy as np
 from astropy.time import Time
 
-from trm.pgplot import *
 from trm import cline
 from trm.cline import Cline
 
 import hipercam as hcam
 from hipercam.ccd import crop_calib_frame_to
-from hipercam import spooler, defect
+from hipercam import spooler, defect, plotting
+from hipercam.plotting import PanelSpec, overlays
+from hipercam.plotting.primitives import Circle, Markers, Polyline, Text, rect
+from hipercam.plotting.style import LineStyle, Symbol
 from hipercam.instruments import available_instruments
 
 import requests
@@ -77,9 +79,8 @@ def rtplot(args=None):
            specifying either ``<instrument>:local`` or ``<instrument>:server``.
 
         device : str [hidden]
-          Plot device. PGPLOT is used so this should be a PGPLOT-style name,
-          e.g. '/xs', '1/xs' etc. At the moment only ones ending /xs are
-          supported.
+          Plot device, a PGPLOT-style name, e.g. '/xs', '1/xs' (see
+          hipercam.plotting).
 
         width : float [hidden]
            plot width (inches). Set = 0 to let the program choose.
@@ -215,7 +216,7 @@ def rtplot(args=None):
            fitting.
 
         fdevice : str [if profit; hidden]
-           plot device for profile fits, PGPLOT-style name.
+           plot device for profile fits, PGPLOT-style name,
            e.g. '/xs', '2/xs' etc.
 
         fwidth : float [if profit; hidden]
@@ -565,23 +566,10 @@ def rtplot(args=None):
     # all the inputs have now been obtained. Get on with doing stuff
 
     # open image plot device
-    imdev = hcam.pgp.Device(device)
-    if width > 0 and height > 0:
-        pgpap(width, height / width)
-
-    # set up panels and axes
-    nccd = len(ccds)
-    ny = nccd // nx if nccd % nx == 0 else nccd // nx + 1
-
-    # slice up viewport
-    pgsubp(nx, ny)
-
-    # plot axes, labels, titles. Happens once only
-    for cnam in ccds:
-        pgsci(hcam.pgp.Params["axis.ci"])
-        pgsch(hcam.pgp.Params["axis.number.ch"])
-        pgenv(xlo, xhi, ylo, yhi, 1, 0)
-        pglab("X", "Y", "CCD {:s}".format(cnam))
+    imdev = plotting.open_device(device, width, height, "rtplot")
+    panels = imdev.image_panels(
+        ["CCD {:s}".format(cnam) for cnam in ccds], nx, xlo, xhi, ylo, yhi
+    )
 
     # initialisations. 'last_ok' is used to store the last OK frames of each
     # CCD for retrieval when coping with skipped data.
@@ -600,7 +588,7 @@ def rtplot(args=None):
             if server_or_local:
                 # Handle the waiting game ...
                 give_up, try_again, total_time = spooler.hang_about(
-                    mccd, twait, tmax, total_time
+                    mccd, twait, tmax, total_time, (imdev.refresh,), 0.25
                 )
 
                 if give_up:
@@ -721,7 +709,6 @@ def rtplot(args=None):
 
             # display the CCDs chosen
             message = ""
-            pgbbuf()
             for nc, cnam in enumerate(ccds):
                 ccd = mccd[cnam]
 
@@ -742,11 +729,9 @@ def rtplot(args=None):
                         for wind in ccd.values():
                             wind -= wind.median()
 
-                    # set to the correct panel and then plot CCD
-                    ix = (nc % nx) + 1
-                    iy = nc // nx + 1
-                    pgpanl(ix, iy)
-                    vmin, vmax = hcam.pgp.pCcd(
+                    # plot the CCD
+                    panel = panels[nc]
+                    vmin, vmax = panel.plot_ccd(
                         ccd,
                         iset,
                         plo,
@@ -759,21 +744,26 @@ def rtplot(args=None):
                         yhi=yhi,
                     )
 
+                    prims = []
                     if got_windows:
                         # plot the current hdriver windows
-                        pgsci(hcam.CNAMS["green"])
-                        pgsls(2)
                         for llxh, llyh, nxh, nyh in hwindows:
-                            pgrect(
-                                llxh - 0.5,
-                                llxh + nxh - 0.5,
-                                llyh - 0.5,
-                                llyh + nyh - 0.5,
+                            prims.append(
+                                rect(
+                                    llxh - 0.5,
+                                    llxh + nxh - 0.5,
+                                    llyh - 0.5,
+                                    llyh + nyh - 0.5,
+                                    hcam.CNAMS["green"],
+                                    1,
+                                    LineStyle.DASHED,
+                                )
                             )
 
                     if dfct is not None and cnam in dfct:
                         # plot defects
-                        hcam.pgp.pCcdDefect(dfct[cnam])
+                        prims += overlays.ccd_defects(dfct[cnam])
+                    panel.draw(prims)
 
                     # accumulate string of image scalings
                     if nc:
@@ -785,7 +775,7 @@ def rtplot(args=None):
                             cnam, vmin, vmax, mccd.head["EXPTIME"]
                         )
 
-            pgebuf()
+            imdev.refresh()
             # end of CCD display loop
             print(message)
             for emessage in emessages:
@@ -802,13 +792,11 @@ def rtplot(args=None):
                 )
                 x, y, reply = (xlo + xhi) / 2, (ylo + yhi) / 2, ""
                 ntarg = 0
-                pgsci(2)
-                pgslw(2)
                 while reply != "Q":
                     print(
                         "Place cursor on fit target. Any key to register, 'q' to quit"
                     )
-                    x, y, reply = pgcurs(x, y)
+                    x, y, reply = panel.cursor(x, y)
                     if reply == "q":
                         break
                     else:
@@ -829,25 +817,26 @@ def rtplot(args=None):
                                 ).format(ntarg, x, y, wnam)
                             )
                             if splot:
-                                fpos[-1].plot()
+                                panel.draw(fpos[-1].prims())
+                                imdev.refresh()
 
                 if len(fpos):
                     print(len(fpos), "targets selected")
                     # if some targets were selected, open the fit plot device
-                    fdev = hcam.pgp.Device(fdevice)
-                    if fwidth > 0 and fheight > 0:
-                        pgpap(fwidth, fheight / fwidth)
+                    fdev = plotting.open_device(
+                        fdevice, fwidth, fheight, "rtplot: profile fits"
+                    )
+                    (fplot,) = fdev.xy_panels(
+                        [PanelSpec("Counts")], "Radial distance [unbinned pixels]"
+                    )
 
             if ccd.is_data():
 
                 # carry out fits. Nothing happens if fpos is empty
                 for fpar in fpos:
-                    # switch to the image plot
-                    imdev.select()
-
                     # plot search box
                     if splot:
-                        fpar.plot()
+                        panel.draw(fpar.prims())
 
                     try:
                         # extract search box from the CCD. 'fpar' is updated later
@@ -901,27 +890,28 @@ def rtplot(args=None):
                             # plot values versus radial distance
                             ok = sigma > 0
                             R = np.sqrt((X - x) ** 2 + (Y - y) ** 2)
-                            fdev.select()
                             vmin = min(sky, sky + height, fwind.min())
                             vmax = max(sky, sky + height, fwind.max())
                             extent = vmax - vmin
-                            pgeras()
-                            pgvstd()
-                            pgswin(
+                            fplot.clear_overlays()
+                            fplot.set_limits(
                                 0, R.max(), vmin - 0.05 * extent, vmax + 0.05 * extent
                             )
-                            pgsci(4)
-                            pgbox("bcnst", 0, 0, "bcnst", 0, 0)
-                            pgsci(2)
-                            pglab("Radial distance [unbinned pixels]", "Counts", "")
-                            pgsci(1)
-                            pgpt(R[ok].flat, fwind.data[ok].flat, 1)
+                            fprims = [
+                                Markers(R[ok].ravel(), fwind.data[ok].ravel(), Symbol.DOT)
+                            ]
                             if nrej:
-                                pgsci(2)
-                                pgpt(R[~ok].flat, fwind.data[~ok].flat, 5)
+                                fprims.append(
+                                    Markers(
+                                        R[~ok].ravel(),
+                                        fwind.data[~ok].ravel(),
+                                        Symbol.CROSS,
+                                        1.0,
+                                        2,
+                                    )
+                                )
 
                             # line fit
-                            pgsci(3)
                             r = np.linspace(0, R.max(), 400)
                             if method == "g":
                                 alpha = 4 * np.log(2.0) / fwhm ** 2
@@ -929,21 +919,23 @@ def rtplot(args=None):
                             elif method == "m":
                                 alpha = 4 * (2 ** (1 / beta) - 1) / fwhm ** 2
                                 f = sky + height / (1 + alpha * r ** 2) ** beta
-                            pgline(r, f)
+                            fprims.append(Polyline(r, f, 3))
+                            fplot.draw(fprims)
+                            fdev.refresh()
 
                             # back to the image to plot a circle of radius FWHM
-                            imdev.select()
-                            pgsci(3)
-                            pgcirc(x, y, fwhm)
+                            # and the location as a cross
+                            ci = 3
+                            panel.draw([Circle(x, y, fwhm, ci)])
 
                         else:
                             print(
                                 "  *** below detection threshold; position & FWHM will not updated"
                             )
-                            pgsci(2)
+                            ci = 2
 
                         # plot location on image as a cross
-                        pgpt1(x, y, 5)
+                        panel.draw([Markers([x], [y], Symbol.CROSS, 1.0, ci)])
 
                     except hcam.HipercamError as err:
                         print(
@@ -951,11 +943,11 @@ def rtplot(args=None):
                                 fpar.ntarg, err
                             )
                         )
-                        pgsci(2)
+                imdev.refresh()
 
             if pause > 0.0:
                 # pause between frames
-                time.sleep(pause)
+                imdev.idle(pause)
 
             # update the frame number
             nframe += 1
@@ -985,12 +977,13 @@ class Fpar:
             self.y + self.shbox,
         )
 
-    def plot(self):
-        """Plots search region"""
-        pgsci(2)
+    def prims(self):
+        """Primitives to plot the search region"""
         xlo, xhi, ylo, yhi = self.region()
-        pgrect(xlo, xhi, ylo, yhi)
-        pgptxt(xlo, ylo, 0, 1.3, str(self.ntarg))
+        return [
+            rect(xlo, xhi, ylo, yhi, 2, 2),
+            Text(xlo, ylo, str(self.ntarg), 2, 1.0, 0.0, 1.3, 2),
+        ]
 
     def swind(self, ccd):
         """Returns with search Window"""
