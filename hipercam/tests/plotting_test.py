@@ -62,6 +62,27 @@ class TestDeviceNames(unittest.TestCase):
         with self.assertRaises(ValueError):
             plotting.open_device("/xs", backend="no-such-backend")
 
+    def test_fallback(self):
+        from hipercam.plotting.backends.null import NullDevice
+
+        made = []
+
+        def factory(*args):
+            made.append(args)
+            return NullDevice()
+
+        plotting.register_backend("test-fallback", factory)
+        broken = {"pyqtgraph": "no_such_module_for_test:factory"}
+        with mock.patch.dict(plotting._BACKENDS, broken), mock.patch.object(
+            plotting, "FALLBACK_BACKEND", "test-fallback"
+        ), mock.patch.dict(os.environ, {"HIPERCAM_PLOT_BACKEND": ""}):
+            with self.assertWarns(UserWarning):
+                plotting.open_device("1/xs")
+            self.assertEqual(len(made), 1)
+            # no fallback if the backend was asked for explicitly
+            with self.assertRaises(ImportError):
+                plotting.open_device("1/xs", backend="pyqtgraph")
+
     def test_register_backend(self):
         calls = []
 

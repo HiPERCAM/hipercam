@@ -575,6 +575,7 @@ def rtplot(args=None):
     # CCD for retrieval when coping with skipped data.
 
     total_time = 0  # time waiting for new frame
+    fdev = None  # profile fit plot device
     fpos = []  # list of target positions to fit
     fframe = True  # waiting for first valid frame with profit
 
@@ -951,6 +952,12 @@ def rtplot(args=None):
 
             # update the frame number
             nframe += 1
+
+    # finish with the plots (hardcopy is written now)
+    imdev.hold()
+    imdev.close()
+    if fdev is not None:
+        fdev.close()
 
 
 # From here is support code not visible outside

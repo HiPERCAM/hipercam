@@ -785,6 +785,10 @@ def ftargets(args=None):
 
     print("Number of failed fits =", nfail)
 
+    # finish with the plot (hardcopy is written now)
+    imdev.hold()
+    imdev.close()
+
 
 def remove_field_names(a, names):
     """

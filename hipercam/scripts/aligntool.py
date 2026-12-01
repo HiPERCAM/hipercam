@@ -595,5 +595,8 @@ def aligntool(args=None):
             plt.draw()
             plt.pause(0.05)
 
+    # finish with the image plot (hardcopy is written now)
+    imdev.close()
+
     plt.ioff()
     plt.show()

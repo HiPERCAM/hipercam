@@ -28,6 +28,8 @@ dependencies = [
     "numpy",
     "pandas",
     "pybind11>=2.6.0",
+    "pyqtgraph>=0.13.7",
+    "PySide6-Essentials",
     "requests",
     "sep>=1.4",
     "trm.cline",

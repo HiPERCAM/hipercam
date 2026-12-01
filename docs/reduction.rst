@@ -636,23 +636,21 @@ near the middle of a run, tweak it using one taken from the start of the run
 (re-centre each aperture, but leave the linked apertures to follow
 whatever target they are linked to).
 
-Problems with PGPLOT windows
-----------------------------
+Problems with plot windows
+--------------------------
 
-|reduce| opens two PGPLOT windows to display images and the light curve. You
-can sometimes encounter problems with this. I use explicit numbers in the
-reduce file "1/xs" and "2/xs" to avoid their clashing, but if you are already
-running a process (e.g. |rtplot|) plotting to either of these you might
-encounter problems. Usually shutting down the other process and/or killing
-PGPLOT windows will fix things.  You can also use "/xs" to automate the
-numbering, but you will then lose control of which plot window is used for
-what. I have once had a problem where it kept saying::
+|reduce| plots images and light curves in two windows ("1/xs" and "2/xs" in
+the reduce file) drawn by the plot server (see :ref:`plotting`). If another
+command such as |rtplot| is plotting to the same window, the most recent one
+to start takes it over; use different window numbers to keep both. If windows
+do not appear, look at the plot server's log file and, if need be, stop the
+server with ``python -m hipercam.plotting.qt.server --stop``; it will be
+restarted when next needed. If you are using the PGPLOT backend and see
+messages such as::
 
   %PGPLOT, PGSCH: no graphics device has been selected
 
-and I could not close the PGPLOT windows. In the end the only way I
-could cure this was to kill the PGPLOT X-windows server
-explicitly. (Search for 'pgxwin' with 'ps'.)
+then kill the PGPLOT X-windows server ('pgxwin_server').
 
 Experiment
 ----------

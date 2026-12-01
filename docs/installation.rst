@@ -84,4 +84,5 @@ HIPERCAM_ENV             Directory for storage of default parameter files
                          to delete such files, it is worth checking every now an again
                          that it does not contain too much junk.
 ULTRACAM_DEFAULT_URL     URL of the ULTRACAM FileServer on the rack PC to access data
+HIPERCAM_PLOT_*          Options for the plot windows; see :ref:`plotting`.
 =======================  ==============================================================

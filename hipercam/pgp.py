@@ -2,9 +2,9 @@
 """
 PGPLOT plotting functions.
 
-PGPLOT is a venerable plotting package that is still good when it comes to
-speed hence it has a place in the hipercam package although I anticipate
-replacing it in the long term.
+Deprecated: hipercam's programs now plot through :mod:`hipercam.plotting`,
+whose 'pgplot' backend uses this module. New code should use
+:mod:`hipercam.plotting` (e.g. ImagePanel.plot_ccd in place of pCcd).
 """
 
 from trm.pgplot import *

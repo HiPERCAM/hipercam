@@ -59,6 +59,9 @@ class QtDevice(Device):
         self.interactive = hardcopy is None
         self._sids = itertools.count()
         self._closed = False
+        if hardcopy is not None:
+            # make sure the file is written even if close() is not called
+            atexit.register(self.close)
         transport.send(
             ("open", self.token, name, title, width, height, hardcopy is not None)
         )

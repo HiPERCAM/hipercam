@@ -5,15 +5,16 @@ Programs open plot devices with :func:`open_device` using PGPLOT-style
 device names, which keeps existing reduce files and command lines valid:
 
 =================  ============================================================
-``1/xs``, ``/xs``  on-screen window '1' (the default backend)
+``1/xs``, ``/xs``  on-screen window '1' (``/xs`` is the same as ``1/xs``)
 ``/null``          no plotting at all
 ``f.png/png``      PNG hardcopy (``f.svg/svg`` for SVG)
 ``f.ps/cps``       PostScript (PGPLOT backend only)
 =================  ============================================================
 
-The backend can be forced with the environment variable
-``HIPERCAM_PLOT_BACKEND`` (e.g. ``pgplot``, ``pyqtgraph``) or the 'backend'
-argument of :func:`open_device`. Further backends can be added with
+By default the 'pyqtgraph' backend is used (see :mod:`hipercam.plotting.qt`),
+falling back to 'pgplot' if pyqtgraph or Qt cannot be imported. The backend
+can be forced with the environment variable ``HIPERCAM_PLOT_BACKEND`` (e.g.
+``pgplot``, ``pyqtgraph``) or the 'backend' argument of :func:`open_device`. Further backends can be added with
 :func:`register_backend` or via the entry point group
 ``hipercam.plot_backends`` (each entry point should load a callable with the
 signature of :func:`open_device`'s factories, see :func:`register_backend`).
@@ -51,10 +52,13 @@ __all__ = (
 INTERACTIVE_KINDS = ("xs", "xw", "xwin", "xserve", "qt")
 
 #: backend used for on-screen windows unless overridden
-DEFAULT_INTERACTIVE_BACKEND = "pgplot"
+DEFAULT_INTERACTIVE_BACKEND = "pyqtgraph"
 
 #: backend used for png / svg files unless overridden
-DEFAULT_HARDCOPY_BACKEND = "pgplot"
+DEFAULT_HARDCOPY_BACKEND = "pyqtgraph"
+
+#: backend tried if the default cannot be imported
+FALLBACK_BACKEND = "pgplot"
 
 # name -> factory or "module:attribute" string, loaded lazily
 _BACKENDS = {
@@ -161,9 +165,24 @@ def open_device(spec, width=0.0, height=0.0, title=None, backend=None):
     Returns a :class:`Device`.
     """
     name, kind = parse_device(spec)
+    automatic = (backend is None or kind == "null") and not os.environ.get(
+        "HIPERCAM_PLOT_BACKEND", ""
+    ).strip()
     if backend is None or kind == "null":
         backend = backend_for(kind)
-    factory = _load_backend(backend)
+    try:
+        factory = _load_backend(backend)
+    except ImportError as err:
+        if not automatic or backend == FALLBACK_BACKEND or kind == "svg":
+            raise
+        import warnings
+
+        warnings.warn(
+            f"could not use the '{backend}' plotting backend ({err}); "
+            f"trying '{FALLBACK_BACKEND}'"
+        )
+        backend = FALLBACK_BACKEND
+        factory = _load_backend(backend)
     if not (width > 0 and height > 0):
         width = height = 0.0
     return factory(spec, name, kind, float(width), float(height), title or "")

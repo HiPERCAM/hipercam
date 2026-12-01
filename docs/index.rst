@@ -33,6 +33,7 @@ more information on
    commands
    api/api
    installation
+   plotting
    files
    plugins
    api/bugs

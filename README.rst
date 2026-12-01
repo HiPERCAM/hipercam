@@ -55,8 +55,7 @@ Manual Installation
 
 hipercam is written in Python3; it does not support Python2.x It
 relies on multiple third-party packages, as described in the next
-section.  At minimum, you should ensure that trm.pgplot is installed.
-Once you have, get the hipercam pipeline software itself using::
+section. Get the hipercam pipeline software itself using::
 
   git clone https://github.com/HiPERCAM/hipercam.git
 
@@ -116,9 +115,9 @@ available during the build process.
 Third-Party Modules
 ===================
 
-Apart from trm.pgplot, I hope that most of the extras will get
-automatically installed if necessary by pip. So, if you have PGPLOT ready,
-you might as well try ``pip install . --user`` here and now.
+I hope that most of the extras will get automatically installed if
+necessary by pip, so you might as well try ``pip install . --user``
+here and now.
 
 If something seems amiss, here are details of the third-party packages
 which you can either install via pip or by looking for the packages in
@@ -176,14 +175,19 @@ your O/S package manager.
   setuptools_scm :
          package to manage version numbers from the git repository
 
-  trm.pgplot :
+  pyqtgraph, PySide6 :
+         used for the fast, updating plots of reduce, rtplot etc. They
+         are installed automatically. Any other Qt binding supported by
+         pyqtgraph (PyQt5, PyQt6) works too.
+
+  trm.pgplot (optional) :
          Cython-ised wrapper for PGPLOT which I wrote specifically for
-         hipercam although it is entirely independent of it. PGPLOT is
-         needed for some of the faster plots as matplotlib is way too
-         slow (at least as standardly used; I am hoping to move
-         towards matplotlib-only). PGPLOT itself (F77/C library) must
-         be installed for this to work. Once you have PGPLOT, you can
-         get trm.pgplot from my github site with::
+         hipercam although it is entirely independent of it. It is no
+         longer needed, but provides an alternative plotting backend
+         (set HIPERCAM_PLOT_BACKEND=pgplot) and PostScript output.
+         PGPLOT itself (F77/C library) must be installed for this to
+         work. Once you have PGPLOT, you can get trm.pgplot from my
+         github site with::
 
              git clone https://github.com/trmrsh/trm-pgplot
 
