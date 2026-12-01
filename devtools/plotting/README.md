@@ -1,0 +1,23 @@
+# Plotting development tools
+
+Scripts used while moving hipercam's PGPLOT plotting onto the pluggable
+`hipercam.plotting` package. They are not installed with hipercam.
+
+Run them from the repository root with `PYTHONPATH=.` so that the checkout
+(rather than any installed copy of hipercam) is used.
+
+* `pgplot_baselines.py` — renders reference PNGs with the *original*
+  PGPLOT code. Only runs against the phase-0 commit; its output is kept in
+  `baselines/`.
+* `bench_pgplot_original.py` — timings of the original PGPLOT code, kept in
+  `baselines/bench_pgplot_original.jsonl`. Lines with `"device": "7/xs"` were
+  measured on a real XQuartz window; the others on PGPLOT's in-memory PNG
+  driver.
+
+Synthetic data for all of these lives in `hipercam/tests/plotting_data.py`.
+
+Notes on the baselines:
+
+* In `images.png` the thick window boxes and text in the CCD 2 panel are a
+  PGPLOT state leak (line width 5 set when drawing apertures is never
+  reset), not intended styling. CCD 1 shows the intended look.

@@ -1,0 +1,10 @@
+{"test": "images", "nccd": 1, "device": "/var/folders/tp/51njjqw52c78dndb6md_wl5m0000gn/T/tmprt3yc9o2/bench.png/png", "percentile_ms_per_frame": 19.24244580004597, "draw_ms_per_frame": 4.8923000002105255, "fps_draw_only": 204.40283710258325}
+{"test": "images", "nccd": 5, "device": "/var/folders/tp/51njjqw52c78dndb6md_wl5m0000gn/T/tmprt3yc9o2/bench.png/png", "percentile_ms_per_frame": 102.65564599976642, "draw_ms_per_frame": 2.707641399319982, "fps_draw_only": 369.325125642985}
+{"test": "lightcurve", "device": "/var/folders/tp/51njjqw52c78dndb6md_wl5m0000gn/T/tmprt3yc9o2/bench.png/png", "points_per_series": 1000, "mean_update_ms": 0.01641275621659588, "max_update_ms": 0.027417001547291875}
+{"test": "lightcurve", "device": "/var/folders/tp/51njjqw52c78dndb6md_wl5m0000gn/T/tmprt3yc9o2/bench.png/png", "points_per_series": 5000, "mean_update_ms": 0.05303386808373034, "max_update_ms": 18.31037499505328}
+{"test": "lightcurve", "device": "/var/folders/tp/51njjqw52c78dndb6md_wl5m0000gn/T/tmprt3yc9o2/bench.png/png", "points_per_series": 10000, "mean_update_ms": 0.015872592106461525, "max_update_ms": 0.02791700535453856}
+{"test": "images", "nccd": 1, "device": "7/xs", "percentile_ms_per_frame": 22.186266600328963, "draw_ms_per_frame": 32.45758740013116, "fps_draw_only": 30.80943717942385}
+{"test": "images", "nccd": 5, "device": "7/xs", "percentile_ms_per_frame": 107.65207480217214, "draw_ms_per_frame": 24.634916498325765, "fps_draw_only": 40.59279032132956}
+{"test": "lightcurve", "device": "7/xs", "points_per_series": 1000, "mean_update_ms": 0.060786974005168304, "max_update_ms": 3.8946670028963126}
+{"test": "lightcurve", "device": "7/xs", "points_per_series": 5000, "mean_update_ms": 0.10738892015069723, "max_update_ms": 26.18179200362647}
+{"test": "lightcurve", "device": "7/xs", "points_per_series": 10000, "mean_update_ms": 0.06642039207508788, "max_update_ms": 3.1150840004556812}

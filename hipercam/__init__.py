@@ -56,7 +56,6 @@ from .target import *
 from .header import *
 from . import spooler
 from . import mpl
-from . import pgp
 from . import ucam
 from . import utils
 from . import hcam
@@ -67,6 +66,18 @@ from . import defect
 from . import scripts
 
 __version__ = version()
+
+
+def __getattr__(name):
+    # Lazily import optional plotting modules so that 'import hipercam'
+    # does not require PGPLOT (or Qt) to be installed.
+    if name in ("pgp", "plotting"):
+        import importlib
+
+        module = importlib.import_module(f".{name}", __name__)
+        globals()[name] = module
+        return module
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 __all__ = (
     core.__all__
