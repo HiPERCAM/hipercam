@@ -12,7 +12,14 @@ from .style import Params, Symbol, LineStyle
 
 import numpy as np
 
-__all__ = ("aperture", "ccd_apertures", "defect", "ccd_defects")
+__all__ = (
+    "aperture",
+    "ccd_apertures",
+    "defect",
+    "ccd_defects",
+    "fringe_pair",
+    "ccd_fringe_pairs",
+)
 
 
 def aperture(aper, label="", ccdaper=None):
@@ -33,12 +40,15 @@ def aperture(aper, label="", ccdaper=None):
     lw = P["aper.lw"]
     prims = []
 
+    # apertures of comparison stars used in a 'compo' are dash-dotted
+    ls = LineStyle.DOT_DASH if getattr(aper, "compo", False) else LineStyle.SOLID
+
     ci = P["aper.reference.ci"] if aper.ref else P["aper.target.ci"]
-    prims.append(Circle(aper.x, aper.y, aper.rtarg, ci, lw))
+    prims.append(Circle(aper.x, aper.y, aper.rtarg, ci, lw, ls))
 
     sci = ci if aper.ref else P["aper.sky.ci"]
-    prims.append(Circle(aper.x, aper.y, aper.rsky1, sci, lw))
-    prims.append(Circle(aper.x, aper.y, aper.rsky2, sci, lw))
+    prims.append(Circle(aper.x, aper.y, aper.rsky1, sci, lw, ls))
+    prims.append(Circle(aper.x, aper.y, aper.rsky2, sci, lw, ls))
 
     if aper.link != "":
         if ccdaper is None:
@@ -144,4 +154,24 @@ def ccd_defects(ccd_dfct):
                 prims.append(prim)
     for (symbol, ch, ci), (xs, ys) in points.items():
         prims.append(Markers(np.array(xs), np.array(ys), symbol, ch, ci))
+    return prims
+
+
+def fringe_pair(fpair):
+    """Primitives representing a :class:`hipercam.fringe.FringePair`: a thick
+    line joining the two points, with the points marked."""
+    P = Params
+    x = np.array([fpair.x1, fpair.x2], dtype=float)
+    y = np.array([fpair.y1, fpair.y2], dtype=float)
+    return [
+        Polyline(x, y, P["fringe.line.ci"], P["fringe.lw"]),
+        Markers(x, y, Symbol.FILLED_CIRCLE, P["fringe.end.ch"], P["fringe.end.ci"]),
+    ]
+
+
+def ccd_fringe_pairs(ccd_fpair):
+    """Primitives for all the pairs of a :class:`hipercam.fringe.CcdFringePair`."""
+    prims = []
+    for fpair in ccd_fpair.values():
+        prims += fringe_pair(fpair)
     return prims

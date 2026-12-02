@@ -81,10 +81,10 @@ class PgplotDevice(Device):
         pg.pgsubp(nx, ny)
         panels = []
         for n, title in enumerate(titles):
-            pg.pgsci(P["axis.ci"])
+            pg.pgsci(self._ci(P["axis.ci"]))
             pg.pgsch(P["axis.number.ch"])
             pg.pgenv(xlo, xhi, ylo, yhi, 1, 0)
-            pg.pgsci(P["axis.label.ci"])
+            pg.pgsci(self._ci(P["axis.label.ci"]))
             pg.pgsch(P["axis.label.ch"])
             pg.pglab("X", "Y", title)
             panels.append(PgplotImagePanel(self, n % nx + 1, n // nx + 1))
@@ -215,14 +215,14 @@ class PgplotImagePanel(ImagePanel):
             tr = [left + xbin / 2, xbin, 0, bottom + ybin / 2, 0, ybin]
             pg.pggray(wimg.data, vmax, vmin, tr)
 
-            pg.pgsci(P["win.box.ci"])
+            pg.pgsci(self.device._ci(P["win.box.ci"]))
             pg.pgrect(left, right, bottom, top)
             if wimg.label != "":
-                pg.pgsci(P["win.label.ci"])
+                pg.pgsci(self.device._ci(P["win.label.ci"]))
                 pg.pgsch(P["win.label.ch"])
                 pg.pgptxt(left, bottom, 0, 1.3, wimg.label)
 
-        pg.pgsci(P["ccd.box.ci"])
+        pg.pgsci(self.device._ci(P["ccd.box.ci"]))
         pg.pgrect(0.5, image.nxtot + 0.5, 0.5, image.nytot + 0.5)
 
     def draw(self, primitives):
@@ -266,12 +266,12 @@ class PgplotXYPanel(XYPanel):
         """Draws the axes."""
         P = Params
         self.device._select()
-        pg.pgsci(P["axis.ci"])
+        pg.pgsci(self.device._ci(P["axis.ci"]))
         pg.pgsch(P["axis.number.ch"])
         pg.pgsvp(self.xv1, self.xv2, self.yv1, self.yv2)
         pg.pgswin(*self._window())
         pg.pgbox(self.xopt, 0, 0, self.yopt, 0, 0)
-        pg.pgsci(P["axis.label.ci"])
+        pg.pgsci(self.device._ci(P["axis.label.ci"]))
         pg.pgsch(P["axis.label.ch"])
         pg.pglab(self.xlabel, self.ylabel, "")
 

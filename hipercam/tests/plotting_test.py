@@ -159,6 +159,20 @@ class TestOverlays(unittest.TestCase):
         texts = sorted(p.text for p in prims if isinstance(p, primitives.Text))
         self.assertEqual(texts, ["12", "46"])
 
+    def test_compo_dash_dot(self):
+        aper = self.ca["2"].copy()
+        aper.compo = True
+        circles = [p for p in overlays.aperture(aper) if isinstance(p, primitives.Circle)]
+        self.assertTrue(all(c.ls == LineStyle.DOT_DASH for c in circles))
+
+    def test_fringe_pair(self):
+        from hipercam.fringe import FringePair
+
+        line, ends = overlays.fringe_pair(FringePair(1.0, 2.0, 3.0, 4.0))
+        self.assertEqual(list(line.x), [1.0, 3.0])
+        self.assertEqual(line.ci, Params["fringe.line.ci"])
+        self.assertEqual(list(ends.y), [2.0, 4.0])
+
     def test_rect(self):
         r = primitives.rect(1, 2, 3, 4, ci=3)
         self.assertEqual(list(r.x), [1, 2, 2, 1, 1])
@@ -404,6 +418,93 @@ class TestPgplotBackend(unittest.TestCase):
         self.assertEqual(s._ndrawn, 4)
         dev.close()
         self.assertTrue(os.path.getsize("lc.png") > 1000)
+
+
+class TestMpl(unittest.TestCase):
+    """hipercam.mpl: the same API as before, drawn through the shared
+    primitives and style."""
+
+    def setUp(self):
+        from matplotlib.figure import Figure
+
+        self.fig = Figure()
+        self.ax = self.fig.add_subplot()
+        self.ca = pdat.make_ccdaper()
+
+    def test_pccd(self):
+        from matplotlib.image import AxesImage
+
+        ccd = pdat.make_ccd()
+        vmin, vmax, artists = hcam.mpl.pCcd(self.ax, ccd, "p", 5, 95, tlabel="CCD 1")
+        self.assertEqual((vmin, vmax), intensity_limits(ccd, "p", 5, 95))
+        self.assertEqual(set(artists), {"E1", "F1", "border", "labels"})
+        self.assertIsInstance(artists["E1"][0], AxesImage)
+        self.assertEqual(len(artists["labels"]), 3)
+        # update in place
+        same = hcam.mpl.pCcd(self.ax, ccd, "d", dlo=0, dhi=1, animated=True,
+                             artists=artists)[2]
+        self.assertIs(same["E1"][0], artists["E1"][0])
+        self.assertEqual(artists["E1"][0].get_clim(), (0, 1))
+        self.fig.canvas.draw()
+
+    def test_paper_order_and_update(self):
+        from matplotlib.patches import Circle
+
+        arts = hcam.mpl.pAper(self.ax, self.ca["1"], "1", self.ca)
+        # 3 circles, mask line + circle, extra line + circle, label
+        self.assertEqual(len(arts), 8)
+        self.assertTrue(all(isinstance(a, Circle) for a in arts[:3]))
+        self.assertEqual(arts[-1].get_text(), "1")
+        linked = hcam.mpl.pAper(self.ax, self.ca["3"], "3", self.ca, animated=True)
+        self.assertEqual(len(linked), 5)
+        aper = self.ca["3"].copy()
+        aper.x += 10
+        again = hcam.mpl.pAper(self.ax, aper, "3", self.ca, True, linked)
+        self.assertIs(again, linked)
+        self.assertEqual(linked[0].center, (aper.x, aper.y))
+        self.fig.canvas.draw()
+        objs = hcam.mpl.pCcdAper(self.ax, self.ca)
+        self.assertEqual(set(objs), set(self.ca))
+        for arts in objs.values():
+            for a in arts:
+                a.remove()
+
+    def test_defects_and_fringes(self):
+        from hipercam.fringe import CcdFringePair, FringePair
+
+        objs = hcam.mpl.pCcdDefect(self.ax, pdat.make_ccddefect(), animated=True)
+        self.assertEqual(len(objs), 6)
+        self.assertTrue(all(len(a) == 1 for a in objs.values()))
+        cd = pdat.make_ccddefect()
+        cd["1"].x += 5
+        hcam.mpl.pCcdDefect(self.ax, cd, True, objs)
+        self.assertEqual(objs["1"][0].get_xdata()[0], cd["1"].x)
+        fp = CcdFringePair()
+        fp["1"] = FringePair(1.0, 2.0, 30.0, 40.0)
+        self.assertEqual(len(hcam.mpl.pCcdFringePair(self.ax, fp)["1"]), 2)
+        self.fig.canvas.draw()
+
+    def test_params_view(self):
+        P = hcam.mpl.Params
+        self.assertEqual(P["aper.sky.col"], hcam.CIS[Params["aper.sky.ci"]])
+        self.assertAlmostEqual(
+            P["axis.label.fs"], Params["axis.label.ch"] * hcam.plotting.mplart.PT_PER_CH
+        )
+        self.assertEqual(len(dict(P)), 17)
+        saved = dict(Params)
+        try:
+            P["aper.sky.col"] = "blue"
+            self.assertEqual(Params["aper.sky.ci"], (0.0, 0.0, 1.0))
+            P["win.label.fs"] = 2 * hcam.plotting.mplart.PT_PER_CH
+            self.assertAlmostEqual(Params["win.label.ch"], 2.0)
+            # the change shows up in every backend's primitives
+            prims = overlays.aperture(self.ca["1"])
+            self.assertEqual(prims[1].ci, (0.0, 0.0, 1.0))
+        finally:
+            Params.clear()
+            Params.update(saved)
+        with self.assertRaises(KeyError):
+            P["no.such.col"]
 
 
 class TestOutbox(unittest.TestCase):

@@ -8,9 +8,10 @@ Plot windows and devices
 ************************
 
 |reduce|, |rtplot|, |ftargets|, aligntool and |hplot| draw their fast,
-updating plots through ``hipercam.plotting``. (The interactive tools such as
-|setaper| and |nrtplot| use matplotlib and are not affected by anything on
-this page.)
+updating plots through ``hipercam.plotting``. The interactive tools such as
+|setaper| and |nrtplot| use matplotlib directly, but draw apertures, defects
+and CCDs from the same definitions and in the same style (colours, sizes,
+line widths), so plots look alike whichever program made them.
 
 Plot devices
 ============
@@ -106,7 +107,8 @@ Variable                    Purpose
 ==========================  ====================================================
 HIPERCAM_PLOT_BACKEND       plotting backend to use (``pyqtgraph``, ``pgplot``)
 HIPERCAM_PLOT_DIR           directory for the plot server's socket, key and log
-HIPERCAM_PLOT_FSCALE        scale factor for all text sizes (default 1)
+HIPERCAM_PLOT_FSCALE        scale factor for all text sizes (default 1);
+                            HIPERCAM_MPL_FSCALE also scales matplotlib text
 HIPERCAM_PLOT_OPENGL        ``1`` / ``0`` to force OpenGL drawing on / off. By
                             default it is off on macOS (where it is slower) and
                             over SSH, and on elsewhere.

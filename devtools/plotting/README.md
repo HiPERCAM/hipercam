@@ -17,6 +17,8 @@ Run them from the repository root with `PYTHONPATH=.` so that the checkout
 * `scenarios.py` — renders the same scenarios through `hipercam.plotting`
   with any backend; `compare.py` diffs/juxtaposes renders with the
   baselines. `pyqtgraph_renders/` holds the pyqtgraph renders.
+* `mpl_render.py` — draws a CCD, apertures, defects and fringe pairs with
+  `hipercam.mpl` to a PNG (Agg), to check the matplotlib look.
 * `bench_draw.py`, `bench_draw_lc.py` — drawing costs alone (in-process,
   on screen) for image and light curve plots, comparing the image items
   (HIPERCAM_PLOT_IMAGE), dots vs lines (HIPERCAM_PLOT_LC) and OpenGL.
