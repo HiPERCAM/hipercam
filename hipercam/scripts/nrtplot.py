@@ -1714,8 +1714,8 @@ def disp_ccd(ax, cnam, cmap, content, animated):
 
     Returns dictionary of artists with keys:
 
-      'ccd' : dictionary as returned by pCcd
-      'defects' : dictionary as returned by pCcdDefect. Can be just {}
+      'ccd' : dictionary as returned by mpl.pCcd
+      'defects' : dictionary as returned by mpl.pCcdDefect. Can be just {}
       'swindows' : list of Artists, can be just []
 
     """

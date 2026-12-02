@@ -4,11 +4,11 @@ Generates reference PNG images from the ORIGINAL PGPLOT plotting code
 plotting backend refactor). These act as the visual reference that later
 backends are compared against.
 
-This script only works against the pre-refactor code (git tag/commit of
-phase 0). It is kept for the record and so the baselines can be
-regenerated from that commit:
+This script only works against the pre-refactor code (hipercam.pgp has
+since been removed). It is kept for the record and so the baselines can be
+regenerated from the phase-0 commit:
 
-    git checkout <phase-0 commit>
+    git checkout f31ee1b
     PYTHONPATH=. python devtools/plotting/pgplot_baselines.py devtools/plotting/baselines
 
 """

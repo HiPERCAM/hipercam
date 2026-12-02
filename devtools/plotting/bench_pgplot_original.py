@@ -1,6 +1,7 @@
 """
-Benchmarks of the ORIGINAL PGPLOT plotting code (pre-refactor). Run from
-the phase-0 commit:
+Benchmarks of the ORIGINAL PGPLOT plotting code (pre-refactor; it uses
+hipercam.pgp, since removed). Run from the phase-0 commit (git checkout
+f31ee1b):
 
     PYTHONPATH=. python devtools/plotting/bench_pgplot_original.py [device]
 

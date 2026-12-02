@@ -21,7 +21,7 @@ if you want to specialise to a restricted part of the documentation, then a
 command like 'pydoc hipercam.ccd' can prove useful to find a more focussed
 view of related software. There are some exceptions though where you will need
 to drill deeper, namely the sub-packages like 'ucam' and 'hcam', and the
-plotting modules :mod:`mpl` and :mod:`pgp`.
+plotting modules :mod:`mpl` and :mod:`plotting`.
 
 Perhaps the most important class of all is :class:`MCCD` which is the first
 place to go if you have a HiPERCAM '.hcm' file you want to do something with
@@ -69,9 +69,9 @@ __version__ = version()
 
 
 def __getattr__(name):
-    # Lazily import optional plotting modules so that 'import hipercam'
-    # does not require PGPLOT (or Qt) to be installed.
-    if name in ("pgp", "plotting"):
+    # Lazily import the plotting package (as hcam.plotting) so that 'import
+    # hipercam' does not import any plotting libraries.
+    if name == "plotting":
         import importlib
 
         module = importlib.import_module(f".{name}", __name__)

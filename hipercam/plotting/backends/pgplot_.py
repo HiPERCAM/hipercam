@@ -1,9 +1,9 @@
 """
 PGPLOT backend (requires trm.pgplot).
 
-This reproduces the drawing sequences of the original hipercam PGPLOT code
-(hipercam.pgp and the light curve 'Panel' class formerly in
-hipercam.reduction) so that plots look as they always have. The one
+This reproduces the drawing sequences of hipercam's original PGPLOT code
+(the former hipercam.pgp module and the light curve 'Panel' class formerly
+in hipercam.reduction) so that plots look as they always have. The one
 deliberate difference is that line width and style are set explicitly for
 everything drawn, rather than leaking from one plot element to the next.
 
@@ -35,10 +35,12 @@ def _f32(a):
 
 class PgplotDevice(Device):
     def __init__(self, spec, kind, width, height):
-        from ... import pgp
-
         self.interactive = kind in INTERACTIVE
-        self._dev = pgp.Device(spec)
+        # PGdevice keeps track of the device id (for select / close)
+        self._dev = pg.PGdevice(spec)
+        # hipercam's standard colour table
+        for ci, (r, g, b) in enumerate(CIS):
+            pg.pgscr(ci, r, g, b)
         if width > 0 and height > 0:
             pg.pgpap(width, height / width)
         self._buffered = False
@@ -47,8 +49,8 @@ class PgplotDevice(Device):
         self._extra_ci = {}
         self._closed = False
 
-    # colour handling: CIS indices are set up by pgp.Device; any other
-    # colours given as RGB are assigned spare indices
+    # colour handling: CIS indices are set up when the device is opened; any
+    # other colours given as RGB are assigned spare indices
     def _ci(self, colour):
         if isinstance(colour, (tuple, list)):
             colour = tuple(colour)

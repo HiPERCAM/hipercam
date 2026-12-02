@@ -126,7 +126,7 @@ class ImagePanel(ABC):
     ):
         """Works out the intensity range (see
         :func:`hipercam.plotting.scaling.intensity_limits` for the arguments)
-        and shows the CCD, as hipercam.pgp.pCcd used to. Returns (vmin, vmax);
+        and shows the CCD. Returns (vmin, vmax);
         nothing is shown if they could not be determined (None)."""
         vmin, vmax = intensity_limits(ccd, iset, plo, phi, dlo, dhi, xlo, xhi, ylo, yhi)
         if vmin is not None:

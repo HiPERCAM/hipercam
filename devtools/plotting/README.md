@@ -7,8 +7,8 @@ Run them from the repository root with `PYTHONPATH=.` so that the checkout
 (rather than any installed copy of hipercam) is used.
 
 * `pgplot_baselines.py` — renders reference PNGs with the *original*
-  PGPLOT code. Only runs against the phase-0 commit; its output is kept in
-  `baselines/`.
+  PGPLOT code. Only runs against the phase-0 commit (`f31ee1b`), as it uses
+  the since-removed `hipercam.pgp`; its output is kept in `baselines/`.
 * `bench_pgplot_original.py` — timings of the original PGPLOT code, kept in
   `baselines/bench_pgplot_original.jsonl`. Lines with `"device": "7/xs"` were
   measured on a real XQuartz window; the others on PGPLOT's in-memory PNG

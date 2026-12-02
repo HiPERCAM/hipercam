@@ -1,7 +1,7 @@
 """
 Conversion of hipercam objects (apertures, defects) into drawing
-primitives. This mirrors exactly what the original PGPLOT routines
-:func:`hipercam.pgp.pAper` and :func:`hipercam.pgp.pDefect` drew.
+primitives. This mirrors exactly what hipercam's original PGPLOT routines
+(pAper, pDefect) drew.
 """
 
 from .. import defect as _defect

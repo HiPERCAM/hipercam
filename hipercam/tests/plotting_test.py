@@ -107,10 +107,6 @@ class TestStyleLayout(unittest.TestCase):
         self.assertEqual(rgb("blue"), hcam.CIS[4])
         self.assertEqual(rgb((0.1, 0.2, 0.3)), (0.1, 0.2, 0.3))
 
-    @unittest.skipUnless(HAVE_PGPLOT, "needs trm.pgplot")
-    def test_pgp_params_shared(self):
-        self.assertIs(hcam.pgp.Params, Params)
-
     def test_grid(self):
         self.assertEqual(grid_shape(5, 2), (2, 3))
         self.assertEqual(grid_shape(4, 2), (2, 2))
