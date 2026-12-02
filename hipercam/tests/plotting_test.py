@@ -661,6 +661,30 @@ class TestQtBackend(unittest.TestCase):
         self.assertAlmostEqual(views[1].viewRange()[1][0], y1 - 20, 3)
         dev.close()
 
+    def test_window_labels_hidden_out_of_view(self):
+        from hipercam.plotting.qt.scene import FreeText
+
+        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+            dev = plotting.open_device("5/xs", backend="pyqtgraph")
+        (panel,) = dev.image_panels(["1"], 1, 0.5, 512.5, 0.5, 384.5)
+        panel.plot_ccd(pdat.make_ccd(), "p", 5, 99)
+        dev.transport.sync()
+        view = dev.transport.dispatcher.windows["5"].image_panels[0]
+        labels = {lab.item.text(): lab for lab in view.static if isinstance(lab, FreeText)}
+        self.assertEqual(sorted(labels), ["E1", "F1"])
+        self.assertTrue(all(lab.item.isVisible() for lab in labels.values()))
+        # zoom on window F1 (lower-left corner at 280.5, 200.5): E1's corner
+        # (20.5, 10.5) goes out of view
+        vb = view.plot.getViewBox()
+        vb.setRange(xRange=(250, 480), yRange=(180, 360), padding=0)
+        dev.transport.sync()  # the view updates its transform when painting
+        self.assertFalse(labels["E1"].item.isVisible())
+        self.assertTrue(labels["F1"].item.isVisible())
+        view.reset_range()
+        dev.transport.sync()
+        self.assertTrue(labels["E1"].item.isVisible())
+        dev.close()
+
     def test_server(self):
         import hipercam.plotting.qt.client as client
 

@@ -216,25 +216,46 @@ def draw_primitives(plot, prims, ch):
 
 
 class FreeText:
-    """A TextItem at a data position that is not clipped to the plot's view
-    box (PGPLOT does not clip text; window labels in particular often sit
-    just outside the plotted region). It is a child of the PlotItem and is
-    moved whenever the view changes."""
+    """Text attached to a data position but not clipped to the plot's view
+    box, since PGPLOT does not clip text: window labels in particular often
+    sit just outside the plotted region.
 
-    def __init__(self, plot, item, x, y):
+    It is a plain QGraphicsSimpleTextItem, a child of the PlotItem, moved
+    whenever the view changes (pyqtgraph's TextItem re-positions itself while
+    painting, which leaves trails outside the view box). It is hidden while
+    its data position is outside the visible region, so zooming in does not
+    leave labels of windows out of view drawn over the axes.
+
+    'anchor' is as for pyqtgraph's TextItem: the fraction of the text's width
+    and height to shift it left and up from the position."""
+
+    def __init__(self, plot, text, colour, font, x, y, anchor=(0.0, 0.0)):
         self.plot = plot
-        self.item = item
         self.x, self.y = x, y
+        self.anchor = anchor
         self.vb = plot.getViewBox()
-        item.setParentItem(plot)
-        item.setZValue(10)
+        self.item = QtWidgets.QGraphicsSimpleTextItem(text, plot)
+        self.item.setBrush(QtGui.QBrush(colour))
+        self.item.setFont(font)
+        self.item.setZValue(10)
         self.vb.sigTransformChanged.connect(self.place)
         self.vb.sigResized.connect(self.place)
         self.place()
 
     def place(self, *args):
         pos = self.plot.mapFromItem(self.vb.childGroup, QtCore.QPointF(self.x, self.y))
-        self.item.setPos(pos)
+        # visible only while the data position is in view (with a pixel of
+        # tolerance for positions on the edge)
+        view = self.vb.geometry().adjusted(-1, -1, 1, 1)
+        if not view.contains(pos):
+            self.item.setVisible(False)
+            return
+        rect = self.item.boundingRect()
+        self.item.setPos(
+            pos.x() - self.anchor[0] * rect.width(),
+            pos.y() - self.anchor[1] * rect.height(),
+        )
+        self.item.setVisible(True)
 
     def remove(self):
         for signal in (self.vb.sigTransformChanged, self.vb.sigResized):
@@ -316,11 +337,12 @@ class ImagePanelView:
             self.static.append(box)
 
             if wimg.label:
-                label = pg.TextItem(
-                    wimg.label, color=qcolor(P["win.label.ci"]), anchor=(1.3, 0.8)
+                self.static.append(
+                    FreeText(
+                        self.plot, wimg.label, qcolor(P["win.label.ci"]),
+                        qfont(P["win.label.ch"] * self.ch), left, bottom, (1.3, 0.8),
+                    )
                 )
-                label.setFont(qfont(P["win.label.ch"] * self.ch))
-                self.static.append(FreeText(self.plot, label, left, bottom))
 
         box = QtWidgets.QGraphicsRectItem(0.5, 0.5, image.nxtot, image.nytot)
         box.setPen(qpen(P["ccd.box.ci"]))
