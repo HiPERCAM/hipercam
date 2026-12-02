@@ -1,6 +1,6 @@
 """
-Fast plot items for pyqtgraph views: a greyscale image item and a "dots"
-item for light curve points, plus min/max decimation.
+Fast plot items for pyqtgraph views: an image item and a "dots" item for
+light curve points, plus min/max decimation.
 
 FastImageItem
 -------------
@@ -8,16 +8,16 @@ FastImageItem
 pyqtgraph's ImageItem converts float data to an ARGB image with
 single-threaded numpy every time it renders (and, with autoDownsample,
 block-averages the full image first). For hipercam's purposes all that is
-needed is "linear levels -> grey", so this item does exactly that in one
-pass, in multi-threaded C++ (the _display_cpp extension; numpy if it is not
+needed is "linear levels -> colour table", so this item does exactly that
+in one pass, in multi-threaded C++ (the _display_cpp extension; numpy if it is not
 built):
 
 * the image is sampled at (at most) the resolution of the screen: when a
   window holds more data pixels than device pixels, every n-th pixel is
   taken, as PGPLOT's pggray does (rather than averaging), so noise looks the
   same as it did, and only the sampled pixels are read;
-* levels and greyscale (white = low, black = high) are applied in the same
-  pass, writing straight into a buffer that a QImage wraps without copying.
+* levels and the colour table (by default greyscale, white = low, black =
+  high) are applied in the same pass, writing straight into a buffer that a QImage wraps without copying.
 
 The image is re-sampled when the view zooms or resizes.
 
@@ -38,6 +38,8 @@ import pyqtgraph as pg
 import pyqtgraph.functions as fn
 from pyqtgraph.Qt import QtCore, QtGui
 
+from ..cmaps import GREY, to_argb32
+
 try:
     # C++ (hipercam/plotting/display.cpp): multi-threaded, runs without the GIL
     from .._display_cpp import to_argb as _to_argb
@@ -46,10 +48,10 @@ try:
 
 except ImportError:  # pragma: no cover - extension not built
 
-    def _to_argb(img, sy, sx, lo, scale, out):
+    def _to_argb(img, sy, sx, lo, scale, lut, out):
         sub = img[::sy, ::sx]
-        v = np.clip(255.0 - (sub - lo) * scale, 0.0, 255.0).astype(np.uint32)
-        out[...] = np.uint32(0xFF000000) | (v << 16) | (v << 8) | v
+        v = np.nan_to_num((sub - lo) * scale, nan=255.0)
+        out[...] = lut[np.clip(v, 0.0, 255.0).astype(np.uint32)]
 
     HAVE_CPP = False
 
@@ -57,15 +59,21 @@ except ImportError:  # pragma: no cover - extension not built
 FORMAT = QtGui.QImage.Format.Format_ARGB32_Premultiplied
 
 
-class FastImageItem(pg.GraphicsObject):
-    """Greyscale image filling 'rect' (data coordinates, row 0 at the
-    bottom). Set the data with set_image(data, vmin, vmax): vmin is shown
-    white, vmax black (vmin > vmax inverts this)."""
+#: the standard greyscale as ARGB32
+GREY_ARGB = to_argb32(GREY)
 
-    def __init__(self, rect, downsample=True):
+
+class FastImageItem(pg.GraphicsObject):
+    """Image filling 'rect' (data coordinates, row 0 at the bottom). Set the
+    data with set_image(data, vmin, vmax): vmin is shown in the first colour
+    of the look-up table 'lut' (256 ARGB32 values; default greyscale, white),
+    vmax in the last (black); vmin > vmax reverses this."""
+
+    def __init__(self, rect, downsample=True, lut=None):
         super().__init__()
         self.rect = QtCore.QRectF(rect)
         self.downsample = downsample
+        self.lut = GREY_ARGB if lut is None else np.ascontiguousarray(lut, dtype=np.uint32)
         self.data = None
         self.lo = 0.0
         self.scale = 1.0
@@ -115,7 +123,9 @@ class FastImageItem(pg.GraphicsObject):
         data = self.data
         if data.dtype != np.float32 or not data.flags.c_contiguous:
             data = np.ascontiguousarray(data, dtype=np.float32)
-        _to_argb(data, sy, sx, np.float32(self.lo), np.float32(self.scale), self.buf)
+        _to_argb(
+            data, sy, sx, np.float32(self.lo), np.float32(self.scale), self.lut, self.buf
+        )
         # a new QImage each time: OpenGL paint engines cache textures by
         # QImage, so changing the buffer under an old one could show stale data
         self.qimage = pg.functions.ndarray_to_qimage(self.buf, FORMAT)

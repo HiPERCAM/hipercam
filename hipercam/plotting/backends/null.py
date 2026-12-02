@@ -24,6 +24,9 @@ class NullXYPanel(XYPanel):
     def set_limits(self, x1=None, x2=None, y1=None, y2=None):
         pass
 
+    def pan(self, dx):
+        pass
+
     def draw(self, primitives):
         pass
 
@@ -46,8 +49,11 @@ class NullImagePanel(ImagePanel):
 
 
 class NullDevice(Device):
-    def image_panels(self, titles, nx, xlo, xhi, ylo, yhi):
+    def image_panels(self, titles, nx, xlo, xhi, ylo, yhi, cmap=None):
         return [NullImagePanel() for _ in titles]
+
+    def cursor(self, x, y, panel=0):
+        return (panel, x, y, "q")
 
     def xy_panels(self, specs, xlabel=""):
         return [NullXYPanel() for _ in specs]
@@ -65,5 +71,5 @@ class NullDevice(Device):
         pass
 
 
-def open_null_device(spec, name, kind, width, height, title):
+def open_null_device(spec, name, kind, width, height, title, default_size=None):
     return NullDevice()

@@ -128,7 +128,7 @@ correct well, but certainly dark correction should offset the worst
 effects of thermal noise. The effect of hot pixels is particularly
 important in the u-band of ULTRACAM where count rates from targets are
 generally lower. If you plot a defect file which include hot pixels
-with |rtplot| or |nrtplot|, any marked hot pixels will appear as
+with |rtplot|, any marked hot pixels will appear as
 integers with their count rate in counts per second. If you zoom in
 close around targets of interest, it will be obvious whether you need
 to move the position.
@@ -223,7 +223,7 @@ shows fringes from |hiper|'s z-band arm.
 
 The idea is to estimate the ratio of fringing amplitude in the data
 versus the reference image. The effect of defringing can be seen by
-applying it in |nrtplot|, and |grab|. The latter has a "verbose"
+applying it in |rtplot|, and |grab|. The latter has a "verbose"
 option which prints out data that might help when setting up for
 reduction where there are two editing parameters `rmin` and `rmax` that
 are tricky to get a feel for.

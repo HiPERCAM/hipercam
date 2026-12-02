@@ -34,13 +34,13 @@ def one(image, gl, nccd, frames=60, warmup=10):
     app = get_app()
     d = Dispatcher()
     noreply = lambda r: None
-    d.handle(("open", "tok", "bench", "bench", 0, 0, False), noreply)
+    d.handle(("open", "tok", "bench", "bench", 0, 0, False, None), noreply)
     win = d.windows["bench"]
     win.resize(1200, 800)
     nx = min(nccd, 3)
     ny = (nccd + nx - 1) // nx
     d.handle(("image_panels", "tok", [f"CCD {n+1}" for n in range(nccd)], nx, ny,
-              (0.5, 2048.5, 0.5, 1024.5)), noreply)
+              (0.5, 2048.5, 0.5, 1024.5), None), noreply)
     ccds = [pdat.make_fullframe_ccd(seed=n + 1) for n in range(nccd)]
     imgs = [ccd_image(c) for c in ccds]
     lims = [c.percentile((5.0, 99.5)) for c in ccds]

@@ -9,7 +9,7 @@ Plot windows and devices
 
 |reduce|, |rtplot|, |ftargets|, aligntool and |hplot| draw their fast,
 updating plots through ``hipercam.plotting``. The interactive tools such as
-|setaper| and |nrtplot| use matplotlib directly, but draw apertures, defects
+|setaper| use matplotlib directly, but draw apertures, defects
 and CCDs from the same definitions and in the same style (colours, sizes,
 line widths), so plots look alike whichever program made them.
 
@@ -50,6 +50,8 @@ first command that needs it starts automatically. This has some advantages:
 
 You can pan and zoom any plot with the mouse; when a window shows several
 CCDs, they pan and zoom together, as do the stacked light curve panels.
+Commands can also react to keys pressed over images while they run (e.g.
+the space bar in |rtplot| for a one-off profile fit).
 Right-click gives a menu which includes exporting the plot to a file. Closing a window just hides it until a
 command plots to it again. The server exits by itself once no command is
 using it and all its windows have been closed. To stop it at once::
@@ -90,6 +92,8 @@ The plotting is "pluggable". Two backends are supplied:
 ``pgplot``
    The original PGPLOT plotting. Requires PGPLOT and ``trm.pgplot`` (see the
    README). Use it for PostScript output, or to get exactly the old behaviour.
+   It cannot show colour maps (images are always greyscale), or report keys
+   pressed while a command runs.
 
 To select a backend, set the environment variable ``HIPERCAM_PLOT_BACKEND``,
 e.g.::
@@ -141,6 +145,16 @@ that take plain data, e.g.::
   vmin, vmax = panels[0].plot_ccd(mccd["1"], "p", 5, 99)
   panels[0].apertures(ccd_aper)
   dev.refresh()
+
+``image_panels`` takes an optional ``cmap``, the name of a matplotlib colour
+map (default greyscale, white for low values). ``dev.cursor(x, y)`` waits for
+a key press or click over any of the image panels and returns the panel
+number, position and key; ``dev.events()`` returns, without waiting, the keys
+pressed over image panels since it was last called. ``XYPanel.set_limits``
+resets only the axes it is given, and ``XYPanel.pan(dx)`` scrolls the X
+range, so neither undoes zooming by the user in the other axis.
+``open_device`` takes an optional ``default_size`` (inches) for new windows,
+to give them a shape that suits their plots.
 
 Overlays are lists of simple primitives (``hipercam.plotting.primitives``).
 New backends implement the classes in ``hipercam.plotting.base`` and are

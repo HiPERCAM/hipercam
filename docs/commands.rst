@@ -39,7 +39,7 @@
 .. |ol-mstats|   replace:: list stats of multiple frames from a run
 .. |ol-mul|      replace:: multiply two frames
 .. |ol-ncal|     replace:: noise calibration
-.. |ol-nrtplot|  replace:: plot frames as they come in [matplotlib]
+.. |ol-nrtplot|  replace:: deprecated: runs |rtplot|
 .. |ol-pbands|   replace:: plot |reduce| log as a lightcurve per CCD
 .. |ol-plog|     replace:: flexible plot of a |reduce| log
 .. |ol-redanal|  replace:: analyse a reduction log file
@@ -202,7 +202,7 @@ Basic parameter input
 ---------------------
 
 The command |rtplot| has more parameters than most others and is a
-good one to start with (see also its replacement |nrtplot|). Suppose
+good one to start with. Suppose
 then that we have a raw |hiper| file, :file:`run0076.fits`, that we
 want to plot. If we type 'rtplot' and follow the prompts, the first
 few lines might be::

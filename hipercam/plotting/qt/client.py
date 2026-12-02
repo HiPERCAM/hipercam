@@ -38,6 +38,7 @@ import warnings
 import numpy as np
 
 from ..base import Device, ImagePanel, XYPanel, Series
+from ..cmaps import is_default, lut
 from ..layout import grid_shape
 from ..scaling import ccd_image
 from .protocol import PROTOCOL_VERSION, Outbox, tune_connection
@@ -52,7 +53,9 @@ HARDCOPY_KINDS = ("png", "svg")
 
 
 class QtDevice(Device):
-    def __init__(self, transport, name, title, width, height, hardcopy=None):
+    def __init__(
+        self, transport, name, title, width, height, hardcopy=None, default_size=None
+    ):
         self.transport = transport
         self.token = uuid.uuid4().hex
         self.hardcopy = hardcopy
@@ -63,17 +66,40 @@ class QtDevice(Device):
             # make sure the file is written even if close() is not called
             atexit.register(self.close)
         transport.send(
-            ("open", self.token, name, title, width, height, hardcopy is not None)
+            (
+                "open", self.token, name, title, width, height, hardcopy is not None,
+                default_size,
+            )
         )
 
     def send(self, msg):
         self.transport.send(msg)
 
-    def image_panels(self, titles, nx, xlo, xhi, ylo, yhi):
+    @property
+    def live_events(self):
+        return self.interactive
+
+    def image_panels(self, titles, nx, xlo, xhi, ylo, yhi, cmap=None):
         titles = list(titles)
         nx, ny = grid_shape(len(titles), nx)
-        self.send(("image_panels", self.token, titles, nx, ny, (xlo, xhi, ylo, yhi)))
+        table = None if is_default(cmap) else lut(cmap)
+        self.send(
+            ("image_panels", self.token, titles, nx, ny, (xlo, xhi, ylo, yhi), table)
+        )
         return [QtImagePanel(self, n) for n in range(len(titles))]
+
+    def cursor(self, x, y, panel=0):
+        reply = self.transport.call(("cursor", self.token, panel, x, y, True))
+        if reply is None:
+            return (panel, x, y, "q")
+        _, x, y, key, panel = reply
+        return (panel, x, y, key)
+
+    def events(self):
+        if not self.interactive:
+            return []
+        reply = self.transport.call(("events", self.token))
+        return [] if reply is None else [tuple(e) for e in reply[1]]
 
     def xy_panels(self, specs, xlabel=""):
         specs = [dataclasses.asdict(spec) for spec in specs]
@@ -123,7 +149,7 @@ class QtImagePanel(ImagePanel):
 
     def cursor(self, x, y):
         dev = self.device
-        reply = dev.transport.call(("cursor", dev.token, self.pid, x, y))
+        reply = dev.transport.call(("cursor", dev.token, self.pid, x, y, False))
         if reply is None:
             return (x, y, "q")
         return tuple(reply[1:4])
@@ -143,6 +169,10 @@ class QtXYPanel(XYPanel):
     def set_limits(self, x1=None, x2=None, y1=None, y2=None):
         dev = self.device
         dev.send(("limits", dev.token, self.pid, x1, x2, y1, y2))
+
+    def pan(self, dx):
+        dev = self.device
+        dev.send(("xpan", dev.token, self.pid, float(dx)))
 
     def draw(self, primitives):
         prims = list(primitives)
@@ -226,6 +256,9 @@ class InProcessTransport:
             result.append(r)
             loop.quit()
 
+        # bring the windows up to date first (e.g. so that key presses
+        # reach the queue that "events" reads)
+        self.refresh(True)
         self.dispatcher.handle(msg, reply)
         self.refresh(True)
         if not result:
@@ -537,20 +570,24 @@ def _flag(name):
     return os.environ.get(name, "").strip().lower() in ("1", "yes", "true", "on")
 
 
-def open_qt_device(spec, name, kind, width, height, title):
+def open_qt_device(spec, name, kind, width, height, title, default_size=None):
     """Factory for the 'pyqtgraph' backend (see hipercam.plotting)."""
     if kind in HARDCOPY_KINDS:
         path = os.path.abspath(name or f"hipercam.{kind}")
         if not path.lower().endswith("." + kind):
             path += "." + kind
-        return QtDevice(inprocess_transport(True), path, title, width, height, path)
+        return QtDevice(
+            inprocess_transport(True), path, title, width, height, path, default_size
+        )
 
     if kind in INTERACTIVE_KINDS:
         if _flag("HIPERCAM_PLOT_INPROCESS"):
             transport = inprocess_transport(False)
         else:
             transport = socket_transport()
-        return QtDevice(transport, name or "1", title, width, height)
+        return QtDevice(
+            transport, name or "1", title, width, height, default_size=default_size
+        )
 
     raise ValueError(
         f"the pyqtgraph plotting backend cannot handle device '{spec}'; use e.g."

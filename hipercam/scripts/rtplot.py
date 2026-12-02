@@ -1,27 +1,44 @@
-import sys
 import os
-import time
+import warnings
 
 import numpy as np
 from astropy.time import Time
+from astropy.coordinates import Angle
+from astropy import units as u
 
 from trm import cline
 from trm.cline import Cline
 
 import hipercam as hcam
 from hipercam.ccd import crop_calib_frame_to
-from hipercam import spooler, defect, plotting
-from hipercam.plotting import PanelSpec, overlays
+from hipercam import spooler, defect, fringe, plotting
+from hipercam.plotting import PanelSpec, cmaps, overlays
 from hipercam.plotting.primitives import Circle, Markers, Polyline, Text, rect
 from hipercam.plotting.style import LineStyle, Symbol
 from hipercam.instruments import available_instruments
+from hipercam.fitting import Fpar
 
 import requests
 import socket
 
+try:
+    import lacosmic
+except ModuleNotFoundError:
+    lacosmic = None
+
 __all__ = [
     "rtplot",
 ]
+
+#: colours of the FWHM histories of successive profile-fit targets
+FWHM_COLOURS = (2, 3, 4, 5, 6, 8, 10, 7, 13, 9)
+
+#: colour of one-off profile fits made with the space bar
+ONTHEFLY_CI = 8
+
+#: default sizes (inches) of new profile fit and FWHM history windows
+FIT_SIZE = (4.8, 7.2)
+FWHM_SIZE = (11.8, 5.2)
 
 ######################################
 #
@@ -32,11 +49,12 @@ __all__ = [
 
 def rtplot(args=None):
     """``rtplot [source device width height] (run first [twait tmax] |
-    flist) trim ([ncol nrow]) (ccd (nx)) [pause plotall] bias
-    [lowlevel highlevel] flat defect setup [drurl] msub iset (ilo ihi
-    | plo phi) xlo xhi ylo yhi (profit [fdevice fwidth fheight method
-    beta fwhm fwhm_min shbox smooth splot fhbox hmin read gain
-    thresh])``
+    flist) trim ([ncol nrow]) (ccd (nx)) [pause plotall] bias [lowlevel
+    highlevel] dark flat fmap (fpair [nhalf rmin rmax]) defect setup
+    [drurl cmap] msub iset (ilo ihi | plo phi) xlo xhi ylo yhi profit
+    ([fdevice fwidth fheight fwdevice fwnmax fwymax fwwidth fwheight])
+    [method beta fwhm fwhm_min shbox smooth splot fhbox hmin read gain
+    thresh] [fcosmic (crthresh nrthresh sathresh readout)]``
 
     Plots a sequence of images as a movie in near 'real time', hence
     'rt'. Designed to be used to look at images coming in while at the
@@ -51,10 +69,23 @@ def rtplot(args=None):
     .dat for ULTRACAM, 3D FITS files for HiPERCAM) and from lists of
     HiPERCAM '.hcm' files.
 
-    rtplot optionally allows the selection of targets to be fitted
-    with gaussian or moffat profiles, and, if successful, will plot
-    circles of 2x the measured FWHM in green over the selected
-    targets. This option only works if a single CCD is being plotted.
+    rtplot optionally allows the selection of targets in any of the CCDs
+    plotted to be fitted with gaussian or moffat profiles. Successful fits
+    are marked with circles of radius equal to the measured FWHM, and the
+    radial profiles and fits are plotted in a second window. A third
+    window can show the history of the FWHMs, an aid to focussing. With two
+    targets in the same CCD (and no others), the angle of the line joining
+    them is reported too.
+
+    With on-screen plots (except with the PGPLOT backend), pressing the
+    space bar over any target while the images are being displayed
+    carries out a one-off profile fit to the frame on display, with
+    results that are reported to the terminal. This can help with
+    dithered long exposures especially, for which 'profit' performs
+    poorly.
+
+    The plot windows can be zoomed and panned during display (except with
+    the PGPLOT backend); with more than one CCD, all CCDs follow.
 
     Parameters:
 
@@ -148,10 +179,37 @@ def rtplot(args=None):
            to ignore. Applied to first window of first CCD. 3500 about
            right for ULTRACAM.
 
+        dark : str
+           Name of dark frame to subtract, 'none' to ignore. It is scaled by
+           the ratio of the exposure times (less that of the bias).
+
         flat : str
            Name of flat field to divide by, 'none' to ignore. Should normally
            only be used in conjunction with a bias, although it does allow you
            to specify a flat even if you haven't specified a bias.
+
+        fmap : str
+           Name of fringe map (see e.g. `makefringe`), 'none' to ignore.
+
+        fpair : str [if fmap is not 'none']
+           Name of fringe pair file (see e.g. `setfringe`). Required if
+           a fringe map has been specified.
+
+        nhalf : int [if fmap is not 'none', hidden]
+           When calculating the differences for fringe measurement,
+           a region extending +/-nhalf binned pixels will be used when
+           measuring the amplitudes. Basically helps the stats.
+
+        rmin : float [if fmap is not 'none', hidden]
+           Minimum individual ratio to accept prior to calculating the overall
+           median in order to reduce the effect of outliers. Although all ratios
+           should be positive, you might want to set this a little below zero
+           to allow for some statistical fluctuation.
+
+        rmax : float [if fmap is not 'none', hidden]
+           Maximum individual ratio to accept prior to calculating the overall
+           median in order to reduce the effect of outliers. Probably typically
+           < 1 if fringe map was created from longer exposure data.
 
         defect : str
            Name of defect file, 'none' to ignore.
@@ -166,9 +224,16 @@ def rtplot(args=None):
 
         drurl : str [if setup; hidden]
            URL needed to access window setting from the camera
-           driver (ultracam, ultraspec, hipercam). The internal server 
+           driver (ultracam, ultraspec, hipercam). The internal server
            in the camera driver must be switched on which can be done
            from the GUI.
+
+        cmap : str [hidden]
+           Colour map for the images: 'none' or 'Greys' for the usual
+           greyscale, or the name of any matplotlib colour map, e.g.
+           "viridis", "hot", "Oranges". An invalid name gives a list of the
+           possibilities. Some will not work well with the colours used to
+           plot annotations. Not available with the PGPLOT backend.
 
         msub : bool
            subtract the median from each window before scaling for the
@@ -195,7 +260,9 @@ def rtplot(args=None):
            upper percentile level
 
         xlo : float
-           left-hand X-limit for plot
+           left-hand X-limit for plot. For iset='p' these limits also set
+           the region of the frame over which the percentiles are
+           calculated.
 
         xhi : float
            right-hand X-limit for plot (can actually be < xlo)
@@ -206,18 +273,21 @@ def rtplot(args=None):
         yhi : float
            upper Y-limit for plot (can be < ylo)
 
-        profit : bool [if plotting a single CCD only]
-           carry out profile fits or not. If you say yes, then on the first
-           plot, you will have the option to pick objects with a cursor. The
-           program will then attempt to track these from frame to frame, and
-           fit their profile. You may need to adjust 'first' to see anything.
-           The parameters used for profile fits are hidden and you may want to
+        profit : bool
+           carry out profile fits or not. If you say yes, then once all
+           CCDs have been plotted, you will have the option to pick objects
+           with a cursor in any of them: any key (or mouse click) over a
+           target to select it, 'q' to finish. Each target is fitted on
+           selection and dropped if the fit fails. The program will then
+           attempt to track the targets from frame to frame, and fit their
+           profiles. You may need to adjust 'first' to see anything. The
+           parameters used for profile fits are hidden and you may want to
            invoke the command with 'prompt' the first time you try profile
            fitting.
 
         fdevice : str [if profit; hidden]
-           plot device for profile fits, PGPLOT-style name,
-           e.g. '/xs', '2/xs' etc.
+           plot device for the radial profiles of the targets fitted,
+           PGPLOT-style name, e.g. '/xs', '2/xs' etc.
 
         fwidth : float [if profit; hidden]
            fit plot width (inches). Set = 0 to let the program choose.
@@ -226,57 +296,117 @@ def rtplot(args=None):
            fit plot height (inches). Set = 0 to let the program choose.
            BOTH fwidth AND fheight must be non-zero to have any effect
 
-        method : str [if profit; hidden]
+        fwdevice : str [if profit; hidden]
+           plot device for the history of the FWHMs of the targets,
+           PGPLOT-style name, e.g. '3/xs'.
+
+        fwnmax : int [if profit; hidden]
+           maximum number of frames to show in the FWHM plot (< 2 ==> no
+           plot). The plot starts to scroll along once it is filled.
+
+        fwymax : float [if profit; hidden]
+           initial maximum FWHM to plot on Y-axis [unbinned pixels]. The
+           plot is extended upwards if a FWHM exceeds it. You can zoom and
+           pan the plot as it runs (except with the PGPLOT backend); the
+           zoom is kept as it scrolls.
+
+        fwwidth : float [if profit; hidden]
+           FWHM plot width (inches). Set = 0 to let the program choose.
+
+        fwheight : float [if profit; hidden]
+           FWHM plot height (inches). Set = 0 to let the program choose.
+           BOTH fwwidth AND fwheight must be non-zero to have any effect
+
+        method : str [hidden]
            this defines the profile fitting method, either a gaussian or a
            moffat profile. The latter is usually best.
 
-        beta : float [if profit and method == 'm'; hidden]
+        beta : float [if method == 'm'; hidden]
            default Moffat exponent
 
-        fwhm : float [if profit; hidden]
-           default FWHM, unbinned pixels.
+        fwhm : float [hidden]
+           default FWHM, unbinned pixels. Do try to get this about right as
+           it affects whether the profile can be fitted at all.
 
-        fwhm_min : float [if profit; hidden]
+        fwhm_min : float [hidden]
            minimum FWHM to allow, unbinned pixels.
 
-        shbox : float [if profit; hidden]
-           half width of box for searching for a star, unbinned pixels. The
-           brightest target in a region +/- shbox around an intial position
-           will be found. 'shbox' should be large enough to allow for likely
-           changes in position from frame to frame, but try to keep it as
-           small as you can to avoid jumping to different targets and to
-           reduce the chances of interference by cosmic rays.
+        shbox : float [hidden]
+           half width of box for searching for a star, unbinned
+           pixels. The above-threshold target closest to the centre of
+           the box in a region +/- shbox around an intial position
+           will be selected. It may not be the brightest, depending
+           upon your threshold settings, so use those to filter faint
+           objects. If profit=True, 'shbox' should be large enough to
+           allow for likely changes in position from frame to frame,
+           but not too large to avoid jumping to brighter targets or
+           possibly cosmic rays.
 
-        smooth : float [if profit; hidden]
+        smooth : float [hidden]
            FWHM for gaussian smoothing, binned pixels. The initial position
            for fitting is determined by finding the maximum flux in a smoothed
            version of the image in a box of width +/- shbox around the starter
            position. Typically should be comparable to the stellar width. Its
-           main purpose is to combat cosmi rays which tend only to occupy a
+           main purpose is to combat cosmic rays which tend only to occupy a
            single pixel.
 
-        splot : bool [if profit; hidden]
+        splot : bool [hidden]
            Controls whether an outline of the search box and a target number
            is plotted (in red) or not.
 
-        fhbox : float [if profit; hidden]
+        fhbox : float [hidden]
            half width of box for profile fit, unbinned pixels. The fit box is
            centred on the position located by the initial search. It should
-           normally be > ~2x the expected FWHM.
+           normally be > ~2x the expected FWHM, and usually smaller than shbox
 
-        hmin : float [if profit; hidden]
+        hmin : float [hidden]
            height threshold to accept a fit. If the height is below this
            value, the position will not be updated. This is to help in cloudy
-           conditions.
+           conditions. The limit is applied to the image after it has been
+           smoothed to make less vulnerable to seeing fluctuations. This
+           can mean it can be quite small.
 
-        read : float [if profit; hidden]
-           readout noise, RMS ADU, for assigning uncertainties
+        read : float [hidden]
+           readout noise, RMS ADU, for assigning uncertainties. Set to a -ve
+           value to try to ascertain on the fly; this is advisable either if
+           you don't have a bias or you apply 'msub', and it will default to
+           this if not specified in this case. The value returned in this case
+           includes sky noise, i.e it should be roughly sqrt(R**2+S/G) where
+           R is the true read noise, S are the sky counts per pixel, and G the
+           gain. If read is set -ve, two fits are carried out per target. The
+           second of these should usually be pretty fast. The first is carried
+           out with an assumed large read noise in order to soften the
+           weights. The results reported apply to the second fit. You need to
+           ensure that fhbox is large enough to encompass sky regions well
+           away from the target in this case.
 
-        gain : float [if profit; hidden]
-           gain, ADU/count, for assigning uncertainties
+        gain : float [hidden]
+           gain, ADU/count, for assigning uncertainties.
 
-        thresh : float [if profit; hidden]
+        thresh : float [hidden]
            sigma rejection threshold for fits
+
+        fcosmic : bool [hidden, defaults to False]
+           True to identify cosmic rays using L.A.cosmic (van Dokkum 2001,
+           PASP, 113, 1420) as implemented in Python package "lacosmic".
+           Experimental, and NOT WORKING at present (carried over unchanged
+           from the former 'nrtplot'). Just returns the number of cosmic
+           rays found.
+
+        crthresh : float [if fcosmic]
+           Threshold signal-to-noise ratio of cosmic rays
+
+        nbthresh : float [if fcosmic]
+           Threshold signal-to-noise ratio of pixels neighbouring
+           cosmic rays
+
+        sathresh : float [if fcosmic]
+           Threshold to flag saturated pixels
+
+        readout : float [if fcosmic]
+           readout noise, RMS ADU, for assigning uncertainties. (NB
+           at the moment this is separate from "read", but they may
+           be merged at some point)
 
     """
 
@@ -305,10 +435,17 @@ def rtplot(args=None):
         cl.register("bias", Cline.GLOBAL, Cline.PROMPT)
         cl.register("lowlevel", Cline.GLOBAL, Cline.HIDE)
         cl.register("highlevel", Cline.GLOBAL, Cline.HIDE)
+        cl.register("dark", Cline.GLOBAL, Cline.PROMPT)
         cl.register("flat", Cline.GLOBAL, Cline.PROMPT)
+        cl.register("fmap", Cline.GLOBAL, Cline.PROMPT)
+        cl.register("fpair", Cline.GLOBAL, Cline.PROMPT)
+        cl.register("nhalf", Cline.GLOBAL, Cline.HIDE)
+        cl.register("rmin", Cline.GLOBAL, Cline.HIDE)
+        cl.register("rmax", Cline.GLOBAL, Cline.HIDE)
         cl.register("defect", Cline.GLOBAL, Cline.PROMPT)
         cl.register("setup", Cline.GLOBAL, Cline.PROMPT)
         cl.register("drurl", Cline.GLOBAL, Cline.HIDE)
+        cl.register("cmap", Cline.LOCAL, Cline.HIDE)
         cl.register("msub", Cline.GLOBAL, Cline.PROMPT)
         cl.register("iset", Cline.GLOBAL, Cline.PROMPT)
         cl.register("ilo", Cline.GLOBAL, Cline.PROMPT)
@@ -323,6 +460,11 @@ def rtplot(args=None):
         cl.register("fdevice", Cline.LOCAL, Cline.HIDE)
         cl.register("fwidth", Cline.LOCAL, Cline.HIDE)
         cl.register("fheight", Cline.LOCAL, Cline.HIDE)
+        cl.register("fwdevice", Cline.LOCAL, Cline.HIDE)
+        cl.register("fwnmax", Cline.LOCAL, Cline.HIDE)
+        cl.register("fwymax", Cline.LOCAL, Cline.HIDE)
+        cl.register("fwwidth", Cline.LOCAL, Cline.HIDE)
+        cl.register("fwheight", Cline.LOCAL, Cline.HIDE)
         cl.register("method", Cline.LOCAL, Cline.HIDE)
         cl.register("beta", Cline.LOCAL, Cline.HIDE)
         cl.register("fwhm", Cline.LOCAL, Cline.HIDE)
@@ -335,6 +477,11 @@ def rtplot(args=None):
         cl.register("read", Cline.LOCAL, Cline.HIDE)
         cl.register("gain", Cline.LOCAL, Cline.HIDE)
         cl.register("thresh", Cline.LOCAL, Cline.HIDE)
+        cl.register("fcosmic", Cline.LOCAL, Cline.HIDE)
+        cl.register("crthresh", Cline.LOCAL, Cline.PROMPT)
+        cl.register("nrthresh", Cline.LOCAL, Cline.PROMPT)
+        cl.register("sathresh", Cline.LOCAL, Cline.PROMPT)
+        cl.register("readout", Cline.LOCAL, Cline.PROMPT)
 
         # get inputs
         default_source = os.environ.get('HIPERCAM_DEFAULT_SOURCE','hl')
@@ -435,6 +582,17 @@ def rtplot(args=None):
             "highlevel", "bias level upper limit for warnings", 3500.0
         )
 
+        # dark (if any)
+        dark = cl.get_value(
+            "dark",
+            "dark frame to subtract ['none' to ignore]",
+            cline.Fname("dark", hcam.HCAM),
+            ignore="none",
+        )
+        if dark is not None:
+            # read the dark frame
+            dark = hcam.MCCD.read(dark)
+
         # flat (if any)
         flat = cl.get_value(
             "flat", fprompt, cline.Fname("flat", hcam.HCAM), ignore="none"
@@ -442,6 +600,27 @@ def rtplot(args=None):
         if flat is not None:
             # read the flat frame
             flat = hcam.MCCD.read(flat)
+
+        # fringe file (if any)
+        fmap = cl.get_value(
+            "fmap",
+            "fringe map ['none' to ignore]",
+            cline.Fname("fmap", hcam.HCAM),
+            ignore="none",
+        )
+        if fmap is not None:
+            # read the fringe map
+            fmap = hcam.MCCD.read(fmap)
+            fpair = cl.get_value(
+                "fpair", "fringe pair file", cline.Fname("fpair", hcam.FRNG)
+            )
+            fpair = fringe.MccdFringePair.read(fpair)
+
+            nhalf = cl.get_value(
+                "nhalf", "half-size of fringe measurement regions", 2, 0
+            )
+            rmin = cl.get_value("rmin", "minimum fringe pair ratio", -0.2)
+            rmax = cl.get_value("rmax", "maximum fringe pair ratio", 1.0)
 
         # defect file (if any)
         dfct = cl.get_value(
@@ -461,6 +640,15 @@ def rtplot(args=None):
             drurl = cl.get_value(
                 "drurl", "URL for driver windows", "http://192.168.1.2:5100"
             )
+
+        # colour map for the images
+        cmap = cl.get_value(
+            "cmap", "colour map to use ['none' or 'Greys' for greyscale]", "Greys"
+        )
+        try:
+            cmaps.lut(cmap)
+        except ValueError as err:
+            raise hcam.HipercamError(str(err))
 
         # define the display intensities
         msub = cl.get_value("msub", "subtract median from each window?", True)
@@ -503,81 +691,148 @@ def rtplot(args=None):
         ylo = cl.get_value("ylo", "lower Y value", ymin, ymin, ymax, enforce=False)
         yhi = cl.get_value("yhi", "upper Y value", ymax, ymin, ymax, enforce=False)
 
-        # profile fitting if just one CCD chosen
-        if len(ccds) == 1:
-            # many parameters for profile fits, although most are not plotted
-            # by default
-            profit = cl.get_value("profit", "do you want profile fits?", False)
+        # profile fits of targets tracked from frame to frame
+        profit = cl.get_value("profit", "do you want profile fits?", False)
 
-            if profit:
-                fdevice = cl.get_value("fdevice", "plot device for fits", "2/xs")
-                fwidth = cl.get_value("fwidth", "fit plot width (inches)", 0.0)
-                fheight = cl.get_value("fheight", "fit plot height (inches)", 0.0)
-                method = cl.get_value(
-                    "method", "fit method g(aussian) or m(offat)", "m", lvals=["g", "m"]
-                )
-                if method == "m":
-                    beta = cl.get_value(
-                        "beta", "initial exponent for Moffat fits", 5.0, 0.5, 20.
-                    )
-                else:
-                    beta = 0.0
-                fwhm_min = cl.get_value(
-                    "fwhm_min", "minimum FWHM to allow [unbinned pixels]", 1.5, 0.01
-                )
-                fwhm = cl.get_value(
-                    "fwhm",
-                    "initial FWHM [unbinned pixels] for profile fits",
-                    6.0,
-                    fwhm_min,
-                )
-                shbox = cl.get_value(
-                    "shbox",
-                    "half width of box for initial location"
-                    " of target [unbinned pixels]",
-                    11.0,
-                    2.0,
-                )
-                smooth = cl.get_value(
-                    "smooth",
-                    "FWHM for smoothing for initial object"
-                    " detection [binned pixels]",
-                    6.0,
-                )
-                splot = cl.get_value("splot", "plot outline of search box?", True)
-                fhbox = cl.get_value(
-                    "fhbox",
-                    "half width of box for profile fit" " [unbinned pixels]",
-                    21.0,
-                    3.0,
-                )
-                hmin = cl.get_value(
-                    "hmin", "minimum peak height to accept the fit", 50.0
-                )
-                read = cl.get_value("read", "readout noise, RMS ADU", 3.0)
-                gain = cl.get_value("gain", "gain, ADU/e-", 1.0)
-                thresh = cl.get_value("thresh", "number of RMS to reject at", 4.0)
+        if profit:
+            fdevice = cl.get_value("fdevice", "plot device for fits", "2/xs")
+            fwidth = cl.get_value("fwidth", "fit plot width (inches)", 0.0)
+            fheight = cl.get_value("fheight", "fit plot height (inches)", 0.0)
+            fwdevice = cl.get_value("fwdevice", "plot device for FWHM history", "3/xs")
+            fwnmax = cl.get_value(
+                "fwnmax", "maximum number of frames to show in FWHM plot [< 2 for none]",
+                100, 0,
+            )
+            fwymax = cl.get_value(
+                "fwymax", "maximum FWHM value to plot on Y-axis [unbinned pixels]",
+                10.0, 1.0,
+            )
+            fwwidth = cl.get_value("fwwidth", "FWHM plot width (inches)", 0.0)
+            fwheight = cl.get_value("fwheight", "FWHM plot height (inches)", 0.0)
 
+        # parameters for profile fits, also used for one-off fits made with
+        # the space bar
+        method = cl.get_value(
+            "method", "fit method g(aussian) or m(offat)", "m", lvals=["g", "m"]
+        )
+        if method == "m":
+            beta = cl.get_value(
+                "beta", "initial exponent for Moffat fits", 5.0, 0.5, 20.
+            )
         else:
-            profit = False
+            beta = 0.0
+        fwhm_min = cl.get_value(
+            "fwhm_min", "minimum FWHM to allow [unbinned pixels]", 1.5, 0.01
+        )
+        fwhm = cl.get_value(
+            "fwhm",
+            "initial FWHM [unbinned pixels] for profile fits",
+            6.0,
+            fwhm_min,
+        )
+        shbox = cl.get_value(
+            "shbox",
+            "half width of box for initial location"
+            " of target [unbinned pixels]",
+            11.0,
+            2.0,
+        )
+        smooth = cl.get_value(
+            "smooth",
+            "FWHM for smoothing for initial object"
+            " detection [binned pixels]",
+            6.0,
+        )
+        splot = cl.get_value("splot", "plot outline of search box?", True)
+        fhbox = cl.get_value(
+            "fhbox",
+            "half width of box for profile fit" " [unbinned pixels]",
+            21.0,
+            3.0,
+        )
+        hmin = cl.get_value(
+            "hmin", "minimum peak height to accept the fit", 50.0
+        )
+        if bias is None or msub:
+            cl.set_default("read", -1.0)
+        read = cl.get_value("read", "readout noise, RMS ADU [-ve to estimate]", -1.0)
+        gain = cl.get_value("gain", "gain, ADU/e-", 1.0)
+        thresh = cl.get_value("thresh", "number of RMS to reject at", 4.0)
+
+        # experimental, not working: carried over from the former 'nrtplot'
+        cl.set_default("fcosmic", False)
+        fcosmic = cl.get_value("fcosmic", "find cosmic rays", False)
+        # disable if lacosmic is not available
+        if lacosmic is None and fcosmic:
+            warnings.warn("lacosmic not available, disabling cosmic ray removal")
+            fcosmic = False
+
+        if fcosmic:
+            crthresh = cl.get_value(
+                "crthresh", "threshold S-to-N for cosmic ray detection", 5.0, 0.0
+            )
+            nbthresh = cl.get_value(
+                "nbthresh", "threshold S-to-N for neighbour pixels", 3.0, 0.0
+            )
+            sathresh = cl.get_value("sathresh", "saturation threshold", 65535.0)
+            readout = cl.get_value("readout", "readout noise, RMS ADU", 2.5, 0.0)
 
     ################################################################
     #
     # all the inputs have now been obtained. Get on with doing stuff
 
+    fitargs = (method, smooth, fhbox, hmin, fwhm_min, read, gain, thresh)
+
     # open image plot device
     imdev = plotting.open_device(device, width, height, "rtplot")
     panels = imdev.image_panels(
-        ["CCD {:s}".format(cnam) for cnam in ccds], nx, xlo, xhi, ylo, yhi
+        ["CCD {:s}".format(cnam) for cnam in ccds], nx, xlo, xhi, ylo, yhi, cmap
     )
+    if imdev.live_events:
+        print("(space bar over a target for a one-off profile fit)\n")
 
-    # initialisations. 'last_ok' is used to store the last OK frames of each
-    # CCD for retrieval when coping with skipped data.
-
+    # initialisations
     total_time = 0  # time waiting for new frame
-    fdev = None  # profile fit plot device
-    fpos = []  # list of target positions to fit
-    fframe = True  # waiting for first valid frame with profit
+    shown = {}  # CCDs on display, by name
+    gotdata = set()  # CCDs which have been displayed with genuine data
+    selecting = profit  # waiting to select targets for profile fits
+    targets = []  # the targets for profile fits (Fpar)
+    plots = None  # plots of the profile fits (ProfitPlots)
+
+    def onthefly():
+        """One-off profile fits of targets picked with the space bar."""
+        events = imdev.events()
+        for pid, x, y, key in events:
+            if key == " ":
+                one_off_fit(panels[pid], ccds[pid], shown.get(ccds[pid]), x, y)
+        if events:
+            imdev.refresh()
+
+    def one_off_fit(panel, cnam, ccd, x, y):
+        if ccd is None:
+            return
+        wnam = ccd.inside(x, y, 2)
+        if wnam is None:
+            print(f"\n   x,y = {x:.2f}, {y:.2f} in CCD {cnam} is not inside a window\n")
+            return
+        fpar = Fpar(cnam, wnam, x, y, shbox, fwhm, beta)
+        results, message = fpar.fit(ccd, *fitargs)
+        if results is None:
+            print(
+                f"\n   ** fit failed at x,y = {x:.2f}, {y:.2f} in CCD {cnam},"
+                f" window {wnam}\n   ** {message}\n"
+            )
+        else:
+            print(
+                f"\n   one-off profile fit, initial x,y = {x:.2f}, {y:.2f} in CCD"
+                f" {cnam}, window {wnam}:\n   {message}\n"
+            )
+            panel.draw(
+                [
+                    Circle(fpar.x, fpar.y, fpar.fwhm, ONTHEFLY_CI),
+                    Markers([fpar.x], [fpar.y], Symbol.CROSS, 1.0, ONTHEFLY_CI),
+                ]
+            )
 
     # plot images
     with spooler.data_source(source, resource, first, full=False) as spool:
@@ -589,7 +844,7 @@ def rtplot(args=None):
             if server_or_local:
                 # Handle the waiting game ...
                 give_up, try_again, total_time = spooler.hang_about(
-                    mccd, twait, tmax, total_time, (imdev.refresh,), 0.25
+                    mccd, twait, tmax, total_time, (imdev.refresh, onthefly), 0.25
                 )
 
                 if give_up:
@@ -597,6 +852,9 @@ def rtplot(args=None):
                     break
                 elif try_again:
                     continue
+
+            # one-off fits of the frame on display
+            onthefly()
 
             # Trim the frames: ULTRACAM windowed data has bad columns
             # and rows on the sides of windows closest to the readout
@@ -606,22 +864,16 @@ def rtplot(args=None):
                 hcam.ccd.trim_ultracam(mccd, ncol, nrow)
 
             # indicate progress
-            #            try:
             tstamp = Time(mccd.head["TIMSTAMP"], format="isot", precision=3)
+            nfrm = mccd.head.get("NFRAME", nframe + 1)
             print(
                 "{:d}, utc= {:s} ({:s}), ".format(
-                    mccd.head.get("NFRAME",nframe+1),
+                    nfrm,
                     tstamp.iso,
                     "ok" if mccd.head.get("GOODTIME", True) else "nok",
                 ),
                 end="",
             )
-            #            except:
-            #   # sometimes times are junk.
-            #   print(
-            #      '{:d}, utc = {:s}, '.format(
-            #           mccd.head['NFRAME'], '2000-01-01 00:00:00.000'), end=''
-            #   )
 
             # accumulate errors
             emessages = []
@@ -650,13 +902,25 @@ def rtplot(args=None):
                     )
 
             if nframe == 0:
+                # get the calibration frames into shape first time through
                 if bias is not None:
                     # crop the bias on the first frame only
                     bias = crop_calib_frame_to(mccd, bias, 'bias')
+                    bexpose = bias.head.get("EXPTIME", 0.0)
+                else:
+                    bexpose = 0.0
+
+                if dark is not None:
+                    dark = crop_calib_frame_to(mccd, dark, 'dark')
 
                 if flat is not None:
                     # crop the flat on the first frame only
                     flat = crop_calib_frame_to(mccd, flat, 'flat')
+
+                if fmap is not None:
+                    # crop the fringe map and pair file
+                    fmap = crop_calib_frame_to(mccd, fmap, 'fmap')
+                    fpair = fpair.crop(mccd, nhalf)
 
             if setup:
                 # Get windows from driver. Fair bit of error checking
@@ -710,6 +974,7 @@ def rtplot(args=None):
 
             # display the CCDs chosen
             message = ""
+            current = {}  # CCDs of this frame with genuine data
             for nc, cnam in enumerate(ccds):
                 ccd = mccd[cnam]
 
@@ -717,13 +982,46 @@ def rtplot(args=None):
                     # this should be data as opposed to a blank frame
                     # between data frames that occur with nskip > 0
 
+                    if fcosmic:
+                        # save a copy for later in order to mask
+                        # saturated stars.
+                        raw = ccd.copy()
+
                     # subtract the bias
                     if bias is not None:
                         ccd -= bias[cnam]
 
+                    # subtract the dark
+                    if dark is not None:
+                        dexpose = dark.head["EXPTIME"]
+                        cexpose = ccd.head["EXPTIME"]
+                        scale = (cexpose - bexpose) / dexpose
+                        ccd -= scale * dark[cnam]
+
                     # divide out the flat
                     if flat is not None:
                         ccd /= flat[cnam]
+
+                    # remove fringes
+                    if fmap is not None and cnam in fmap and cnam in fpair:
+                        fscale = fpair[cnam].scale(ccd, fmap[cnam], nhalf, rmin, rmax)
+                        ccd -= fscale * fmap[cnam]
+
+                    # cosmic ray detection (experimental, not working)
+                    if fcosmic:
+                        ncosmic = 0
+                        for wind, rwind in zip(ccd.values(), raw.valued()):
+                            data = wind.data
+                            smask = rwind.data >= sathresh
+                            cleaned, crmask = lacosmic.lacosmic(
+                                wind.data,
+                                crthresh,
+                                nbthresh,
+                                mask=smask,
+                                effective_gain=gain,
+                                readnoise=readout * gain,
+                            )
+                            ncosmic += len(crmask[crmask])
 
                     if msub:
                         # subtract median from each window
@@ -766,185 +1064,84 @@ def rtplot(args=None):
                         prims += overlays.ccd_defects(dfct[cnam])
                     panel.draw(prims)
 
+                    shown[cnam] = ccd
+                    if ccd.is_data():
+                        current[cnam] = ccd
+                        gotdata.add(cnam)
+
                     # accumulate string of image scalings
-                    if nc:
-                        message += ", ccd {:s}: {:.1f}, {:.1f}, exp: {:.4f}".format(
-                            cnam, vmin, vmax, mccd.head["EXPTIME"]
-                        )
-                    else:
-                        message += "ccd {:s}: {:.1f}, {:.1f}, exp: {:.4f}".format(
-                            cnam, vmin, vmax, mccd.head["EXPTIME"]
-                        )
+                    if message:
+                        message += ", "
+                    message += "ccd {:s}: {:.1f}, {:.1f}, exp: {:.4f}".format(
+                        cnam, vmin, vmax, mccd.head["EXPTIME"]
+                    )
+                    if fcosmic:
+                        message += f", nc: {ncosmic}"
 
             imdev.refresh()
             # end of CCD display loop
-            print(message)
+            print(message if message else "skipped")
             for emessage in emessages:
                 print(emessage)
 
-            if ccd.is_data() and profit and fframe:
-                fframe = False
-
-                # cursor selection of targets after first plot, if profit
-                # accumulate list of starter positions
-
-                print(
-                    "Please select targets for profile fitting. You can select as many as you like."
+            if selecting and len(gotdata) == len(ccds):
+                # all CCDs have been displayed with genuine data: select
+                # targets for profile fits
+                selecting = False
+                targets = select_targets(
+                    imdev, panels, ccds, shown, xlo, xhi, ylo, yhi,
+                    shbox, fwhm, beta, splot, fitargs,
                 )
-                x, y, reply = (xlo + xhi) / 2, (ylo + yhi) / 2, ""
-                ntarg = 0
-                while reply != "Q":
-                    print(
-                        "Place cursor on fit target. Any key to register, 'q' to quit"
+                if targets:
+                    plots = ProfitPlots(
+                        targets, nfrm, fdevice, fwidth, fheight, fwdevice,
+                        fwnmax, fwymax, fwwidth, fwheight,
                     )
-                    x, y, reply = panel.cursor(x, y)
-                    if reply == "q":
-                        break
+
+            if targets:
+                # move the search boxes to the last fitted positions, and
+                # fit the targets in the CCDs of this frame with data
+                for fpar in targets:
+                    fpar.update_sbox()
+
+                fits = []
+                for fpar in targets:
+                    ccd = current.get(fpar.cnam)
+                    if ccd is None:
+                        fits.append(None)
+                        continue
+
+                    prims = search_prims(fpar) if splot else []
+                    results, message = fpar.fit(ccd, *fitargs)
+                    print(f" targ {fpar.ntarg}: {message}")
+                    if results is None:
+                        ci = 2
                     else:
-                        # check that the position is inside a window
-                        wnam = ccd.inside(x, y, 2)
+                        ci = 3
+                        prims.append(Circle(fpar.x, fpar.y, fpar.fwhm, ci))
+                    prims.append(Markers([fpar.x], [fpar.y], Symbol.CROSS, 1.0, ci))
+                    panels[ccds.index(fpar.cnam)].draw(prims)
+                    fits.append(results)
 
-                        if wnam is not None:
-                            # store the position, Window label, target number,
-                            # box size fwhm, beta
-                            ntarg += 1
-                            fpos.append(Fpar(x, y, wnam, ntarg, shbox, fwhm, beta))
-
-                            # report information, overplot search box
-                            print(
-                                (
-                                    "Target {:d} selected at {:.1f},"
-                                    "{:.1f} in window {:s}"
-                                ).format(ntarg, x, y, wnam)
-                            )
-                            if splot:
-                                panel.draw(fpos[-1].prims())
-                                imdev.refresh()
-
-                if len(fpos):
-                    print(len(fpos), "targets selected")
-                    # if some targets were selected, open the fit plot device
-                    fdev = plotting.open_device(
-                        fdevice, fwidth, fheight, "rtplot: profile fits"
-                    )
-                    (fplot,) = fdev.xy_panels(
-                        [PanelSpec("Counts")], "Radial distance [unbinned pixels]"
-                    )
-
-            if ccd.is_data():
-
-                # carry out fits. Nothing happens if fpos is empty
-                for fpar in fpos:
-                    # plot search box
-                    if splot:
-                        panel.draw(fpar.prims())
-
-                    try:
-                        # extract search box from the CCD. 'fpar' is updated later
-                        # if the fit is successful to reflect the new position
-                        swind = fpar.swind(ccd)
-
-                        # carry out initial search
-                        x, y, peak = swind.search(smooth, fpar.x, fpar.y, hmin, False)
-
-                        # now for a more refined fit. First extract fit Window
-                        fwind = ccd[fpar.wnam].window(
-                            x - fhbox, x + fhbox, y - fhbox, y + fhbox
-                        )
-
-                        # crude estimate of sky background
-                        sky = np.percentile(fwind.data, 50)
-
-                        # uncertainties
-                        sigma = np.sqrt(read**2 + np.maximum(0,fwind.data)/gain)
-
-                        # refine the Aperture position by fitting the profile
-                        (
-                            (sky, height, x, y, fwhm, beta),
-                            epars,
-                            (wfit, X, Y, chisq, nok, nrej, npar, nfev, message),
-                        ) = hcam.fitting.combFit(
-                            fwind, sigma,
-                            method,
-                            sky,
-                            peak - sky,
-                            x,
-                            y,
-                            fpar.fwhm,
-                            fwhm_min,
-                            False,
-                            fpar.beta,
-                            20.,
-                            False,
-                            thresh,
-                        )
-
-                        print("Targ {:d}: {:s}".format(fpar.ntarg, message))
-
-                        if peak > hmin and ccd[fpar.wnam].distance(x, y) > 1:
-                            # update some initial parameters for next time
-                            if method == "g":
-                                fpar.x, fpar.y, fpar.fwhm = x, y, fwhm
-                            elif method == "m":
-                                fpar.x, fpar.y, fpar.fwhm, fpar.beta = x, y, fwhm, beta
-
-                            # plot values versus radial distance
-                            ok = sigma > 0
-                            R = np.sqrt((X - x) ** 2 + (Y - y) ** 2)
-                            vmin = min(sky, sky + height, fwind.min())
-                            vmax = max(sky, sky + height, fwind.max())
-                            extent = vmax - vmin
-                            fplot.clear_overlays()
-                            fplot.set_limits(
-                                0, R.max(), vmin - 0.05 * extent, vmax + 0.05 * extent
-                            )
-                            fprims = [
-                                Markers(R[ok].ravel(), fwind.data[ok].ravel(), Symbol.DOT)
-                            ]
-                            if nrej:
-                                fprims.append(
-                                    Markers(
-                                        R[~ok].ravel(),
-                                        fwind.data[~ok].ravel(),
-                                        Symbol.CROSS,
-                                        1.0,
-                                        2,
-                                    )
-                                )
-
-                            # line fit
-                            r = np.linspace(0, R.max(), 400)
-                            if method == "g":
-                                alpha = 4 * np.log(2.0) / fwhm ** 2
-                                f = sky + height * np.exp(-alpha * r ** 2)
-                            elif method == "m":
-                                alpha = 4 * (2 ** (1 / beta) - 1) / fwhm ** 2
-                                f = sky + height / (1 + alpha * r ** 2) ** beta
-                            fprims.append(Polyline(r, f, 3))
-                            fplot.draw(fprims)
-                            fdev.refresh()
-
-                            # back to the image to plot a circle of radius FWHM
-                            # and the location as a cross
-                            ci = 3
-                            panel.draw([Circle(x, y, fwhm, ci)])
-
-                        else:
-                            print(
-                                "  *** below detection threshold; position & FWHM will not updated"
-                            )
-                            ci = 2
-
-                        # plot location on image as a cross
-                        panel.draw([Markers([x], [y], Symbol.CROSS, 1.0, ci)])
-
-                    except hcam.HipercamError as err:
-                        print(
-                            " >> Targ {:d}: fit failed ***: {!s}".format(
-                                fpar.ntarg, err
-                            )
-                        )
+                plots.update(fits, nfrm)
                 imdev.refresh()
+
+                # the angle between two (and only two) targets, if they are
+                # in the same CCD
+                if (
+                    len(fits) == 2
+                    and fits[0] is not None
+                    and fits[1] is not None
+                    and targets[0].cnam == targets[1].cnam
+                ):
+                    dx = fits[1][0].x - fits[0][0].x
+                    dy = fits[1][0].y - fits[0][0].y
+                    theta = Angle(np.arctan2(dy, dx), unit=u.rad).to(u.deg)
+                    theta = theta.wrap_at(360 * u.deg).to_value()
+                    print(
+                        f"  From target 1 to 2: ϴ = {theta:.2f}°"
+                        " (anti-clockwise from horizontal)"
+                    )
 
             if pause > 0.0:
                 # pause between frames
@@ -956,43 +1153,162 @@ def rtplot(args=None):
     # finish with the plots (hardcopy is written now)
     imdev.hold()
     imdev.close()
-    if fdev is not None:
-        fdev.close()
+    if plots is not None:
+        plots.close()
 
 
 # From here is support code not visible outside
 
 
-class Fpar:
-    """Class for profile fits. Able to plot the search box around an x,y
-    position and come up with a Window representing that region."""
+def select_targets(
+    imdev, panels, ccds, shown, xlo, xhi, ylo, yhi, shbox, fwhm, beta, splot, fitargs
+):
+    """Selection of targets for profile fits with the cursor, over any of
+    the CCDs. Each target is fitted on selection and only kept if the fit
+    succeeds. Returns the list of targets (Fpar)."""
 
-    def __init__(self, x, y, wnam, ntarg, shbox, fwhm, beta):
-        self.x = x
-        self.y = y
-        self.wnam = wnam
-        self.ntarg = ntarg
-        self.shbox = shbox
-        self.fwhm = fwhm
-        self.beta = beta
+    targets = []
+    if not imdev.interactive:
+        print("Profile fits need targets selected on an on-screen plot; none fitted.")
+        return targets
 
-    def region(self):
-        return (
-            self.x - self.shbox,
-            self.x + self.shbox,
-            self.y - self.shbox,
-            self.y + self.shbox,
+    print(
+        "Please select targets for profile fitting. You can select as many as you like."
+    )
+    pid, x, y = 0, (xlo + xhi) / 2, (ylo + yhi) / 2
+    while True:
+        print("Place cursor on fit target. Any key to register, 'q' to quit")
+        pid, x, y, reply = imdev.cursor(x, y, pid)
+        if reply in ("q", "Q"):
+            break
+
+        cnam = ccds[pid]
+        ccd = shown[cnam]
+        # check that the position is inside a window
+        wnam = ccd.inside(x, y, 2)
+        if wnam is None:
+            print(f"  x,y = {x:.1f},{y:.1f} in CCD {cnam} is not inside a window")
+            continue
+
+        fpar = Fpar(cnam, wnam, x, y, shbox, fwhm, beta, len(targets) + 1)
+        results, message = fpar.fit(ccd, *fitargs)
+        if results is None:
+            print(
+                f"  ** fit failed at x,y = {x:.1f},{y:.1f} in CCD {cnam}, window"
+                f" {wnam}; no target added\n  ** {message}"
+            )
+            continue
+
+        targets.append(fpar)
+        print(
+            f"Target {fpar.ntarg} selected at {x:.1f},{y:.1f} in CCD {cnam},"
+            f" window {wnam}, refined by fit:\n  {message}"
+        )
+        if splot:
+            panels[pid].draw(search_prims(fpar))
+            imdev.refresh()
+
+    print(len(targets), "targets selected")
+    return targets
+
+
+def search_prims(fpar, ci=2):
+    """Primitives to plot the search region of a profile fit target,
+    labelled with the target number."""
+    xlo, xhi, ylo, yhi = fpar.region()
+    return [
+        rect(xlo, xhi, ylo, yhi, ci, 2),
+        Text(xlo, ylo, str(fpar.ntarg), ci, 1.0, 0.0, 1.3, 2),
+    ]
+
+
+class ProfitPlots:
+    """Plots of the profile fits: the radial profile of each target (one
+    panel each) and, optionally, the history of their FWHMs."""
+
+    def __init__(
+        self, targets, nfrm, fdevice, fwidth, fheight, fwdevice, fwnmax, fwymax,
+        fwwidth, fwheight,
+    ):
+        self.targets = targets
+        self.fdev = plotting.open_device(
+            fdevice, fwidth, fheight, "rtplot: profile fits", default_size=FIT_SIZE
+        )
+        self.fplots = self.fdev.xy_panels(
+            [PanelSpec(f"Counts [{fpar.ntarg}]") for fpar in targets],
+            "Radial distance [unbinned pixels]",
         )
 
-    def prims(self):
-        """Primitives to plot the search region"""
-        xlo, xhi, ylo, yhi = self.region()
-        return [
-            rect(xlo, xhi, ylo, yhi, 2, 2),
-            Text(xlo, ylo, str(self.ntarg), 2, 1.0, 0.0, 1.3, 2),
-        ]
+        self.fwdev = None
+        if fwnmax > 1:
+            self.fwdev = plotting.open_device(
+                fwdevice, fwwidth, fwheight, "rtplot: FWHM history",
+                default_size=FWHM_SIZE,
+            )
+            # x2: right-hand limit of the frames shown, ymax: top of the plot
+            self.fwnmax = fwnmax
+            self.x2, self.ymax = nfrm + fwnmax + 1, fwymax
+            (self.fwplot,) = self.fwdev.xy_panels(
+                [PanelSpec("FWHM [unbinned pixels]", nfrm - 1, self.x2, 0.0, fwymax)],
+                "Frame number",
+            )
+            self.colours = [
+                FWHM_COLOURS[n % len(FWHM_COLOURS)] for n in range(len(targets))
+            ]
+            self.series = [self.fwplot.series(col, ch=1.0) for col in self.colours]
+            self.last = [None] * len(targets)
 
-    def swind(self, ccd):
-        """Returns with search Window"""
-        xlo, xhi, ylo, yhi = self.region()
-        return ccd[self.wnam].window(xlo, xhi, ylo, yhi)
+    def update(self, fits, nfrm):
+        """Plots the results of the fits (Fpar.fit, None if failed) for frame
+        number nfrm."""
+        for fplot, results in zip(self.fplots, fits):
+            if results is not None:
+                _, R, data, ok, vmin, vmax, r, f = results
+                fplot.clear_overlays()
+                fplot.set_limits(0, R.max(), vmin, vmax)
+                prims = [Markers(R[ok], data[ok], Symbol.DOT)]
+                # pixels excluded from the fit are either rejected or outside
+                # the (circular) fit region: show the former, as crosses
+                if results[0].nrej and ok.any():
+                    rej = ~ok & (R <= R[ok].max())
+                    prims.append(Markers(R[rej], data[rej], Symbol.CROSS, 1.0, 2))
+                prims.append(Polyline(r, f, 3))
+                fplot.draw(prims)
+        self.fdev.refresh()
+
+        if self.fwdev is not None:
+            for n, (series, results) in enumerate(zip(self.series, fits)):
+                if results is not None:
+                    fwhm = results[0].fwhm
+                    series.append([nfrm], [fwhm], [0.0], Symbol.FILLED_CIRCLE)
+                    self.last[n] = (nfrm, fwhm)
+                    if fwhm > 0.95 * self.ymax:
+                        # extend the plot upwards to show the FWHM
+                        self.ymax = 1.25 * fwhm
+                        self.fwplot.set_limits(y1=0.0, y2=self.ymax)
+
+            if nfrm > self.x2 - 1:
+                # scroll the plot along (keeping any zoom), forgetting
+                # points that have scrolled out of view
+                shift = nfrm - self.x2 + 1
+                self.x2 += shift
+                self.fwplot.pan(shift)
+                for series in self.series:
+                    series.trim(self.x2 - self.fwnmax - 2)
+
+            # label the latest point of each target with its number
+            self.fwplot.clear_overlays()
+            self.fwplot.draw(
+                [
+                    Text(x, y, f" {fpar.ntarg}", col, 1.0, 0.0, 0.0, 2)
+                    for fpar, col, last in zip(self.targets, self.colours, self.last)
+                    if last is not None
+                    for x, y in (last,)
+                ]
+            )
+            self.fwdev.refresh()
+
+    def close(self):
+        self.fdev.close()
+        if self.fwdev is not None:
+            self.fwdev.close()

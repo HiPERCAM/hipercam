@@ -13,7 +13,9 @@ data so that the whole device can be erased and re-drawn when plot limits
 change, as the original light-curve plotting did.
 """
 
+import math
 import time
+import warnings
 
 import numpy as np
 from trm import pgplot as pg
@@ -21,6 +23,7 @@ from trm import pgplot as pg
 from ...core import CIS
 from ..base import Device, ImagePanel, XYPanel, Series
 from ..buffers import SeriesData
+from ..cmaps import is_default
 from ..layout import grid_shape
 from ..primitives import Polyline, Circle, Arrow, Markers, Text
 from ..scaling import ccd_image
@@ -34,16 +37,19 @@ def _f32(a):
 
 
 class PgplotDevice(Device):
-    def __init__(self, spec, kind, width, height):
+    def __init__(self, spec, kind, width, height, default_size=None):
         self.interactive = kind in INTERACTIVE
         # PGdevice keeps track of the device id (for select / close)
         self._dev = pg.PGdevice(spec)
         # hipercam's standard colour table
         for ci, (r, g, b) in enumerate(CIS):
             pg.pgscr(ci, r, g, b)
+        if not (width > 0 and height > 0) and default_size is not None:
+            width, height = default_size
         if width > 0 and height > 0:
             pg.pgpap(width, height / width)
         self._buffered = False
+        self._imgpanels = []
         self._xypanels = []
         self._dirty = False
         self._extra_ci = {}
@@ -74,10 +80,17 @@ class PgplotDevice(Device):
             pg.pgebuf()
             self._buffered = False
 
-    def image_panels(self, titles, nx, xlo, xhi, ylo, yhi):
+    def image_panels(self, titles, nx, xlo, xhi, ylo, yhi, cmap=None):
         P = Params
+        if not is_default(cmap):
+            warnings.warn(
+                f"the PGPLOT plotting backend can only show greyscale images;"
+                f" colour map '{cmap}' ignored"
+            )
         self._select()
         nx, ny = grid_shape(len(titles), nx)
+        self._grid = (nx, ny)
+        self._limits = (xlo, xhi, ylo, yhi)
         pg.pgsubp(nx, ny)
         panels = []
         for n, title in enumerate(titles):
@@ -88,7 +101,32 @@ class PgplotDevice(Device):
             pg.pgsch(P["axis.label.ch"])
             pg.pglab("X", "Y", title)
             panels.append(PgplotImagePanel(self, n % nx + 1, n // nx + 1))
+        self._imgpanels = panels
         return panels
+
+    def cursor(self, x, y, panel=0):
+        start = self._imgpanels[panel]
+        x, y, key = start.cursor(x, y)
+
+        # pgcurs returns coordinates in the frame of the starting panel,
+        # extrapolated beyond it. All panels have the same viewport within
+        # their part of the view surface and the same limits, so the panel
+        # under the cursor follows from where the position falls in units
+        # of the panel size.
+        xlo, xhi, ylo, yhi = self._limits
+        vx1, vx2, vy1, vy2 = pg.pgqvp(0)
+        u = vx1 + (x - xlo) / (xhi - xlo) * (vx2 - vx1)
+        v = vy1 + (y - ylo) / (yhi - ylo) * (vy2 - vy1)
+        du, dv = math.floor(u), math.floor(v)
+        # panel rows are numbered from the top
+        ix, iy = start.ix + du, start.iy - dv
+        nx, ny = self._grid
+        n = (iy - 1) * nx + (ix - 1)
+        if (du or dv) and 1 <= ix <= nx and 1 <= iy <= ny and n < len(self._imgpanels):
+            x = xlo + (u - du - vx1) / (vx2 - vx1) * (xhi - xlo)
+            y = ylo + (v - dv - vy1) / (vy2 - vy1) * (yhi - ylo)
+            panel = n
+        return (panel, x, y, key)
 
     def xy_panels(self, specs, xlabel=""):
         P = Params
@@ -294,6 +332,9 @@ class PgplotXYPanel(XYPanel):
         if (self.x1, self.x2, self.y1, self.y2) != old:
             self.device._dirty = True
 
+    def pan(self, dx):
+        self.set_limits(self.x1 + dx, self.x2 + dx)
+
     def draw(self, primitives):
         self._overlays += list(primitives)
         self.device._dirty = True
@@ -346,5 +387,5 @@ class PgplotSeries(Series):
         self._ndrawn = len(d)
 
 
-def open_pgplot_device(spec, name, kind, width, height, title):
-    return PgplotDevice(spec, kind, width, height)
+def open_pgplot_device(spec, name, kind, width, height, title, default_size=None):
+    return PgplotDevice(spec, kind, width, height, default_size)

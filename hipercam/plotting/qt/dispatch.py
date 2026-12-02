@@ -63,7 +63,7 @@ class Dispatcher:
         return screen.logicalDotsPerInch() if screen is not None else 96
 
     # message handlers
-    def _open(self, reply, token, name, title, width, height, hidden):
+    def _open(self, reply, token, name, title, width, height, hidden, default_size):
         name = name or "1"
         win = self.windows.get(name)
         new = win is None or win.closed
@@ -75,6 +75,8 @@ class Dispatcher:
             win.set_title(title)
         win.owner = token
         self.owners[token] = win
+        if not (width > 0 and height > 0) and new and default_size is not None:
+            width, height = default_size
         if width > 0 and height > 0:
             dpi = self._dpi()
             win.resize(int(round(width * dpi)), int(round(height * dpi)))
@@ -84,10 +86,10 @@ class Dispatcher:
         if self.visible_windows():
             win.raise_()
 
-    def _image_panels(self, reply, token, titles, nx, ny, limits):
+    def _image_panels(self, reply, token, titles, nx, ny, limits, lut):
         win = self._window(token)
         if win is not None:
-            win.setup_image_panels(titles, nx, ny, limits)
+            win.setup_image_panels(titles, nx, ny, limits, lut)
 
     def _xy_panels(self, reply, token, specs, xlabel):
         win = self._window(token)
@@ -110,6 +112,11 @@ class Dispatcher:
         win = self._window(token)
         if win is not None:
             win.xy_panels[pid].set_limits(x1, x2, y1, y2)
+
+    def _xpan(self, reply, token, pid, dx):
+        win = self._window(token)
+        if win is not None:
+            win.xy_panels[pid].pan(dx)
 
     def _series(self, reply, token, pid, sid, dcol, ecol, ch):
         win = self._window(token)
@@ -134,13 +141,17 @@ class Dispatcher:
         if win is not None:
             win.series[sid].trim(tmin)
 
-    def _cursor(self, reply, token, pid, x, y):
+    def _cursor(self, reply, token, pid, x, y, anywhere):
         win = self._window(token)
         if win is None or win.hidden:
-            reply(("cursor", x, y, "q"))
+            reply(("cursor", x, y, "q", pid))
         else:
             win.flush()
-            win.image_panels[pid].start_cursor(x, y, reply)
+            win.start_cursor(pid, x, y, anywhere, reply)
+
+    def _events(self, reply, token):
+        win = self._window(token)
+        reply(("events", [] if win is None else win.take_events()))
 
     def _save(self, reply, token, path):
         win = self._window(token)

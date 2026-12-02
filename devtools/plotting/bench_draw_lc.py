@@ -22,7 +22,7 @@ def main(gl="0", sizes=(1000, 10000, 50000)):
     app = get_app()
     d = Dispatcher()
     noreply = lambda r: None
-    d.handle(("open", "tok", "lc", "bench", 0, 0, False), noreply)
+    d.handle(("open", "tok", "lc", "bench", 0, 0, False, None), noreply)
     d.windows["lc"].resize(1000, 750)
     specs = [dict(ylabel=l, x1=0, x2=1, y1=-2, y2=2, height=h)
              for l, h in (("Mags", 1), ("X", 0.25), ("Y", 0.25), ("% trans", 0.5), ("FWHM", 0.5))]

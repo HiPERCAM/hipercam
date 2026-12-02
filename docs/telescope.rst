@@ -25,9 +25,8 @@ Plotting the data coming in
 ===========================
 
 Assuming that you are observing and data are being acquired to the
-rack PC at the telescope, the first command to try is |rtplot| [#f0]_
-or, preferably, |nrtplot|, a developmental upgrade to |rtplot| based
-on matploltib.  Try typing in a terminal as follows::
+rack PC at the telescope, the first command to try is |rtplot| [#f0]_.
+Try typing in a terminal as follows::
 
   rtplot
 
@@ -124,19 +123,19 @@ parameter input system.
 .. Note::
 
   |rtplot| is one of the most useful commands during
-  observing runs. Three useful features are (1) the ability to fit the
-  profiles of selected targets when displaying a single CCD; (2) the
+  observing runs. Useful features are (1) the ability to fit the
+  profiles of selected targets in any of the CCDs displayed, with a
+  plot of their FWHMs versus frame number, which helps when focussing;
+  pressing the space bar over a target gives a one-off fit; (2) the
   option to plot a file of CCD defects. Use this to avoid bad
   regions of the CCDs; (3) the `setup` option which interrogates the
   `hdriver` GUI for the current set of windows. This is useful for
-  optimising the CCD setup on a target.
+  optimising the CCD setup on a target. You can also zoom and pan the
+  plots, which is very helpful for checking bad pixels. (|nrtplot|, a
+  matplotlib-based development version of |rtplot|, has been merged
+  into it.)
 
-  |nrtplot| adds the ability to fit the profiles of more than one CCD
-  which it plots as a FWHM versus frame number. This is useful when observing
-  for focussing a run. It also allows you to zoom and pan the plots which
-  is very helpful for checking bad pixels.
-
-Commands used in this section: |rtplot|, |nrtplot|, |hls|
+Commands used in this section: |rtplot|, |hls|
 
 Looking in more detail
 ======================
@@ -181,8 +180,8 @@ particular can often be hard to see, during acquistion, especially if
 the sky is dark. Plotting them can help you avoid the worst defects
 which you might only otherwise discover during reduction, by which
 time it is too late. Check defects near your target and the
-comparisons in all CCDs.  |nrtplot|, which allows zooming and panning
-(in contrast to |rtplot|) is particularly useful for such checking.
+comparisons in all CCDs. Zooming and panning in |rtplot| is
+particularly useful for such checking.
 
 Getting reduction going
 =======================
@@ -190,7 +189,7 @@ Getting reduction going
 Typically one of the first things you want to do during a run is to
 start a reduction which allows you to monitor the conditions, above
 all the transparency and seeing (and therefore the telescope focus,
-although see the not concerning |nrtplot| above). For multi-CCD images
+although see the note concerning |rtplot| above). For multi-CCD images
 it is important to measure the FWHM in all CCDs because if the cameras
 are not par-focal, you may have good images in one but not another,
 but even with just one CCD as with ULTRASPEC, one of the first things

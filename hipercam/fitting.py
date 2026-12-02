@@ -11,7 +11,7 @@ from . import _fitting_cpp
 from .core import HipercamError
 from .window import Window
 
-__all__ = ("combFit", "fitMoffat", "fitGaussian", "moffat", "gaussian")
+__all__ = ("combFit", "fitMoffat", "fitGaussian", "moffat", "gaussian", "Fpar")
 
 
 def combFit(
@@ -1543,3 +1543,215 @@ class Gfit:
             self.comp_fwhm,
             self.inds,
         )
+
+
+#: minimum number of pixels for measuring the readout noise near the sky
+#: level (see Fpar.fit)
+NSKY = 20
+
+
+class Fpar:
+    """A target for profile fits, tracked from frame to frame (as in rtplot):
+    its CCD and window, its current position, FWHM and Moffat beta, and the
+    centre of the box searched for it (moved to the fitted position with
+    :meth:`update_sbox`). :meth:`fit` locates and fits the target in a CCD."""
+
+    def __init__(self, cnam, wnam, x, y, shbox, fwhm, beta, ntarg=0):
+        """
+        x,y used as initial target position and initial centre of search box
+        """
+        self.cnam = cnam
+        self.wnam = wnam
+        self.shbox = shbox
+        self.x_cbox = self.x = x
+        self.y_cbox = self.y = y
+        self.fwhm = fwhm
+        self.beta = beta
+        self.ntarg = ntarg
+        # number of pixels rejected by the last successful fit
+        self.nrej = 0
+
+    def region(self):
+        """
+        Returns current search region
+        """
+        return (
+            self.x_cbox - self.shbox,
+            self.x_cbox + self.shbox,
+            self.y_cbox - self.shbox,
+            self.y_cbox + self.shbox,
+        )
+
+    def fit(self, ccd, method, smooth, fhbox, hmin, fwhm_min, read, gain, thresh):
+        """Carries out a fit when passed a CCD. If successful,
+        x, y, fwhm and beta will be altered but the centre
+        of the search region will be unchanged.
+
+        Returns (results, message) where results = (self, fradii, fdata, fok,
+        vmin, vmax, r, f) if successful, None if not: the radii, data values
+        and OK flags of the pixels fitted (1D arrays), a plot range, and the
+        fitted profile f(r). "message" is a string summarising the result.
+
+        If read < 0, the readout noise is estimated from the residuals of a
+        first fit, and a second fit made.
+        """
+
+        if read < 0:
+            # Set a fairly high readout noise to start with in this case
+            # to equalise weights a bit as we are going to cycle it with a
+            # second fit
+            read1 = 40.0
+        else:
+            read1 = read
+
+        try:
+            # extract search box data from the CCD.
+            xlo, xhi, ylo, yhi = self.region()
+            swind = ccd[self.wnam].window(xlo, xhi, ylo, yhi)
+
+            # carry out initial search
+            x, y, peak = swind.search(smooth, self.x, self.y, hmin, False)
+
+            # now for a more refined fit. First extract region centred
+            # on new position
+            fwind = ccd[self.wnam].window(x - fhbox, x + fhbox, y - fhbox, y + fhbox)
+
+            # crude estimate of sky background
+            sky = np.percentile(fwind.data, 50)
+
+            # uncertainties
+            sigma = np.sqrt(read1**2 + np.maximum(0, fwind.data) / gain)
+
+            # refine the Aperture position by fitting the profile
+            (
+                (sky, height, x, y, fwhm, beta),
+                epars,
+                (wfit, X, Y, chisq, nok, nrej, npar, nfev, message),
+            ) = combFit(
+                fwind,
+                sigma,
+                method,
+                sky,
+                peak - sky,
+                x,
+                y,
+                self.fwhm,
+                fwhm_min,
+                False,
+                self.beta,
+                20.0,
+                False,
+                thresh,
+            )
+
+            if read < 0:
+                # Estimate the read noise post fit and have another go ...
+                sfac = np.sqrt(chisq / nok)
+                diff = fwind.data - wfit.data
+                good = (sigma > 0) & (np.abs(diff / sigma) < 4 * sfac)
+                read2 = np.std(diff[good])
+
+                # measure the noise where the star contributes little: where
+                # the model is within read2 of the sky or, for bright stars
+                # whose wings fill the fit region, in its faintest quarter
+                excess = wfit.data - sky
+                ok = good & (excess < read2)
+                if len(excess[ok]) < NSKY and len(excess[good]) >= NSKY:
+                    ok = good & (excess <= np.percentile(excess[good], 25))
+
+                if len(sigma[ok]) > 5:
+                    # variance of the residuals (so that the slope of any
+                    # wings does not count as noise), less that expected
+                    # from photon noise in the model
+                    height2 = excess.max()
+                    var = np.var(diff[ok])
+                    level = np.mean(wfit.data[ok])
+                    pvar = max(0.0, level) / gain
+                    if var < pvar:
+                        # variance less than expected: attribute this to an
+                        # offset in the data level (e.g. no bias subtracted)
+                        corr = level - gain * var
+                        fwind -= corr
+                        extra = (
+                            f", set read = 0 and applied bias correction of {corr:.1f}."
+                        )
+                        sky -= corr
+                        read2 = 0
+                    else:
+                        # compute read noise to give correct variance in sky
+                        read2 = np.sqrt(var - pvar)
+                        extra = f", read = {read2:.2f}"
+
+                    # uncertainties
+                    sigma = np.sqrt(read2**2 + np.maximum(0, fwind.data) / gain)
+
+                    # refine the Aperture position by fitting the profile
+                    (
+                        (sky, height, x, y, fwhm, beta),
+                        epars,
+                        (wfit, X, Y, chisq, nok, nrej, npar, nfev, message),
+                    ) = combFit(
+                        fwind,
+                        sigma,
+                        method,
+                        sky,
+                        height2,
+                        x,
+                        y,
+                        fwhm,
+                        fwhm_min,
+                        False,
+                        beta,
+                        20.0,
+                        False,
+                        thresh,
+                    )
+                    message += extra
+                else:
+                    message += f', failed to measure "read"; used value = {read1}'
+
+            if peak > hmin and ccd[self.wnam].distance(x, y) > 1:
+                self.nrej = nrej
+                # update some initial parameters for next time
+                if method == "g":
+                    self.x, self.y, self.fwhm = x, y, fwhm
+                elif method == "m":
+                    self.x, self.y, self.fwhm, self.beta = x, y, fwhm, beta
+
+                # values vs radial distance, plot range
+                ok = sigma > 0
+                R = np.sqrt((X - x) ** 2 + (Y - y) ** 2)
+                vmin = min(sky, sky + height, fwind.min())
+                vmax = max(sky, sky + height, fwind.max())
+                extent = vmax - vmin
+                vmin -= 0.05 * extent
+                vmax += 0.05 * extent
+
+                # line fit
+                r = np.linspace(0, R.max(), 400)
+                if method == "g":
+                    alpha = 4 * np.log(2.0) / fwhm**2
+                    f = sky + height * np.exp(-alpha * r**2)
+                elif method == "m":
+                    alpha = 4 * (2 ** (1 / beta) - 1) / fwhm**2
+                    f = sky + height / (1 + alpha * r**2) ** beta
+
+                # save the Fpar, radii, data, flags, plot range, fit x & y
+                results = (
+                    self, R.ravel(), fwind.data.ravel(), ok.ravel(), vmin, vmax, r, f
+                )
+
+            else:
+                results = None
+                message += "\n*** below detection threshold. Parameters unchanged."
+
+        except HipercamError as err:
+            results = None
+            message = f"fit failed: {err}"
+
+        return (results, message)
+
+    def update_sbox(self):
+        """Moves centre of box to match target position"""
+        self.x_cbox = self.x
+        self.y_cbox = self.y

@@ -8,6 +8,7 @@ updated or replaced, not re-drawn from scratch. Look and feel follows
 :mod:`hipercam.plotting.style`, converted from PGPLOT units to pixels.
 """
 
+import collections
 import os
 
 import numpy as np
@@ -15,6 +16,7 @@ import pyqtgraph as pg
 from pyqtgraph.Qt import QtCore, QtGui, QtWidgets
 
 from ..buffers import SeriesData
+from ..cmaps import GREY, to_argb32
 from .fastitems import DotsItem, FastImageItem, minmax_decimate
 from ..primitives import Arrow, Circle, Markers, Polyline, Text
 from ..style import FSCALE, Params, Symbol, rgb
@@ -38,8 +40,8 @@ IMAGE_ITEM = os.environ.get("HIPERCAM_PLOT_IMAGE", "fast").strip().lower()
 #: (environment variable HIPERCAM_PLOT_LC)
 LC_STYLE = os.environ.get("HIPERCAM_PLOT_LC", "dots").strip().lower()
 
-#: greyscale look-up table: low values white, high values black
-LUT = np.repeat(np.linspace(255, 0, 256).astype(np.uint8)[:, None], 3, axis=1)
+#: maximum number of key presses kept for Device.events
+MAX_EVENTS = 100
 
 _PEN_STYLES = {
     1: Qt.PenStyle.SolidLine,
@@ -272,10 +274,13 @@ class ImagePanelView:
     """A panel showing CCD images: one ImageItem per window, created when
     the window layout changes and otherwise just updated."""
 
-    def __init__(self, window, plot, title, limits, ch):
+    def __init__(self, window, plot, title, limits, ch, lut=None):
         self.window = window
         self.plot = plot
         self.ch = ch
+        # colour table, lowest values first (RGB, and ARGB32 for FastImageItem)
+        self.lut = GREY if lut is None else np.asarray(lut, dtype=np.uint8)
+        self.lut_argb = to_argb32(self.lut)
         # downsampling images to the screen resolution speeds up display; it
         # is not needed (and misbehaves) when exporting hardcopy
         self.downsample = not window.hidden
@@ -292,9 +297,6 @@ class ImagePanelView:
         self.overlays = []
         self.signature = None
         self.inverted = False
-        self._cursor_cb = None
-        self._cross = []
-        self._last = (0.0, 0.0)
         # pan / zoom in one panel applies to all panels of the window
         vb.sigRangeChanged.connect(self._range_changed)
 
@@ -321,12 +323,14 @@ class ImagePanelView:
             rect = QtCore.QRectF(left, bottom, right - left, top - bottom)
             if IMAGE_ITEM == "pyqtgraph":
                 item = pg.ImageItem(axisOrder="row-major", autoDownsample=self.downsample)
-                item.setLookupTable(LUT[::-1] if self.inverted else LUT)
+                item.setLookupTable(self.lut[::-1] if self.inverted else self.lut)
                 # the position is set after the data (setRect needs the image size)
                 item.hc_rect = rect
             else:
                 # ('fast-full' draws every pixel; for benchmarking)
-                item = FastImageItem(rect, self.downsample and IMAGE_ITEM != "fast-full")
+                item = FastImageItem(
+                    rect, self.downsample and IMAGE_ITEM != "fast-full", self.lut_argb
+                )
             self.plot.addItem(item)
             self.images.append(item)
 
@@ -377,7 +381,7 @@ class ImagePanelView:
         if inverted != self.inverted:
             self.inverted = inverted
             for item in self.images:
-                item.setLookupTable(LUT[::-1] if inverted else LUT)
+                item.setLookupTable(self.lut[::-1] if inverted else self.lut)
         for item, wimg in zip(self.images, image.windows):
             first = item.image is None
             item.setImage(wimg.data, autoLevels=False, levels=(vmin, vmax))
@@ -389,42 +393,13 @@ class ImagePanelView:
             self.plot.removeItem(item)
         self.overlays = []
 
-    # cursor handling: see PlotWindow for the event plumbing
-    def start_cursor(self, x, y, callback):
-        self._cursor_cb = callback
-        self._last = (x, y)
-        pen = pg.mkPen(qcolor(2), style=Qt.PenStyle.DashLine)
-        self._cross = [
-            pg.InfiniteLine(pos=x, angle=90, pen=pen, movable=False),
-            pg.InfiniteLine(pos=y, angle=0, pen=pen, movable=False),
-        ]
-        for line in self._cross:
-            self.plot.addItem(line, ignoreBounds=True)
-        self.window.cursor_panel = self
-        if QtWidgets.QApplication.platformName() not in ("offscreen", "minimal"):
-            self.window.raise_()
-        self.window.activateWindow()
-        self.window.setFocus()
-
     def contains(self, scene_pos):
         return self.plot.getViewBox().sceneBoundingRect().contains(scene_pos)
 
-    def track(self, scene_pos):
-        if self.contains(scene_pos):
-            pt = self.plot.getViewBox().mapSceneToView(scene_pos)
-            self._last = (pt.x(), pt.y())
-            self._cross[0].setPos(pt.x())
-            self._cross[1].setPos(pt.y())
-
-    def finish_cursor(self, key):
-        for line in self._cross:
-            self.plot.removeItem(line)
-        self._cross = []
-        callback, self._cursor_cb = self._cursor_cb, None
-        if self.window.cursor_panel is self:
-            self.window.cursor_panel = None
-        if callback is not None:
-            callback(("cursor", self._last[0], self._last[1], key))
+    def to_data(self, scene_pos):
+        """Data coordinates of a scene position."""
+        pt = self.plot.getViewBox().mapSceneToView(scene_pos)
+        return pt.x(), pt.y()
 
 
 class SeriesView:
@@ -552,17 +527,33 @@ class XYPanelView:
         for n, v in enumerate((x1, x2, y1, y2)):
             if v is not None:
                 self.limits[n] = v
-        self.apply_limits()
+        # only the axes given are reset, so that zooming in the other is kept
+        self.apply_limits(
+            x=x1 is not None or x2 is not None, y=y1 is not None or y2 is not None
+        )
 
-    def apply_limits(self):
+    def apply_limits(self, x=True, y=True):
         x1, x2, y1, y2 = self.limits
         if x1 == x2:
             x1, x2 = 0.0, 1.0
         if y1 == y2:
             y1, y2 = 0.0, 1.0
         vb = self.plot.getViewBox()
-        vb.invertY(y1 > y2)
-        vb.setRange(xRange=sorted((x1, x2)), yRange=sorted((y1, y2)), padding=0)
+        ranges = {}
+        if x:
+            ranges["xRange"] = sorted((x1, x2))
+        if y:
+            vb.invertY(y1 > y2)
+            ranges["yRange"] = sorted((y1, y2))
+        if ranges:
+            vb.setRange(padding=0, **ranges)
+
+    def pan(self, dx):
+        """Shifts the X range shown (whatever the zoom) and the X limits."""
+        self.limits[0] += dx
+        self.limits[1] += dx
+        (x1, x2), _ = self.plot.getViewBox().viewRange()
+        self.plot.getViewBox().setXRange(x1 + dx, x2 + dx, padding=0)
 
     def draw(self, clear, prims):
         if clear:
@@ -588,7 +579,11 @@ class PlotWindow(pg.GraphicsView):
         self.image_panels = []
         self.xy_panels = []
         self.series = {}
-        self.cursor_panel = None
+        # active cursor (see start_cursor), key presses waiting to be
+        # collected (see Device.events) and the last mouse position
+        self.active_cursor = None
+        self.events = collections.deque(maxlen=MAX_EVENTS)
+        self._mouse = None
         self._syncing = False
         self._margins = None
         # deferred re-fitting of image panels; owned by the window so it
@@ -609,8 +604,8 @@ class PlotWindow(pg.GraphicsView):
 
     def reset(self):
         """Removes all panels (keeping the window, its size and position)."""
-        if self.cursor_panel is not None:
-            self.cursor_panel.finish_cursor("q")
+        self.finish_cursor("q")
+        self.events.clear()
         self.grid.clear()
         if self._margins is not None:
             self.grid.layout.setContentsMargins(*self._margins)
@@ -619,13 +614,13 @@ class PlotWindow(pg.GraphicsView):
         self.xy_panels = []
         self.series = {}
 
-    def setup_image_panels(self, titles, nx, ny, limits):
+    def setup_image_panels(self, titles, nx, ny, limits, lut=None):
         self.reset()
         self.grid_shape = (nx, ny)
         ch = char_px(self.width() / nx, self.height() / ny)
         for n, title in enumerate(titles):
             plot = self.grid.addPlot(row=n // nx, col=n % nx)
-            self.image_panels.append(ImagePanelView(self, plot, title, limits, ch))
+            self.image_panels.append(ImagePanelView(self, plot, title, limits, ch, lut))
         self._fit_timer.start(0)
 
     def fit_image_panels(self):
@@ -743,28 +738,94 @@ class PlotWindow(pg.GraphicsView):
             exporter.parameters()["width"] = self.width()
         exporter.export(path)
 
+    # cursor
+    def panel_at(self, scene_pos, pids=None):
+        """(pid, x, y) of the image panel (restricted to 'pids' if given)
+        under a scene position, or None."""
+        if scene_pos is None:
+            return None
+        for pid, panel in enumerate(self.image_panels):
+            if (pids is None or pid in pids) and panel.contains(scene_pos):
+                return (pid,) + panel.to_data(scene_pos)
+        return None
+
+    def start_cursor(self, pid, x, y, anywhere, callback):
+        """Waits for a key press or mouse click over image panel 'pid' (or
+        over any image panel if 'anywhere'), showing a cross-hair starting at
+        (x, y). Calls 'callback' with ("cursor", x, y, key, pid)."""
+        self.finish_cursor("q")
+        pids = list(range(len(self.image_panels))) if anywhere else [pid]
+        pen = pg.mkPen(qcolor(2), style=Qt.PenStyle.DashLine)
+        cross = []
+        for n in pids:
+            lines = (
+                pg.InfiniteLine(pos=x, angle=90, pen=pen, movable=False),
+                pg.InfiniteLine(pos=y, angle=0, pen=pen, movable=False),
+            )
+            for line in lines:
+                self.image_panels[n].plot.addItem(line, ignoreBounds=True)
+            cross.append((self.image_panels[n].plot, lines))
+        self.active_cursor = dict(callback=callback, pids=pids, cross=cross, last=(pid, x, y))
+        if QtWidgets.QApplication.platformName() not in ("offscreen", "minimal"):
+            self.raise_()
+        self.activateWindow()
+        self.setFocus()
+
+    def _track(self, scene_pos):
+        hit = self.panel_at(scene_pos, self.active_cursor["pids"])
+        if hit is not None:
+            self.active_cursor["last"] = hit
+            for plot, (xline, yline) in self.active_cursor["cross"]:
+                xline.setPos(hit[1])
+                yline.setPos(hit[2])
+
+    def finish_cursor(self, key):
+        """Ends the cursor (if any), reporting 'key' at the last position."""
+        state, self.active_cursor = self.active_cursor, None
+        if state is None:
+            return
+        for plot, lines in state["cross"]:
+            for line in lines:
+                plot.removeItem(line)
+        pid, x, y = state["last"]
+        state["callback"](("cursor", x, y, key, pid))
+
+    def take_events(self):
+        """Returns and forgets the key presses made over image panels while
+        no cursor was active, as (pid, x, y, key)."""
+        events = list(self.events)
+        self.events.clear()
+        return events
+
     # events
     def closeEvent(self, event):
         self.closed = True
-        if self.cursor_panel is not None:
-            self.cursor_panel.finish_cursor("q")
+        self.finish_cursor("q")
         event.accept()
 
     def keyPressEvent(self, event):
-        if self.cursor_panel is not None and event.text():
-            self.cursor_panel.finish_cursor(event.text())
+        text = event.text()
+        if self.active_cursor is not None and text:
+            self.finish_cursor(text)
             event.accept()
-        else:
-            super().keyPressEvent(event)
+            return
+        if text and text.isprintable():
+            hit = self.panel_at(self._mouse)
+            if hit is not None:
+                self.events.append(hit + (text,))
+        super().keyPressEvent(event)
 
     def _mouse_moved(self, pos):
-        if self.cursor_panel is not None:
-            self.cursor_panel.track(pos)
+        self._mouse = pos
+        if self.active_cursor is not None:
+            self._track(pos)
 
     def _mouse_clicked(self, event):
-        panel = self.cursor_panel
-        if panel is not None and panel.contains(event.scenePos()):
-            panel.track(event.scenePos())
+        if self.active_cursor is None:
+            return
+        pos = event.scenePos()
+        if self.panel_at(pos, self.active_cursor["pids"]) is not None:
+            self._track(pos)
             button = event.button()
             key = (
                 "A" if button == Qt.MouseButton.LeftButton
@@ -772,4 +833,4 @@ class PlotWindow(pg.GraphicsView):
                 else "X"
             )
             event.accept()
-            panel.finish_cursor(key)
+            self.finish_cursor(key)

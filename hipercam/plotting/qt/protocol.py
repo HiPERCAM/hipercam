@@ -11,17 +11,19 @@ Client -> server (no reply unless noted)::
 
   ("hello", version)                                  -> ("ok", version) or
                                                          ("mismatch", version)
-  ("open", token, name, title, width, height, hidden)
-  ("image_panels", token, titles, nx, ny, limits)
+  ("open", token, name, title, width, height, hidden, default_size)
+  ("image_panels", token, titles, nx, ny, limits, lut)
   ("xy_panels", token, specs, xlabel)
   ("frame", token, pid, image, vmin, vmax, clear, prims)   [coalesced]
   ("xy_draw", token, pid, clear, prims)                    [coalesced]
   ("limits", token, pid, x1, x2, y1, y2)                   [coalesced]
+  ("xpan", token, pid, dx)
   ("series", token, pid, sid, dcol, ecol, ch)
   ("append", token, sid, t, f, fe, symb)
   ("set_data", token, sid, t, f, fe, symb)
   ("trim", token, sid, tmin)
-  ("cursor", token, pid, x, y)                        -> ("cursor", x, y, key)
+  ("cursor", token, pid, x, y, anywhere)              -> ("cursor", x, y, key, pid)
+  ("events", token)                                   -> ("events", [(pid, x, y, key)])
   ("save", token, path)                               -> ("saved", path)
   ("sync",)                                           -> ("sync",)
   ("stats",)                                          -> ("stats", dict)
@@ -40,7 +42,7 @@ import threading
 import time
 
 #: bump whenever the messages change incompatibly
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 3
 
 COALESCED = ("frame", "xy_draw", "limits")
 

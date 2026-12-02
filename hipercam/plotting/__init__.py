@@ -73,7 +73,9 @@ ENTRY_POINT_GROUP = "hipercam.plot_backends"
 def register_backend(name, factory):
     """Registers a plotting backend.
 
-    'factory' is called as factory(spec, name, kind, width, height, title)
+    'factory' is called as factory(spec, name, kind, width, height, title),
+    with the keyword argument default_size=(width, height) as well if
+    open_device was given it
     where spec is the full device name, (name, kind) are from
     :func:`parse_device`, width and height are in inches (0 to let the
     backend choose) and title is a window title. It must return a
@@ -143,7 +145,9 @@ def backend_for(kind):
     return "pgplot"
 
 
-def open_device(spec, width=0.0, height=0.0, title=None, backend=None):
+def open_device(
+    spec, width=0.0, height=0.0, title=None, backend=None, default_size=None
+):
     """Opens a plot device.
 
     Arguments::
@@ -161,6 +165,11 @@ def open_device(spec, width=0.0, height=0.0, title=None, backend=None):
       backend : str | None
           backend to use, overriding the automatic choice (except that
           '/null' devices always use the 'null' backend)
+
+      default_size : (float, float) | None
+          (width, height) in inches for a new window if width and height
+          are 0, to suit what will be plotted. Windows that are already
+          open keep their size.
 
     Returns a :class:`Device`.
     """
@@ -185,4 +194,7 @@ def open_device(spec, width=0.0, height=0.0, title=None, backend=None):
         factory = _load_backend(backend)
     if not (width > 0 and height > 0):
         width = height = 0.0
-    return factory(spec, name, kind, float(width), float(height), title or "")
+    kwargs = {}
+    if default_size is not None:
+        kwargs["default_size"] = tuple(float(v) for v in default_size)
+    return factory(spec, name, kind, float(width), float(height), title or "", **kwargs)

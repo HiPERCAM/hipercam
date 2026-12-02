@@ -56,11 +56,32 @@ class Device(ABC):
     #: True if the device is an on-screen window
     interactive = False
 
+    #: True if :meth:`events` can report key presses made while a program
+    #: is running
+    live_events = False
+
     @abstractmethod
-    def image_panels(self, titles, nx, xlo, xhi, ylo, yhi):
+    def image_panels(self, titles, nx, xlo, xhi, ylo, yhi, cmap=None):
         """Divides the device into a grid nx panels across, one per title,
         each showing X/Y axes with equal scales over the given limits.
-        Returns the list of :class:`ImagePanel`. Call once."""
+        'cmap' names a matplotlib colour map for the images (None for the
+        standard greyscale; see :mod:`hipercam.plotting.cmaps`; backends
+        that cannot show colour maps use greyscale). Returns the list of
+        :class:`ImagePanel`. Call once."""
+
+    def cursor(self, x, y, panel=0):
+        """Waits for the user to press a key or click with the cursor over
+        any of the image panels. The cursor starts at (x, y) in image panel
+        number 'panel'. Returns (panel, x, y, key) where panel is the number
+        of the image panel the cursor was over, and key is as for
+        :meth:`ImagePanel.cursor`."""
+        raise NotImplementedError
+
+    def events(self):
+        """Returns, without waiting, the keys pressed over image panels
+        since the last call, as a list of (panel, x, y, key). Backends that
+        cannot do this (see :attr:`live_events`) return []."""
+        return []
 
     @abstractmethod
     def xy_panels(self, specs, xlabel=""):
@@ -154,7 +175,13 @@ class XYPanel(ABC):
     @abstractmethod
     def set_limits(self, x1=None, x2=None, y1=None, y2=None):
         """Sets plot limits; None leaves a limit unchanged. y1 > y2 inverts
-        the Y axis."""
+        the Y axis. Only the axes given are reset: e.g. setting just the X
+        limits keeps any zoom the user has applied in Y."""
+
+    def pan(self, dx):
+        """Shifts the X range shown by dx, keeping any zoom the user has
+        applied (e.g. to scroll a plot along as data arrive)."""
+        raise NotImplementedError
 
     @abstractmethod
     def draw(self, primitives):

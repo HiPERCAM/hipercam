@@ -10,7 +10,7 @@ from trm.cline import Cline
 
 import hipercam as hcam
 from hipercam import plotting, utils
-from hipercam.scripts.nrtplot import Fpar
+from hipercam.fitting import Fpar
 
 ###################################
 #
