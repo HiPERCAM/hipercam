@@ -639,6 +639,28 @@ class TestQtBackend(unittest.TestCase):
         self.assertEqual(items[0].strides, (1, 1))
         dev.close()
 
+    def test_linked_image_panels(self):
+        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+            dev = plotting.open_device("6/xs", backend="pyqtgraph")
+        panels = dev.image_panels(["1", "2", "3"], 2, 0.5, 512.5, 0.5, 384.5)
+        mccd = pdat.make_mccd(nccd=3)
+        for panel, ccd in zip(panels, mccd.values()):
+            panel.plot_ccd(ccd, "p", 5, 99)
+        dev.transport.sync()
+        views = [p.plot.getViewBox() for p in dev.transport.dispatcher.windows["6"].image_panels]
+        views[1].setRange(xRange=(100, 200), yRange=(50, 150), padding=0)
+        (x1, x2), (y1, y2) = views[1].viewRange()
+        for vb in (views[0], views[2]):
+            (a1, a2), (b1, b2) = vb.viewRange()
+            self.assertAlmostEqual(a1, x1, 3)
+            self.assertAlmostEqual(a2, x2, 3)
+            self.assertAlmostEqual(b1, y1, 3)
+            self.assertAlmostEqual(b2, y2, 3)
+        views[2].translateBy(x=30, y=-20)
+        self.assertAlmostEqual(views[0].viewRange()[0][0], x1 + 30, 3)
+        self.assertAlmostEqual(views[1].viewRange()[1][0], y1 - 20, 3)
+        dev.close()
+
     def test_server(self):
         import hipercam.plotting.qt.client as client
 

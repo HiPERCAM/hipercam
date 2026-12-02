@@ -274,6 +274,11 @@ class ImagePanelView:
         self._cursor_cb = None
         self._cross = []
         self._last = (0.0, 0.0)
+        # pan / zoom in one panel applies to all panels of the window
+        vb.sigRangeChanged.connect(self._range_changed)
+
+    def _range_changed(self, *args):
+        self.window.sync_images(self)
 
     def reset_range(self):
         xlo, xhi, ylo, yhi = self.limits
@@ -664,6 +669,23 @@ class PlotWindow(pg.GraphicsView):
             self.grid.layout.setRowStretchFactor(n, max(1, int(round(1000 * spec["height"] / total))))
             panel = XYPanelView(self, plot, spec, n == len(specs) - 1, xlabel, ch)
             self.xy_panels.append(panel)
+
+    def sync_images(self, source):
+        """Sets all image panels to the X and Y ranges of one of them (by
+        value: pyqtgraph's own view linking aligns views by screen position,
+        which is fragile)."""
+        if self._syncing:
+            return
+        self._syncing = True
+        try:
+            xrange, yrange = source.plot.getViewBox().viewRange()
+            for panel in self.image_panels:
+                if panel is not source:
+                    panel.plot.getViewBox().setRange(
+                        xRange=xrange, yRange=yrange, padding=0
+                    )
+        finally:
+            self._syncing = False
 
     def sync_x(self, source, xrange):
         """Sets all XY panels to the X range of one of them."""

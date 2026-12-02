@@ -47,8 +47,9 @@ first command that needs it starts automatically. This has some advantages:
   can be drawn, the server skips intermediate images rather than falling
   behind; light curve points are never skipped.
 
-You can pan and zoom any plot with the mouse; right-click gives a menu which
-includes exporting the plot to a file. Closing a window just hides it until a
+You can pan and zoom any plot with the mouse; when a window shows several
+CCDs, they pan and zoom together, as do the stacked light curve panels.
+Right-click gives a menu which includes exporting the plot to a file. Closing a window just hides it until a
 command plots to it again. The server exits by itself once no command is
 using it and all its windows have been closed. To stop it at once::
 
