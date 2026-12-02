@@ -1,39 +1,11 @@
-import sys
-import os
-
 import numpy as np
-import matplotlib as mpl
-
-# re-configure the cursors: backend specific.
-# aim to get rid of irritating 'hand' icon in
-# favour of something pointier.
-
-backend = mpl.get_backend()
-
-if backend == "Qt4Agg" or "Qt5Agg":
-    from matplotlib.backends.backend_qt5 import cursord as curs
-elif backend == "GTK3agg":
-    from matplotlib.backends.backend_gtk3 import cursord as curs
-else:
-    curs = None
-
-if curs is not None:
-    from matplotlib.backend_bases import cursors
-
-    try:
-        curs[cursors.HAND] = curs[cursors.POINTER]
-        curs[cursors.WAIT] = curs[cursors.POINTER]
-        curs[cursors.SELECT_REGION] = curs[cursors.POINTER]
-        curs[cursors.MOVE] = curs[cursors.POINTER]
-    except AttributeError:
-        pass
 
 import matplotlib.pyplot as plt
 
 from trm import cline
-from trm.cline import Cline
 
 import hipercam as hcam
+from hipercam.cline import Cline
 
 __all__ = [
     "flagcloud",
@@ -180,37 +152,13 @@ def flagcloud(args=None):
     # Inputs obtained.
     print()
 
-    # re-configure keyboard shortcuts to avoid otherwise confusing behaviour
-    # quit_all does not seem to be universal, hence the try/except
-    try:
-        mpl.rcParams["keymap.back"] = ""
-        mpl.rcParams["keymap.forward"] = ""
-        mpl.rcParams["keymap.fullscreen"] = ""
-        mpl.rcParams["keymap.grid"] = ""
-        mpl.rcParams["keymap.home"] = ""
-        mpl.rcParams["keymap.pan"] = ""
-        mpl.rcParams["keymap.quit"] = ""
-        mpl.rcParams["keymap.save"] = ""
-        mpl.rcParams["keymap.pan"] = ""
-        mpl.rcParams["keymap.save"] = ""
-        mpl.rcParams["keymap.xscale"] = ""
-        mpl.rcParams["keymap.yscale"] = ""
-        mpl.rcParams["keymap.zoom"] = ""
-    except KeyError:
-        pass
-
-    cnams, anams, plots = {}, {}, {}
+    plots = {}
+    axs = {}
     ax = None
 
     fig,axs = plt.subplots(len(ccds),1,sharex=True)
     if len(ccds) == 1:
         axs = [axs]
-
-    # get the navigation toolbar. Go straight into pan mode where we
-    # want to stay.
-    toolbar = fig.canvas.manager.toolbar
-    if backend != "TkAgg":
-        toolbar.pan()
 
     ny = len(ccds)
     T0 = None
@@ -254,30 +202,28 @@ def flagcloud(args=None):
             "rat": rat if aper2 is not None else None
         }
 
-        # keep track of the CCD associated with each axes
-        cnams[ax] = cnam
+        # store the axes for each CCD in a dictionary for later reference
+        axs[cnam] = ax
 
-        # and the axes associated with each CCD
-        anams[cnam] = ax
         ax.set_ylabel("CCD {:s}".format(cnam))
 
     ax.set_xlabel(f'Time [MJD - {T0}]')
+    plt.tight_layout()
 
-    # create the picker
-    picker = PickPoints(fig, hlog, cnams, anams, plots, T0, output)
+    # create the picker class and connect it to the figure
+    picker = PickPoints(
+        hlog,
+        fig,
+        axs,
+        plots,
+        T0,
+        output,
+    )
+    fig.canvas.mpl_connect("key_press_event", picker._keyPressEvent)
+    picker.action_prompt(False)
 
-    try:
-        plt.tight_layout()
-    except:
-        pass
-
-    PickPoints.action_prompt(False)
-
-    # squeeze space a bit
-    plt.subplots_adjust(hspace=0.1)
-
-    # finally show stuff ....
-    plt.xlabel("Time [MJD - {:.7f}]".format(T0))
+    # finally set up the plot for interactive mode and display
+    hcam.mpl.setup_plot(fig)
     plt.show()
 
 
@@ -301,8 +247,8 @@ def nearest(x, y, lc, ax, fig, dmax=0.02, rmin=1.5):
       lc : Tseries
         the light-curve to test against
 
-      ax : Axes
-        Axes instance
+      ax : :class:`matplotlib.axes.Axes`
+        the Axes to plot to.
 
       fig : Figure
         containing Figure
@@ -350,31 +296,30 @@ def nearest(x, y, lc, ax, fig, dmax=0.02, rmin=1.5):
 
 
 class PickPoints:
-    """This is where all the action occurs. A rather complicated matter
-    of handling events. Note that standard terminal input with 'input'
-    becomes impossible, explaining some of the weirdness. Effectively
-    the class is used here to define a scope for variables that would
-    otherwise be treated as globals
-    """
+    """Class to pick points and flag them as cloudy or junk."""
 
-    def __init__(self, fig, hlog, cnams, anams, plots, T0, oname):
-
-        # save the inputs, tack on event handlers.
-        self.fig = fig
-        self.fig.canvas.mpl_connect("key_press_event", self._keyPressEvent)
+    def __init__(self, hlog, fig, axs, plots, T0, oname):
+        # log data
         self.hlog = hlog
-        self.cnams = cnams
-        self.anams = anams
+
+        # figure and axes
+        self.fig = fig
+        self.axs = axs
+        self.axnams = {ax: cnam for cnam, ax in axs.items()}  # reverse for events
         self.plots = plots
-        self.T0 = T0
+
+        # output file
         self.oname = oname
+
+        # other params
+        self.T0 = T0
 
         # flag to indicate the action we are in which requires extra input
         self._range_mode = False
 
     @staticmethod
     def action_prompt(cr):
-        """Prompts user for an action. cr controls whether there is an intial
+        """Prompts user for an action. cr controls whether there is an initial
         carriage return or not.  It leaves the cursor at the end of the
         line. This appears in multiple places hence why it is a method.
 
@@ -404,12 +349,12 @@ class PickPoints:
                 # trap 'q' for quit
                 self._range_mode = False
                 print("no time range was defined")
-                PickPoints.action_prompt(True)
+                self.action_prompt(True)
 
             elif event.key == "c" or event.key == "J" or event.key == "R":
                 # range mode.
-                self._cnam = self.cnams[event.inaxes]
-                self._axes = event.inaxes
+                self._ax = event.inaxes
+                self._cnam = self.axnams[event.inaxes]
                 self._x = event.xdata
                 self._y = event.ydata
                 self._range(event.key)
@@ -419,7 +364,7 @@ class PickPoints:
             # standard mode action
             self._standard(event.key, event.xdata, event.ydata, event.inaxes)
 
-    def _standard(self, key, x, y, axes):
+    def _standard(self, key, x, y, ax):
         """Carries out the work needed when we are in the standard mode. Just
         pass through the value of the key pressed, the associated x, y
         position and the axes instance (all from the event) and this
@@ -427,13 +372,13 @@ class PickPoints:
 
         """
 
-        if axes is not None:
+        if ax is not None:
 
             # store information in attributes accessible to all methods, for
             # later access: name, the key hit, the axes instance, x, y
-            self._cnam = self.cnams[axes]
+            self._ax = ax
+            self._cnam = self.axnams[ax]
             self._key = key
-            self._axes = axes
             self._x = x
             self._y = y
 
@@ -464,13 +409,13 @@ require setting 2 points which should be from the same window.
                 print(key)
 
                 # short-hand
-                cnam = self.cnams[axes]
+                cnam = self.axnams[ax]
                 plot = self.plots[cnam]
                 p1, p2, rat = plot['a1'], plot['a2'], plot['rat']
 
-                i1, d1 = nearest(x, y, p1, axes, self.fig)
+                i1, d1 = nearest(x, y, p1, ax, self.fig)
                 if p2 is not None:
-                    i2, d2 = nearest(x, y, p2, axes, self.fig)
+                    i2, d2 = nearest(x, y, p2, ax, self.fig)
                 else:
                     i2 = None
 
@@ -482,31 +427,31 @@ require setting 2 points which should be from the same window.
                     elif d1 < d2:
                         ap, ind = plot['aper1'], i1
                         col = COL_JUNK if key == 'j' else COL_CLOUD if key == 'C' else COL_AP1
-                        axes.errorbar(p1.t[i1],p1.y[i1],p1.ye[i1],fmt='.',color=col,zorder=100)
+                        ax.errorbar(p1.t[i1],p1.y[i1],p1.ye[i1],fmt='.',color=col,zorder=100)
                         col = COL_JUNK if key == 'j' else COL_CLOUD if key == 'C' else COL_RAT
-                        axes.errorbar(rat.t[i1],rat.y[i1],rat.ye[i1],fmt='.',color=col,zorder=100)
+                        ax.errorbar(rat.t[i1],rat.y[i1],rat.ye[i1],fmt='.',color=col,zorder=100)
 
                     elif d2 < d1:
                         ap, ind = plot['aper2'], i2
                         col = COL_JUNK if key == 'j' else COL_CLOUD if key == 'C' else COL_AP2
-                        axes.errorbar(p2.t[i2],p2.y[i2],p2.ye[i2],fmt='.',color=col,zorder=100)
+                        ax.errorbar(p2.t[i2],p2.y[i2],p2.ye[i2],fmt='.',color=col,zorder=100)
                         col = COL_JUNK if key == 'j' else COL_CLOUD if key == 'C' else COL_RAT
-                        axes.errorbar(rat.t[i2],rat.y[i2],rat.ye[i2],fmt='.',color=col,zorder=100)
+                        ax.errorbar(rat.t[i2],rat.y[i2],rat.ye[i2],fmt='.',color=col,zorder=100)
 
                 elif i1 is not None:
                     ap, ind = plot['aper1'], i1
                     col = COL_JUNK if key == 'j' else COL_CLOUD if key == 'C' else COL_AP1
-                    axes.errorbar(p1.t[i1],p1.y[i1],p1.ye[i1],fmt='.',color=col,zorder=100)
+                    ax.errorbar(p1.t[i1],p1.y[i1],p1.ye[i1],fmt='.',color=col,zorder=100)
                     if rat is not None:
                         col = COL_JUNK if key == 'j' else COL_CLOUD if key == 'C' else COL_RAT
-                        axes.errorbar(rat.t[i1],rat.y[i1],rat.ye[i1],fmt='.',color=col,zorder=100)
+                        ax.errorbar(rat.t[i1],rat.y[i1],rat.ye[i1],fmt='.',color=col,zorder=100)
 
                 elif i2 is not None:
                     ap, ind = plot['aper2'], i2
                     col = COL_JUNK if key == 'j' else COL_CLOUD if key == 'C' else COL_AP2
-                    axes.errorbar(p2.t[i2],p2.y[i2],p2.ye[i2],fmt='.',color=col,zorder=100)
+                    ax.errorbar(p2.t[i2],p2.y[i2],p2.ye[i2],fmt='.',color=col,zorder=100)
                     col = COL_JUNK if key == 'j' else COL_CLOUD if key == 'C' else COL_RAT
-                    axes.errorbar(rat.t[i2],rat.y[i2],rat.ye[i2],fmt='.',color=col,zorder=100)
+                    ax.errorbar(rat.t[i2],rat.y[i2],rat.ye[i2],fmt='.',color=col,zorder=100)
 
                 if ap is not None:
                     # propagate change into the hlog
@@ -517,7 +462,7 @@ require setting 2 points which should be from the same window.
                         (flag & ~hcam.JUNK & ~hcam.CLOUDS)
 
                 plt.draw()
-                PickPoints.action_prompt(False)
+                self.action_prompt(False)
 
             elif key == "c" or key == "J" or key == "R":
                 # define a time range
@@ -549,7 +494,7 @@ require setting 2 points which should be from the same window.
 
             else:
                 print(f'\nNo action is defined for key = "{key}"')
-                PickPoints.action_prompt(False)
+                self.action_prompt(False)
 
     def _range(self, key):
         """Defines time range
@@ -595,21 +540,21 @@ require setting 2 points which should be from the same window.
 
                 # mark points across all CCDs
                 for cnam, plot in self.plots.items():
-                    axes = self.anams[cnam]
+                    ax = self.axs[cnam]
                     p1, p2, rat = plot['a1'], plot['a2'], plot['rat']
 
                     col = COL_CLOUD if key == 'c' else \
                         COL_JUNK if key == 'J' else COL_AP1
                     mask = (p1.t > t1) & (p1.t < t2)
-                    p1.mplot(axes,col,zorder=100,mask=mask)
+                    p1.mplot(ax,col,zorder=100,mask=mask)
 
                     if p2 is not None:
                         col = COL_CLOUD if key == 'c' else \
                             COL_JUNK if key == 'J' else COL_AP2
-                        p2.mplot(axes,col,zorder=100,mask=mask)
+                        p2.mplot(ax,col,zorder=100,mask=mask)
                         col = COL_CLOUD if key == 'c' else \
                             COL_JUNK if key == 'J' else COL_RAT
-                        rat.mplot(axes,col,zorder=100,mask=mask)
+                        rat.mplot(ax,col,zorder=100,mask=mask)
 
                 # Propagate the changes into the hlog
                 t1 += self.T0
@@ -631,5 +576,4 @@ require setting 2 points which should be from the same window.
                             data[f'flag_{ap}'][mask] &= (~hcam.JUNK & ~hcam.CLOUDS)
 
                 plt.draw()
-                PickPoints.action_prompt(True)
-
+                self.action_prompt(True)

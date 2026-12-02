@@ -1,40 +1,12 @@
-import sys
 import os
 
-import numpy as np
-import matplotlib as mpl
-
-# re-configure the cursors: backend specific.
-# aim to get rid of irritating 'hand' icon in
-# favour of something pointier.
-
-backend = mpl.get_backend()
-
-if backend == "Qt4Agg" or "Qt5Agg":
-    from matplotlib.backends.backend_qt5 import cursord as curs
-elif backend == "GTK3agg":
-    from matplotlib.backends.backend_gtk3 import cursord as curs
-else:
-    curs = None
-
-if curs is not None:
-    from matplotlib.backend_bases import cursors
-
-    try:
-        curs[cursors.HAND] = curs[cursors.POINTER]
-        curs[cursors.WAIT] = curs[cursors.POINTER]
-        curs[cursors.SELECT_REGION] = curs[cursors.POINTER]
-        curs[cursors.MOVE] = curs[cursors.POINTER]
-    except AttributeError:
-        pass
-
 import matplotlib.pyplot as plt
-
+import numpy as np
 from trm import cline
-from trm.cline import Cline
 
 import hipercam as hcam
 from hipercam import defect, utils
+from hipercam.cline import Cline
 
 __all__ = [
     "setdefect",
@@ -48,8 +20,8 @@ __all__ = [
 
 
 def setdefect(args=None):
-    """``setdefect mccd defect ccd [width height] nx msub [cmap] ffield
-    (auto (hlo hhi severity)) hsbox iset (ilo ihi | plo phi)``
+    """``setdefect mccd defect ccd [imwidth imheight imxpos imypos memory] nx msub
+    [cmap] ffield (auto (hlo hhi severity)) hsbox iset (ilo ihi | plo phi)``
 
     Interactive definition of CCD defects. This is a matplotlib-based routine
     allowing you to define defects using the cursor. Various routines allow
@@ -81,12 +53,24 @@ def setdefect(args=None):
          prompted for the number of panels in the X direction. This parameter
          will not be prompted if there is only one CCD in the file.
 
-      width : float [hidden]
-         plot width (inches). Set = 0 to let the program choose.
+      imwidth : float [hidden]
+         image display plot width in inches
+         (0 for default, and note that this will also set the height to its default)
 
-      height : float [hidden]
-         plot height (inches). Set = 0 to let the program choose. BOTH width
-         AND height must be non-zero to have any effect
+      imheight : float [hidden]
+         image display plot height in inches
+         (0 for default, and note that this will also set the height to its default)
+
+      imxpos : int [hidden]
+         image display plot X position in pixels
+
+      imypos : int [hidden]
+         image display plot Y position in pixels
+
+      memory : bool [hidden]
+         stores the plot display dimensions (width, height) and position
+         (xpos, ypos) at the end as defaults for next time.
+         This helps if you are repeatedly re-starting the script.
 
       nx : int
          number of panels across to display, prompted if more than one CCD is
@@ -165,13 +149,6 @@ def setdefect(args=None):
     Various standard keyboard shortcuts (e.g. 's' to save) are disabled as
     they just confuse things and are of limited use in setdefect in any case.
 
-    Some aspects of the usage of matplotlib in setdefect are tricky. It is
-    possible that particular 'backends' will cause problems. I have tested
-    this with Qt4Agg, Qt5agg and GTK3Agg. One aspect is the cursor icon in pan
-    mode is a rather indistinct hand where one can't tell what is being
-    pointed at. I have therefore suppressed this, but only for the tested
-    backends. Others would need require further investigation.
-
     NB At the end of this routine, it re-orders the defects so that the severe
     ones follows the moderates. This helps emphasize the severe ones over the
     moderates when running rtplot.
@@ -187,8 +164,11 @@ def setdefect(args=None):
         cl.register("mccd", Cline.LOCAL, Cline.PROMPT)
         cl.register("defect", Cline.LOCAL, Cline.PROMPT)
         cl.register("ccd", Cline.LOCAL, Cline.PROMPT)
-        cl.register("width", Cline.LOCAL, Cline.HIDE)
-        cl.register("height", Cline.LOCAL, Cline.HIDE)
+        cl.register("imwidth", Cline.LOCAL, Cline.HIDE)
+        cl.register("imheight", Cline.LOCAL, Cline.HIDE)
+        cl.register("imxpos", Cline.LOCAL, Cline.HIDE)
+        cl.register("imypos", Cline.LOCAL, Cline.HIDE)
+        cl.register("memory", Cline.LOCAL, Cline.HIDE)
         cl.register("nx", Cline.LOCAL, Cline.PROMPT)
         cl.register("msub", Cline.GLOBAL, Cline.PROMPT)
         cl.register("cmap", Cline.LOCAL, Cline.HIDE)
@@ -235,8 +215,25 @@ def setdefect(args=None):
         else:
             ccds = list(mccd.keys())
 
-        width = cl.get_value("width", "plot width (inches)", 0.0)
-        height = cl.get_value("height", "plot height (inches)", 0.0)
+        imwidth = cl.get_value(
+            "imwidth", "image plot width [inches, 0 for default]", 0.0, 0.0
+        )
+
+        imheight = cl.get_value(
+            "imheight", "image plot height [inches, 0 for default]", 0.0, 0.0
+        )
+
+        imxpos = cl.get_value(
+            "imxpos", "image plot X position [screen pixels]", 0,
+        )
+
+        imypos = cl.get_value(
+            "imypos", "image plot Y position [screen pixels]", 0,
+        )
+
+        memory = cl.get_value(
+            "memory", "remember final plot geometry for next time?", True
+        )
 
         nxdef = cl.get_default("nx", 3)
 
@@ -299,169 +296,118 @@ def setdefect(args=None):
         # might be worth trying to improve this at some point
         xlo, xhi, ylo, yhi = 0, nxmax + 1, 0, nymax + 1
 
-    # Inputs obtained.
+    # create the plot
+    fig, axs = hcam.mpl.plot_frame(
+        mccd=mccd,
+        cnams=ccds,
+        ncols=nx,
+        msub=msub,
+        cmap=cmap,
+        iset=iset,
+        ilim=(plo, phi) if iset == "p" else (ilo, ihi),
+        region=(xlo, xhi, ylo, yhi),
+        title='setdefect',
+        figsize=(imwidth, imheight),
+        position=(imxpos, imypos),
+    )
 
-    # re-configure keyboard shortcuts to avoid otherwise confusing behaviour
-    # quit_all does not seem to be universal, hence the try/except
-    try:
-        mpl.rcParams["keymap.back"] = ""
-        mpl.rcParams["keymap.forward"] = ""
-        mpl.rcParams["keymap.fullscreen"] = ""
-        mpl.rcParams["keymap.grid"] = ""
-        mpl.rcParams["keymap.home"] = ""
-        mpl.rcParams["keymap.pan"] = ""
-        mpl.rcParams["keymap.quit"] = ""
-        mpl.rcParams["keymap.save"] = ""
-        mpl.rcParams["keymap.pan"] = ""
-        mpl.rcParams["keymap.save"] = ""
-        mpl.rcParams["keymap.xscale"] = ""
-        mpl.rcParams["keymap.yscale"] = ""
-        mpl.rcParams["keymap.zoom"] = ""
-    except KeyError:
-        pass
-
-    # start plot
-    nccd = len(ccds)
-    ny = nccd // nx if nccd % nx == 0 else nccd // nx + 1
-
-    if width > 0 and height > 0:
-        fig = plt.figure(figsize=(width, height))
-    else:
-        fig = plt.figure()
-
-    # get the navigation toolbar. Go straight into pan mode
-    # where we want to stay.
-    toolbar = fig.canvas.manager.toolbar
-    toolbar.pan()
-
-
-    # we need to store some stuff
-    ax = None
-    cnams = {}
-    anams = {}
-
-    # this is a container for all the objects used to plot Defects to
-    # allow deletion.
+    # add any existing defects to the plot, storing a reference to the plot objects
     pobjs = {}
-
-    for n, cnam in enumerate(ccds):
-
-        ccd = mccd[cnam]
-
-        if ax is None:
-            axes = ax = fig.add_subplot(ny, nx, n + 1)
-            axes.set_aspect("equal", adjustable="box")
-            axes.set_xlim(xlo, xhi)
-            axes.set_ylim(ylo, yhi)
+    for cnam, ax in axs.items():
+        if cnam in mccd_dfct:
+            pobjs[cnam] = hcam.mpl.pCcdDefect(ax, mccd_dfct[cnam])
         else:
-            axes = fig.add_subplot(ny, nx, n + 1, sharex=ax, sharey=ax)
-            axes.set_aspect("equal", adjustable="box")
+            # create in an empty group to be added to later
+            mccd_dfct[cnam] = defect.CcdDefect()
+            pobjs[cnam] = {}
 
-        if msub:
-            # subtract median from each window
-            for wind in ccd.values():
-                wind -= wind.median()
-
-        hcam.mpl.pCcd(
-            axes, ccd, iset, plo, phi, ilo, ihi, f"CCD {cnam}", cmap=cmap
-        )
-
-        # keep track of the CCDs associated with each axes
-        cnams[axes] = cnam
-
-        # and axes associated with each CCD
-        anams[cnam] = axes
-
-        if auto:
-            # add hot pixels if auto option enabled
-            if cnam in mccd_dfct:
-                cdfct = mccd_dfct[cnam]
-            else:
-                cdfct = mccd_dfct[cnam] = defect.CcdDefect()
-
-            # Calculate the largest number, label the new Defect
-            # with one more
-            high = 0
-            for ndfct in cdfct:
-                try:
-                    high = max(high, int(ndfct))
-                except ValueError:
-                    pass
-            high += 1
-
+    # automatically add hot pixels if requested
+    if auto:
+        for cnam, ccd in mccd.items():
             dexpose = mccd.head["EXPTIME"]
-            clo = hlo*dexpose
-            chi = hhi*dexpose
+            clo = hlo * dexpose
+            chi = hhi * dexpose
 
-            for wnam,wind in ccd.items():
+            for wnam, wind in ccd.items():
                 flag = (wind.data > clo) & (wind.data < chi)
                 xs = wind.x(np.arange(wind.nx))
                 ys = wind.y(np.arange(wind.ny))
-                Xs,Ys = np.meshgrid(xs,ys)
-                for x,y,c in zip(Xs[flag],Ys[flag],wind.data[flag]):
-                    cdfct[str(high)] = defect.Hot(severity, x, y, c/dexpose)
-                    high += 1
+                Xs, Ys = np.meshgrid(xs,ys)
+                for x, y, c in zip(Xs[flag], Ys[flag], wind.data[flag]):
+                    hot = defect.Hot(severity, x, y, c / dexpose)
+                    label = int(mccd_dfct[cnam].next_label())
+                    mccd_dfct[cnam][label] = hot
 
-        if cnam in mccd_dfct:
-            # plot any pre-existing Defects, keeping track of
-            # the plot objects
-            pobjs[cnam] = hcam.mpl.pCcdDefect(axes, mccd_dfct[cnam])
-
-        else:
-            # add in an empty CcdDefect for any CCD not already present
-            mccd_dfct[cnam] = defect.CcdDefect()
-
-            # and an empty container for any new plot objects
-            pobjs[cnam] = {}
-
-    # create the Defect picker (see below for class def)
+    # create the picker class and connect it to the figure
     picker = PickDefect(
-        mccd, cnams, anams, toolbar, fig, mccd_dfct, dfct, ffield, hsbox, pobjs
+        mccd,
+        mccd_dfct,
+        fig,
+        axs,
+        pobjs,
+        dfct,
+        ffield,
+        hsbox,
     )
-
+    fig.canvas.mpl_connect("key_press_event", picker._keyPressEvent)
     picker.action_prompt(False)
 
-    # squeeze space a bit
-    plt.subplots_adjust(wspace=0.1, hspace=0.1)
+    # save window geometry on close
+    if memory:
+        def save_geometry(event):
+            imwidth, imheight, imxpos, imypos = hcam.mpl.store_window(
+                fig, command, args,
+            )
+            print(
+                "Image display memory updated [memory=True]:",
+                f"imwidth={imwidth:.1f}, imheight={imheight:.1f}, "
+                f"imxpos={imxpos}, imypos={imypos}"
+            )
+        fig.canvas.mpl_connect("close_event", save_geometry)
 
-    # finally show stuff ....
+    # finally set up the plot for interactive mode and display
+    hcam.mpl.setup_plot(fig)
     plt.show()
 
 
-# the next class is where all the action occurs. A rather complicated matter
-# of handling events. note that standard terminal input with 'input' becomes
-# impossible, explaining some of the weirdness. Effectively the class is used
-# here to define a scope for variables that would otherwise be treated as globals
-
-
 class PickDefect:
-    """Class to pick defects
-    """
+    """Class to pick defects."""
 
     def __init__(
-        self, mccd, cnams, anams, toolbar, fig, mccd_dfct, dfctnam, ffield, hsbox, pobjs
+        self,
+        mccd,
+        mccd_dfct,
+        fig,
+        axs,
+        pobjs,
+        dfctnam,
+        ffield,
+        hsbox,
     ):
-
-        # save the inputs, tack on event handlers.
-        self.fig = fig
-        self.fig.canvas.mpl_connect("key_press_event", self._keyPressEvent)
+        # image content data
         self.mccd = mccd
-        self.cnams = cnams
-        self.anams = anams
-        self.toolbar = toolbar
         self.mccd_dfct = mccd_dfct
-        self.dfctnam = dfctnam
-        self.ffield = ffield
-        self.hsbox = hsbox
+
+        # figure and axes
+        self.fig = fig
+        self.axs = axs
+        self.axnams = {ax: cnam for cnam, ax in axs.items()}  # reverse for events
         self.pobjs = pobjs
 
-        # then mutually exclusive flags to indicate the action we are in
+        # output file
+        self.dfctnam = dfctnam
+
+        # other params
+        self.ffield = ffield
+        self.hsbox = hsbox
+
+        # mutually exclusive flags to indicate the action we are in
         # for actions that require extra input. We are not in these at the
         # start so we set them False
         self._line_mode = False
 
     def action_prompt(self, cr):
-        """Prompts user for an action. cr controls whether there is an intial
+        """Prompts user for an action. cr controls whether there is an initial
         carriage return or not.  It leaves the cursor at the end of the
         line. This appears in multiple places hence why it is a method.
 
@@ -504,11 +450,10 @@ class PickDefect:
             elif event.key == "n":
                 self._severity = defect.Severity.SEVERE
 
-            axes = event.inaxes
-            if axes is not None:
-                self._cnam = self.cnams[axes]
+            if event.inaxes is not None:
+                self._cnam = self.axnams[event.inaxes]
                 self._key = event.key
-                self._axes = axes
+                self._ax = event.inaxes
                 self._x = event.xdata
                 self._y = event.ydata
                 self._line()
@@ -517,20 +462,20 @@ class PickDefect:
             # standard mode action
             self._standard(event.key, event.xdata, event.ydata, event.inaxes)
 
-    def _standard(self, key, x, y, axes):
+    def _standard(self, key, x, y, ax):
         """Carries out the work needed when we are in the standard mode. Just pass
         through the value of the key pressed, the associated x, y position and
         the axes instance (all from the event) and this will handle the rest.
 
         """
 
-        if axes is not None:
+        if ax is not None:
 
             # store information in attributes accessible to all methods, for
             # later access: name, the key hit, the axes instance, x, y
-            self._cnam = self.cnams[axes]
+            self._cnam = self.axnams[ax]
             self._key = key
-            self._axes = axes
+            self._ax = ax
             self._x = x
             self._y = y
 
@@ -560,16 +505,7 @@ close enough (< 10 pixels)
                 # add a point defect
                 print(key)
 
-                # Try to calculate the largest number, label the new Defect
-                # with one more
-                high = 0
-                for dfct in self.mccd_dfct[self._cnam]:
-                    try:
-                        high = max(high, int(dfct))
-                    except ValueError:
-                        pass
-
-                self._buffer = str(high + 1)
+                self._label = self.mccd_dfct[self._cnam].next_label()
 
                 if key == "m":
                     self._severity = defect.Severity.MODERATE
@@ -583,16 +519,7 @@ close enough (< 10 pixels)
                 self._line_stage = 0
                 self._line_mode = True
 
-                # Try to calculate the largest number, label the new Defect
-                # with one more
-                high = 0
-                for dfct in self.mccd_dfct[self._cnam]:
-                    try:
-                        high = max(high, int(dfct))
-                    except ValueError:
-                        pass
-
-                self._buffer = str(high + 1)
+                self._label = self.mccd_dfct[self._cnam].next_label()
 
                 self._line()
 
@@ -695,10 +622,10 @@ close enough (< 10 pixels)
                 dfct = defect.Hot(self._severity, self._x, self._y, wind.data[yp,xp]/dexpose)
                 name = 'hot pixel'
 
-            self.mccd_dfct[self._cnam][self._buffer] = dfct
+            self.mccd_dfct[self._cnam][self._label] = dfct
 
             # add defect to the plot, store plot objects
-            self.pobjs[self._cnam][self._buffer] = hcam.mpl.pDefect(self._axes, dfct)
+            self.pobjs[self._cnam][self._label] = hcam.mpl.pDefect(self._ax, dfct)
 
             # make sure it appears
             plt.draw()
@@ -709,7 +636,7 @@ close enough (< 10 pixels)
             )
 
             print(
-                f"added {level} level {name} {self._buffer} to CCD {self._cnam}"
+                f"added {level} level {name} {self._label} to CCD {self._cnam}"
                 f" at x,y = {self._x:.2f},{self._y:.2f}"
             )
 
@@ -774,11 +701,11 @@ close enough (< 10 pixels)
                 self._line_x2,
                 self._line_y2,
             )
-            self.mccd_dfct[self._cnam][self._buffer] = dfct
+            self.mccd_dfct[self._cnam][self._label] = dfct
 
             # add defect to the plot, store plot objects
-            self.pobjs[self._cnam][self._buffer] = \
-                hcam.mpl.pDefect(self._axes, dfct)
+            self.pobjs[self._cnam][self._label] = \
+                hcam.mpl.pDefect(self._ax, dfct)
 
             # make sure it appears
             plt.draw()
@@ -796,7 +723,7 @@ close enough (< 10 pixels)
                     " to x2,y2 = {:.2f},{:.2f}"
                 ).format(
                     level,
-                    self._buffer,
+                    self._label,
                     self._cnam,
                     self._line_x1,
                     self._line_y1,

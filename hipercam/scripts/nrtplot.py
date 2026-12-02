@@ -1,37 +1,29 @@
-import sys
 import os
-import time
-from signal import signal, SIGINT
-import requests
 import socket
+import time
 import warnings
+from collections import deque
+from contextlib import suppress
 
+import matplotlib.pyplot as plt
 import numpy as np
-
-import matplotlib.pylab as plt
-from matplotlib.patches import Circle
-
-from astropy.time import Time
-from astropy.coordinates import Angle
+import requests
 from astropy import units as u
-
+from astropy.coordinates import Angle
+from astropy.time import Time
+from matplotlib.patches import Circle
 from trm import cline
-from trm.cline import Cline
 
 import hipercam as hcam
+from hipercam import defect, fringe, spooler
 from hipercam.ccd import crop_calib_frame_to
-from hipercam import defect, fringe, mpl, spooler
-from hipercam.mpl import Params
+from hipercam.cline import Cline
 from hipercam.instruments import available_instruments
 
 try:
     import lacosmic
 except ModuleNotFoundError:
     lacosmic = None
-
-# colour for setup windows. works for me at least
-# but may need input from Stu
-COL_SETUP = (0.8, 0.0, 0.0)
 
 __all__ = [
     "nrtplot",
@@ -46,11 +38,11 @@ __all__ = [
 
 def nrtplot(args=None):
     """``nrtplot [source] (run first [twait tmax] | flist) trim ([ncol
-    nrow]) (ccd (nx)) [imwidth pause tupdate plotall] bias [lowlevel
+    nrow]) (ccd (nx)) [pause tupdate plotall] bias [lowlevel
     highlevel] dark flat fmap (fpair [nhalf rmin rmax]) defect setup
-    [drurl cmap imwidth imheight memory] msub iset (ilo ihi | plo phi)
+    [drurl cmap imwidth imheight imxpos imypos memory] msub iset (ilo ihi | plo phi)
     xlo xhi ylo yhi profit [method beta fwhm fwhm_min shbox smooth
-    fhbox hmin read gain thresh (fwnmax fwymax fwwidth fwheight)]
+    fhbox hmin read gain thresh (fwnmax fwymax fwwidth fwheight fwxpos fwypos)]
     [fcosmic] (contrast crthresh nbthresh sathresh readout)``
 
     This is 'nrtplot' "new" rtplot, a matplotlib-based replacement for
@@ -110,7 +102,7 @@ def nrtplot(args=None):
            unspecified, it defaults to 'hl'.
 
            Any instruments installed via plugins can be used as a source by
-           specifying either ``<instrument>:local`` or ``<instrument>:server``. 
+           specifying either ``<instrument>:local`` or ``<instrument>:server``.
 
         run : str [if source is not 'hf']
            run number to access, e.g. 'run034'
@@ -238,17 +230,23 @@ def nrtplot(args=None):
            to plot annotations.
 
         imwidth : float [hidden]
-           image display plot width in inches (0 for default, and note
-           that this will also make the height go to its default)
+           image display plot width in inches
+           (0 for default, and note that this will also set the height to its default)
 
         imheight : float [hidden]
-           image display plot height in inches (0 for default, and note
-           that this will also make the width go to its default)
+           image display plot height in inches
+           (0 for default, and note that this will also set the height to its default)
+
+        imxpos : int [hidden]
+           image display plot X position in pixels
+
+        imypos : int [hidden]
+           image display plot Y position in pixels
 
         memory : bool [hidden]
-           stores the image display dimensions at the end as defaults for
-           imwidth and imheight next time (or not). This helps when you are
-           repeatedly re-starting nrtplot for the same sort of display.
+           stores the plot display dimensions (width, height) and position
+           (xpos, ypos) at the end as defaults for next time.
+           This helps if you are repeatedly re-starting the script.
 
         msub : bool
            subtract the median from each window before scaling for the
@@ -377,13 +375,19 @@ def nrtplot(args=None):
            possible to alter the value of the fly by zooming and panning
            the plot.
 
-        fwwidth : float [if profit; hidden]
-           FWHM display plot width in inches (0 for default, which will
-           also cause the height to go to its default value)
+        fwwidth : float [hidden]
+           FWHM display plot width in inches
+           (0 for default, and note that this will also set the height to its default)
 
-        fwheight : float [if profit; hidden]
-           FWHM display plot height in inches (0 for default, which will
-           also cause the width to go to its default value)
+        fwheight : float [hidden]
+           FWHM display plot height in inches
+           (0 for default, and note that this will also set the height to its default)
+
+        fwxpos : int [hidden]
+            FWHM display plot X position in pixels
+
+        fwypos : int [hidden]
+            FWHM display plot Y position in pixels
 
         fcosmic : bool [hidden, defaults to False]
            True to identify cosmic rays using L.A.cosmic (van Dokkum 2001,
@@ -411,9 +415,9 @@ def nrtplot(args=None):
         To help with *dithered* long exposures especially, for which
         'profit' performs very poorly, clicking on any object will
         attempt a one-off profile fit, with results that are reported
-        to the terminal. It's a little cludgy in that the profile fits
-        are only carried out and reported *after* the next frame has
-        been plotted, but it's better than nothing.
+        to the terminal. Clicks made while a frame is being processed
+        are handled just before the next frame is displayed, but always
+        use the frame that was on display when you clicked.
 
         If you don't apply bias subtraction and/or you do subtract the
         median, then the usual method to estimate the read noise fails.
@@ -428,7 +432,6 @@ def nrtplot(args=None):
 
     # get the inputs
     with Cline("HIPERCAM_ENV", ".hipercam", command, args) as cl:
-
         # register parameters
         cl.register("source", Cline.GLOBAL, Cline.HIDE)
         cl.register("run", Cline.GLOBAL, Cline.PROMPT)
@@ -460,6 +463,8 @@ def nrtplot(args=None):
         cl.register("cmap", Cline.LOCAL, Cline.HIDE)
         cl.register("imwidth", Cline.LOCAL, Cline.HIDE)
         cl.register("imheight", Cline.LOCAL, Cline.HIDE)
+        cl.register("imxpos", Cline.LOCAL, Cline.HIDE)
+        cl.register("imypos", Cline.LOCAL, Cline.HIDE)
         cl.register("memory", Cline.LOCAL, Cline.HIDE)
         cl.register("msub", Cline.GLOBAL, Cline.PROMPT)
         cl.register("iset", Cline.GLOBAL, Cline.PROMPT)
@@ -487,10 +492,12 @@ def nrtplot(args=None):
         cl.register("fwnmax", Cline.LOCAL, Cline.HIDE)
         cl.register("fwymax", Cline.LOCAL, Cline.HIDE)
         cl.register("fwwidth", Cline.LOCAL, Cline.HIDE)
+        cl.register("fwxpos", Cline.LOCAL, Cline.HIDE)
+        cl.register("fwypos", Cline.LOCAL, Cline.HIDE)
         cl.register("fwheight", Cline.LOCAL, Cline.HIDE)
         cl.register("fcosmic", Cline.LOCAL, Cline.HIDE)
         cl.register("crthresh", Cline.LOCAL, Cline.PROMPT)
-        cl.register("nrthresh", Cline.LOCAL, Cline.PROMPT)
+        cl.register("nbthresh", Cline.LOCAL, Cline.PROMPT)
         cl.register("sathresh", Cline.LOCAL, Cline.PROMPT)
         cl.register("readout", Cline.LOCAL, Cline.PROMPT)
 
@@ -500,7 +507,7 @@ def nrtplot(args=None):
             "source",
             "data source [hs, hl, us, ul, hf, or <instrument>:local/<instrument>:server]",
             default_source,
-            lvals=available_instruments()
+            lvals=available_instruments(),
         )
 
         # set some flags
@@ -560,7 +567,7 @@ def nrtplot(args=None):
 
         cl.set_default("pause", 0.0)
         pause = cl.get_value(
-            "pause", "time delay to add between" " frame plots [secs]", 0.0, 0.0
+            "pause", "time delay to add between frame plots [secs]", 0.0, 0.0
         )
 
         tupdate = cl.get_value(
@@ -569,7 +576,7 @@ def nrtplot(args=None):
 
         cl.set_default("plotall", False)
         plotall = cl.get_value(
-            "plotall", "plot all frames," " regardless of status?", False
+            "plotall", "plot all frames, regardless of status?", False
         )
 
         # bias frame (if any)
@@ -635,15 +642,17 @@ def nrtplot(args=None):
             rmax = cl.get_value("rmax", "maximum fringe pair ratio", 1.0)
 
         # defect file (if any)
-        dfct = cl.get_value(
+        defect_file = cl.get_value(
             "defect",
             "defect file ['none' to ignore]",
             cline.Fname("defect", hcam.DFCT),
             ignore="none",
         )
-        if dfct is not None:
+        if defect_file is not None:
             # read the defect frame
-            dfct = defect.MccdDefect.read(dfct)
+            defects = defect.MccdDefect.read(defect_file)
+        else:
+            defects = None
 
         # Get windows from hdriver
         setup = cl.get_value("setup", "display current hdriver window settings", False)
@@ -669,8 +678,16 @@ def nrtplot(args=None):
             "imheight", "image plot height [inches, 0 for default]", 0.0, 0.0
         )
 
+        imxpos = cl.get_value(
+            "imxpos", "image plot X position [screen pixels]", 0,
+        )
+
+        imypos = cl.get_value(
+            "imypos", "image plot Y position [screen pixels]", 0,
+        )
+
         memory = cl.get_value(
-            "memory", "remember finaly plot dimensions for next time?", True
+            "memory", "remember final plot geometry for next time?", True
         )
 
         # define the display intensities
@@ -678,7 +695,7 @@ def nrtplot(args=None):
 
         iset = cl.get_value(
             "iset",
-            "set intensity a(utomatically)," " d(irectly) or with p(ercentiles)?",
+            "set intensity a(utomatically), d(irectly) or with p(ercentiles)?",
             "a",
             lvals=["a", "d", "p"],
         )
@@ -739,18 +756,18 @@ def nrtplot(args=None):
         )
         shbox = cl.get_value(
             "shbox",
-            "half width of box for initial location" " of target [unbinned pixels]",
+            "half width of box for initial location of target [unbinned pixels]",
             11.0,
             2.0,
         )
         smooth = cl.get_value(
             "smooth",
-            "FWHM for smoothing for initial object" " detection [binned pixels]",
+            "FWHM for smoothing for initial object detection [binned pixels]",
             6.0,
         )
         fhbox = cl.get_value(
             "fhbox",
-            "half width of box for profile fit" " [unbinned pixels]",
+            "half width of box for profile fit [unbinned pixels]",
             21.0,
             3.0,
         )
@@ -780,6 +797,14 @@ def nrtplot(args=None):
             "fwheight", "FWHM plot height [inches, 0 for default]", 0.0, 0.0
         )
 
+        fwxpos = cl.get_value(
+            "fwxpos", "FWHM plot X position [screen pixels]", 0,
+        )
+
+        fwypos = cl.get_value(
+            "fwypos", "FWHM plot Y position [screen pixels]", 0,
+        )
+
         cl.set_default("fcosmic", False)
         fcosmic = cl.get_value("fcosmic", "find cosmic rays", False)
         # disable if lacosmic is not available
@@ -801,33 +826,35 @@ def nrtplot(args=None):
 
     # Phew. We finally have all the inputs and now can now display stuff.
 
-    # track which CCDs have been plotted at least once for the profile fits
-    plotted = np.array(len(ccds) * [False])
-    not_selected = True
+    # Initialise the plot managers to None, so we can create them on the first frame
+    # We don't create them now because otherwise the empty plot(s) will be shown
+    # when the fit plot props up if profit=True, and then the script will be blocked.
+    imanager = None
+    fwhmmanager = None
 
-    # img_accum and (later) fit_accum and targ_accum are long-lived
-    # objects passed and stored by reference to plot updating classes
-    img_accum = len(ccds) * [None]
-    targ_accum = None
-    first_image = True
-    first_fwhm = True
+    # Keep track of any profit targets and setup windows
+    pfit_targets = None
+    pfit_results = None
+    pfit_fwhms = None
+    swindows = None
 
-    # Now onto the animated plots.
-    with spooler.data_source(source, resource, first, full=False) as spool:
-
-        nframe, total_time = 0, 0.0
-        for mccd in spool:
-
+    # Start the main loop
+    total_time = 0.0
+    with (
+        suppress(KeyboardInterrupt),  # catch Ctrl-C to exit the loop cleanly
+        spooler.data_source(source, resource, first, full=False) as spool
+    ):
+        for n, mccd in enumerate(spool):
             if server_or_local:
-                # Handle the waiting game ... some awkward stuff
-                # involving updating on a cycle faster than twait to
-                # make the plots more responsive, if twait is long.
-                if first_image and first_fwhm:
-                    updaters = ()
-                elif first_fwhm:
-                    updaters = (imanager.update,)
-                else:
-                    updaters = (imanager.update, fwhmmanager.update)
+                # Handle the waiting game ...
+                # Includes some awkward stuff involving updating on a cycle
+                # faster than twait to make the plots more responsive,
+                # if twait is long.
+                updaters = []
+                if imanager is not None:
+                    updaters.append(imanager.refresh)
+                if fwhmmanager is not None:
+                    updaters.append(fwhmmanager.refresh)
 
                 give_up, try_again, total_time = spooler.hang_about(
                     mccd, twait, tmax, total_time, updaters, tupdate
@@ -839,6 +866,12 @@ def nrtplot(args=None):
                 elif try_again:
                     continue
 
+            # We have a frame!
+            nframe = mccd.head.get("NFRAME", n + 1)
+
+            # Accumulate errors from here on to print later
+            emessages = []
+
             # Trim the frames: ULTRACAM windowed data has bad columns
             # and rows on the sides of windows closest to the readout
             # which can badly affect reduction. This option strips
@@ -846,87 +879,55 @@ def nrtplot(args=None):
             if trim:
                 hcam.ccd.trim_ultracam(mccd, ncol, nrow)
 
-            # indicate progress
-            tstamp = Time(mccd.head["TIMSTAMP"], format="isot", precision=3)
-            nfrm = mccd.head.get("NFRAME", nframe + 1)
-            print(
-                f'{nfrm}, utc= {tstamp.iso} ({"ok" if mccd.head.get("GOODTIME", True) else "nok"}), ',
-                end="",
-            )
-
-            # accumulate errors
-            emessages = []
-
-            # bias level checks
+            # Bias level checks
             if lowlevel != 0.0:
                 median = mccd.get_num(0).get_num(0).median()
                 if median < lowlevel:
                     emessages.append(
-                        "** low bias level, median vs limit: {:.1f} vs {:.1f}".format(
-                            median, lowlevel
-                        )
+                        "  ** low bias level, median vs limit: "
+                        f"{median:.1f} vs {lowlevel:.1f}"
                     )
-
             if highlevel != 0.0:
                 try:
                     median = mccd.get_num(0).get_num(1).median()
                 except:
                     median = mccd.get_num(0).get_num(0).median()
-
                 if median > highlevel:
                     emessages.append(
-                        "** high bias level, median vs limit: {:.1f} vs {:.1f}".format(
-                            median, lowlevel
-                        )
+                        "  ** high bias level, median vs limit: "
+                        f"{median:.1f} vs {highlevel:.1f}"
                     )
 
-            if nframe == 0:
-
-                # get the bias, dark, flat, fringe map and fringe pair files
-                # into shape first time through
-
+            # First time setup
+            if n == 0:
+                # crop the calibration frames on the first frame only
                 if bias is not None:
-                    # crop the bias on the first frame only
-                    bias = crop_calib_frame_to(mccd, bias, 'bias')
-                    bexpose = bias.head.get("EXPTIME", 0.0)
-                else:
-                    bexpose = 0.0
-
+                    bias = crop_calib_frame_to(mccd, bias, "bias")
                 if dark is not None:
-                    # crop the dark on the first frame only
-                    dark = crop_calib_frame_to(mccd, dark, 'dark')
-
+                    dark = crop_calib_frame_to(mccd, dark, "dark")
                 if flat is not None:
-                    # crop the flat on the first frame only
-                    flat = crop_calib_frame_to(mccd, flat, 'flat')
-
+                    flat = crop_calib_frame_to(mccd, flat, "flat")
                 if fmap is not None:
-                    # crop the fringe map and pair file
-                    fmap = crop_calib_frame_to(mccd, fmap, 'fmap')
+                    fmap = crop_calib_frame_to(mccd, fmap, "fmap")
                     fpair = fpair.crop(mccd, nhalf)
 
             if setup:
-                # Get setup windows from hdriver / udriver. Fair bit of
-                # error checking needed. 'got_windows' indicates if
-                # anything useful found, 'swindows' is a list of
-                # (llx,lly,nx,ny) tuples if somthing is found.
+                # Get setup windows from hdriver / udriver.
+                # Fair bit of error checking needed.
+                # 'swindows' is a list of (llx,lly,nx,ny) tuples if something is found.
                 try:
                     r = requests.get(drurl, timeout=0.2)
-
                     if r.text.strip() == "No valid data available":
                         emessages.append(
-                            f"** bad return from hdriver = {r.text.strip()}"
+                            f"  ** bad return from hdriver = {r.text.strip()}"
                         )
-                        got_windows = False
-
+                        swindows = None
                     elif r.text.strip() == "fullframe":
                         # to help Stu out a bit, effectively just
                         # ignore this one
-                        got_windows = False
-
+                        swindows = None
                     else:
                         # OK, got something
-                        got_windows = True
                         lines = r.text.split("\r\n")
                         xbinh, ybinh, nwinh = lines[0].split()
                         xbinh, ybinh, nwinh = int(xbinh), int(ybinh), int(nwinh)
@@ -934,170 +935,114 @@ def nrtplot(args=None):
                         for line in lines[1 : nwinh + 1]:
                             llxh, llyh, nxh, nyh = line.split()
                             swindows.append((int(llxh), int(llyh), int(nxh), int(nyh)))
-
+                        # check the number of windows is correct
                         if nwinh != len(swindows):
                             emessages.append(
-                                f"** expected {nwinh} windows from"
-                                " (u/h)driver but got {len(swindows)}"
+                                f"  ** expected {nwinh} windows from"
+                                f" (u/h)driver but got {len(swindows)}"
                             )
-                            got_windows = False
-
+                            swindows = None
                 except (
                     requests.exceptions.ConnectionError,
                     socket.timeout,
                     requests.exceptions.Timeout,
                 ) as err:
-                    emessages.append(" ** hdriver error: {!r}".format(err))
-                    got_windows = False
+                    emessages.append(f"  ** hdriver error: {err!r}")
+                    swindows = None
 
-            else:
-                got_windows = False
-
-            # wind through the CCDs to display, accumulating stuff
-            # to send to the plot manager
-            message = ""
-
-            skipped = True
-            for nc, cnam in enumerate(ccds):
+            # Process each of the CCDs
+            ncosmic = {cnam: 0 for cnam in ccds}
+            for cnam in ccds:
                 ccd = mccd[cnam]
 
-                if plotall or ccd.is_data():
-                    # "is_data" indicates genuine data as opposed to junk
-                    # that results from nskip > 0.
-                    plotted[nc] = True
+                if not ccd.is_data() and not plotall:
+                    # this is a junk frame from nskip > 0
+                    # skip it, unless plotall is True
+                    continue
 
-                    if fcosmic:
-                        # save a copy for later in order to mask
-                        # saturated stars.
-                        raw = ccd.copy()
+                # lots of frame processing and calibration to do
+                if fcosmic:
+                    # save a copy for later in order to mask saturated stars
+                    raw = ccd.copy()
 
-                    # subtract the bias
+                # subtract the bias
+                if bias is not None:
+                    ccd -= bias[cnam]
+
+                # subtract the dark, scaling by exposure time
+                if dark is not None:
+                    cexpose = ccd.head["EXPTIME"]
+                    dexpose = dark.head["EXPTIME"]
                     if bias is not None:
-                        ccd -= bias[cnam]
-
-                    if dark is not None:
-                        dexpose = dark.head["EXPTIME"]
-                        cexpose = ccd.head["EXPTIME"]
-                        scale = (cexpose - bexpose) / dexpose
-                        ccd -= scale * dark[cnam]
-
-                    # divide out the flat
-                    if flat is not None:
-                        ccd /= flat[cnam]
-
-                    # Remove fringes
-                    if fmap is not None and cnam in fmap and cnam in fpair:
-                        fscale = fpair[cnam].scale(ccd, fmap[cnam], nhalf, rmin, rmax)
-                        ccd -= fscale * fmap[cnam]
-
-                    # cosmic ray detection
-                    if fcosmic:
-                        ncosmic = 0
-                        for wind, rwind in zip(ccd.values(), raw.valued()):
-                            data = wind.data
-                            smask = rwind.data >= sathresh
-                            cleaned, crmask = lacosmic.lacosmic(
-                                wind.data,
-                                crthresh,
-                                nbthresh,
-                                mask=smask,
-                                effective_gain=gain,
-                                readnoise=readout * gain,
-                            )
-                            ncosmic += len(crmask[crmask])
-
-                    if msub:
-                        # subtract median from each window
-                        for wind in ccd.values():
-                            wind -= wind.median()
-
-                    # set intensity limits
-                    if iset == "p":
-                        # Set intensities from percentiles
-                        if xlo is not None and xhi is not None:
-                            pxlo = min(xlo, xhi)
-                            pxhi = max(xlo, xhi)
-                        else:
-                            pxlo, pxhi = None, None
-                        if ylo is not None and yhi is not None:
-                            pylo = min(ylo, yhi)
-                            pyhi = max(ylo, yhi)
-                        else:
-                            pylo, pyhi = None, None
-                        vmin, vmax = ccd.percentile((plo, phi), pxlo, pxhi, pylo, pyhi)
-
-                    elif iset == "a":
-                        # Set intensities from min/max range
-                        vmin, vmax = ccd.min(), ccd.max()
-
-                    elif iset == "d":
-                        vmin, vmax = ilo, ihi
-
-                    content = [ccd, vmin, vmax]
-
-                    if got_windows:
-                        content.append(swindows)
+                        bexpose = bias.head.get("EXPTIME", 0.0)
                     else:
-                        content.append(None)
+                        bexpose = 0.0
+                    scale = (cexpose - bexpose) / dexpose
+                    ccd -= scale * dark[cnam]
 
-                    if dfct is not None and cnam in dfct:
-                        content.append(dfct[cnam])
-                    else:
-                        content.append(None)
+                # divide out the flat
+                if flat is not None:
+                    ccd /= flat[cnam]
 
-                    # Save the content to send to the plot updater
-                    img_accum[nc] = content
+                # remove fringes
+                if fmap is not None and cnam in fmap and cnam in fpair:
+                    fscale = fpair[cnam].scale(ccd, fmap[cnam], nhalf, rmin, rmax)
+                    ccd -= fscale * fmap[cnam]
 
-                    # accumulate string of image scalings
-                    if nc:
-                        message += ", "
-                    message += f"ccd {cnam}: {vmin:.1f}, {vmax:.1f}, exp: {mccd.head['EXPTIME']:.4f}"
-                    if fcosmic:
-                        message += f", nc: {ncosmic}"
-                    skipped = False
+                # cosmic ray detection
+                if fcosmic:
+                    for wind, rwind in zip(ccd.values(), raw.values()):
+                        smask = rwind.data >= sathresh
+                        _, crmask = lacosmic.lacosmic(
+                            wind.data,
+                            crthresh,
+                            nbthresh,
+                            mask=smask,
+                            effective_gain=gain,
+                            readnoise=readout * gain,
+                        )
+                        ncosmic[cnam] += len(crmask[crmask])
 
-            # Print messages
-            if skipped:
-                print(f"{message}skipped")
-            else:
-                print(f"{message}")
-            for emessage in emessages:
-                print(emessage)
+                # subtract median from each window
+                if msub:
+                    for wind in ccd.values():
+                        wind -= wind.median()
 
-            # at this point "img_accum" contains a list of lists, each of
-            # which consists of:
-            #
-            # [ccd, vmin, vmax, swindows, dfct]
-            #
-            # i.e. the CCD, intensity range, setup windows and defects, or
-            # "None" if the CCD has yet to be initialised due to nskip
+            # Select targets for profile fitting
+            if profit and pfit_targets is None:
+                if not all(mccd[cnam].is_data() for cnam in ccds):
+                    # Due to nskips, we need to wait until all CCDs have data
+                    continue
 
-            if profit and not_selected and plotted.all():
-                # Finally have at least one proper exposure of all CCDs
+                # We have at least one proper exposure of all CCDs
                 # from which stars can be selected.
-                not_selected = False
 
-                # Ready to make first plot of all CCDs
-                img_fig, img_axs = setup_images(
-                    len(ccds),
-                    nx,
-                    "Profile fit selection",
-                    xlo,
-                    xhi,
-                    ylo,
-                    yhi,
-                    imwidth,
-                    imheight,
+                # create the plot
+                fig, axs = hcam.mpl.plot_frame(
+                    mccd=mccd,
+                    cnams=ccds,
+                    ncols=nx,
+                    defects=defects,
+                    cmap=cmap,
+                    iset=iset,
+                    ilim=(plo, phi) if iset == "p" else (ilo, ihi),
+                    region=(xlo, xhi, ylo, yhi),
+                    title="Profile fit selection",
+                    figsize=(imwidth, imheight),
+                    position=(imxpos, imypos),
                 )
-                for ax, cnam, content in zip(img_axs, ccds, img_accum):
-                    disp_ccd(ax, cnam, cmap, content, False)
 
-                # Cursor selection routine. Comes back with a set of targets
-                cselect = ProfitCursorSelect(
-                    img_fig,
-                    img_axs,
-                    ccds,
-                    img_accum,
+                # print out instructions for the user
+                print(
+                    "Use the SpaceBar to select targets for profile fitting; "
+                    "q(uit) to exit selection and start animation"
+                )
+
+                # create the picker class and connect it to the figure
+                picker = PickProfitTargets(
+                    mccd,
+                    fig,
+                    axs,
                     shbox,
                     fwhm,
                     beta,
@@ -1110,277 +1055,238 @@ def nrtplot(args=None):
                     gain,
                     thresh,
                 )
+                fig.canvas.mpl_connect("key_press_event", picker._keyPressEvent)
+
+                # save window geometry on close
+                if memory:
+                    def save_geometry(event):
+                        imwidth, imheight, imxpos, imypos = hcam.mpl.store_window(
+                            fig, command, args,
+                        )
+                        print(
+                            "Image display memory updated [memory=True]:",
+                            f"imwidth={imwidth:.1f}, imheight={imheight:.1f}, "
+                            f"imxpos={imxpos}, imypos={imypos}"
+                        )
+                    fig.canvas.mpl_connect("close_event", save_geometry)
+
+                # finally set up the plot for interactive mode and display
+                hcam.mpl.setup_plot(fig)
                 plt.show()
 
-                targets = cselect.targets
-                if len(targets) == 0:
-                    # nothing selected, give up on
-                    # profile fits.
+                if memory:
+                    # extract any updated geometry so it applies to the main plot too
+                    with Cline("HIPERCAM_ENV", ".hipercam", command, args) as cl:
+                        # TODO: I hate that Cline's interface is so clunky that
+                        # we have to re-register all the parameters first...
+                        cl.register("imwidth", Cline.LOCAL, Cline.HIDE)
+                        cl.register("imheight", Cline.LOCAL, Cline.HIDE)
+                        cl.register("imxpos", Cline.LOCAL, Cline.HIDE)
+                        cl.register("imypos", Cline.LOCAL, Cline.HIDE)
+                        # We also can't just use cl.get_value(), even for hidden
+                        # parameters, because if the user started with `prompt` it
+                        # would re-trigger the user input.
+                        imwidth = cl.retrieve_value("imwidth")
+                        imheight = cl.retrieve_value("imheight")
+                        imxpos = cl.retrieve_value("imxpos")
+                        imypos = cl.retrieve_value("imypos")
+
+                # once we return, targets should be selected, if any
+                if len(picker.targets) > 0:
+                    # create a dict of targets, with each assigned a number
+                    pfit_targets = {
+                        i + 1: pfit for i, pfit in enumerate(picker.targets)
+                    }
+
+                    # create deques to hold frame numbers and FWHMs for each target
+                    pfit_fwhms = {
+                        ntarg: (deque(maxlen=fwnmax), deque(maxlen=fwnmax))
+                        for ntarg in pfit_targets
+                    }
+                else:
+                    # no targets selected, so disable profile fitting
                     profit = False
 
-            if profit and not not_selected:
-                # If profile fitting is being carried out, then this
-                # section is implemented for each new image.
-
+            # Fit profile for each target, if we have any
+            if pfit_targets is not None:
+                plot_pfits = {ntarg: None for ntarg in pfit_targets}
                 # First update search box positions. In normal
                 # operation this moves the boxes to match the target
                 # positions previously fitted.
-                for targ in targets:
-                    targ.update_sbox()
+                for ntarg, pfit in pfit_targets.items():
+                    pfit.update_sbox()
 
                 # Carry out fits
-                pfits = prof_fit(
-                    ccds,
-                    targets,
-                    img_accum,
-                    method,
-                    smooth,
-                    fhbox,
-                    hmin,
-                    fwhm_min,
-                    read,
-                    gain,
-                    thresh,
+                pfit_results = {ntarg: (None, None) for ntarg in pfit_targets}
+                for ntarg, pfit in pfit_targets.items():
+                    cnam = pfit.cnam
+                    if mccd[cnam].is_data():
+                        # Do the fit and store the results and message
+                        # If the fit fails, results will be None
+                        pfit_results[ntarg] = pfit.fit(
+                            ccd=mccd[cnam],
+                            method=method,
+                            smooth=smooth,
+                            fhbox=fhbox,
+                            hmin=hmin,
+                            fwhm_min=fwhm_min,
+                            read=read,
+                            gain=gain,
+                            thresh=thresh,
+                        )
+
+                # Store latest results for plotting
+                # We only want to plot the target if the fit was successful,
+                # so 'plot_pfits' is just a filtered version of 'pfit_targets'.
+                for ntarg, pfit in pfit_targets.items():
+                    if pfit_results[ntarg][0] is not None:
+                        plot_pfits[ntarg] = pfit
+                        pfit_fwhms[ntarg][0].append(nframe)
+                        pfit_fwhms[ntarg][1].append(pfit.fwhm)
+            else:
+                plot_pfits = {}
+
+            # Finally we're ready to start plotting
+            # First time through, create the plot manager
+            if imanager is None:
+                imanager = ImageManager(
+                    cnams=ccds,
+                    plotall=plotall,
+                    ncols=nx,
+                    iset=iset,
+                    ilim=(plo, phi) if iset == "p" else (ilo, ihi),
+                    region=(xlo, xhi, ylo, yhi),
+                    cmap=cmap,
+                    figsize=(imwidth, imheight),
+                    position=(imxpos, imypos),
+                    memory_args=(command, args) if memory else None,
+                    shbox=shbox,
+                    fwhm=fwhm,
+                    beta=beta,
+                    method=method,
+                    smooth=smooth,
+                    fhbox=fhbox,
+                    hmin=hmin,
+                    fwhm_min=fwhm_min,
+                    read=read,
+                    gain=gain,
+                    thresh=thresh,
                 )
 
-                # if we have two (and only two) valid fits, then find the angle between them
-                if len(pfits) == 2 and pfits[0] is not None and pfits[1] is not None:
-                    dx = pfits[1][0].x - pfits[0][0].x
-                    dy = pfits[1][0].y - pfits[0][0].y
+            # Update the image plot
+            imanager.update(mccd, plot_pfits, defects, swindows)
+            if not imanager.is_open:
+                # user has closed the image plot window, exit the loop
+                break
+
+            # Plot change in FWHM over time for any targets
+            if pfit_fwhms and fwnmax > 1:
+                if fwhmmanager is None:
+                    fwhmmanager = FwhmManager(
+                        xlo=nframe - 1,
+                        xhi=nframe + fwnmax + 1,
+                        fwmax=fwymax,
+                        figsize=(fwwidth, fwheight),
+                        position=(fwxpos, fwypos),
+                        memory_args=(command, args) if memory else None,
+                    )
+                fwhmmanager.update(pfit_fwhms)
+
+            # Now print progress indicators
+            tstamp = Time(mccd.head["TIMSTAMP"], format="isot", precision=3)
+            tok = "ok" if mccd.head.get("GOODTIME", True) else "nok"
+            print(f"{nframe}, utc= {tstamp.iso} ({tok}), ", end="")
+
+            # Get statistics to print out
+            message = f"exp= {mccd.head['EXPTIME']:.4f}"
+            for cnam in ccds:
+                message += f", CCD {cnam}: "
+
+                if not mccd[cnam].is_data():
+                    # skipped due to nskip > 0, no data in this frame
+                    message += "none"
+                    continue
+
+                # add the image limits
+                vmin, vmax = imanager.get_ilim(cnam)
+                message += f"{vmin:.1f} to {vmax:.1f}"
+
+                # add cosmic ray counts
+                if fcosmic:
+                    message += f", nc: {ncosmic[cnam]}"
+
+            # Print messages
+            print(message)
+            for emessage in emessages:
+                print(emessage)
+
+            if pfit_targets is not None:
+                # Print out the results of the profile fits, if any
+                for ntarg in pfit_results:
+                    message = pfit_results[ntarg][1]
+                    if message is not None:
+                        print(f"  Target {ntarg}, {message}")
+
+                # If we have two (and only two) fitted targets,
+                # then find the angle between them
+                if (
+                    len(pfit_targets) == 2
+                    and pfit_results[1][0] is not None
+                    and pfit_results[2][0] is not None
+                ):
+                    dx = pfit_targets[2].x - pfit_targets[1].x
+                    dy = pfit_targets[2].y - pfit_targets[1].y
                     theta = Angle(np.arctan2(dy, dx), unit=u.rad).to(u.deg)
                     theta = theta.wrap_at(360 * u.deg).to_value()
                     print(
-                        f"  From target 1 to 2: \u03F4 = {theta:.2f}\u00B0 (anti-clockwise from horizontal)"
+                        f"  From target 1 to 2: Θ = {theta:.2f}° "
+                        "(anti-clockwise from horizontal)"
                     )
 
-                if first_fwhm:
-                    # set up the accumulator object now because we didn't know
-                    # how many targets the user would choose at the start
-                    fit_accum = [([], []) for n in range(len(pfits))]
-                    targ_accum = len(pfits) * [None]
-
-                # add in latest results
-                for n, pfit in enumerate(pfits):
-                    if pfit is not None:
-                        fwhm = pfit[0].fwhm
-                        fit_accum[n][0].append(nfrm)
-                        fit_accum[n][1].append(fwhm)
-                        targ_accum[n] = pfit[0]
-
-            if not profit or not not_selected:
-
-                # The image animation
-                if first_image:
-                    # one-off setup
-                    first_image = False
-
-                    # Create the image plot manager
-                    imanager = ImageManager(
-                        ccds,
-                        nx,
-                        imwidth,
-                        imheight,
-                        xlo,
-                        xhi,
-                        ylo,
-                        yhi,
-                        cmap,
-                        img_accum,
-                        targ_accum,
-                        shbox,
-                        fwhm,
-                        beta,
-                        method,
-                        smooth,
-                        fhbox,
-                        hmin,
-                        fwhm_min,
-                        read,
-                        gain,
-                        thresh,
-                    )
-
-                    if memory:
-                        # define object to handle adjusting the figure size
-                        cleanup = CleanUp(
-                            "HIPERCAM_ENV", ".hipercam", command, args, imanager.fig
-                        )
-
-                        # and register with signal
-                        signal(SIGINT, cleanup)
-
-                    plt.show(block=False)
-                    plt.pause(0.1)
-
-                else:
-                    # update plot
-                    imanager.update()
-
-                if profit and fwnmax > 1:
-                    # The fwhm animation
-                    if first_fwhm:
-                        # one-off setup
-                        first_fwhm = False
-
-                        # Create the FWHM plot manager
-                        fwhmmanager = FwhmManager(
-                            fit_accum,
-                            nfrm - 1,
-                            nfrm + fwnmax + 1,
-                            fwymax,
-                            fwwidth,
-                            fwheight,
-                        )
-
-                        plt.show(block=False)
-                        plt.pause(0.1)
-
-                    else:
-                        # update the fwhm plot manager
-                        fwhmmanager.update()
-
-            if not (profit and not_selected) and pause > 0.0:
+            if pause > 0.0:
                 # pause between frames
                 if pause > 2 * tupdate:
-                    # run the updaters if pause is a little
-                    # long. Designed to make the plot more responsive
+                    # run the updaters if pause is a little long.
+                    # designed to make the plot more responsive
                     nupdate = int(pause / tupdate)
-                    for n in range(nupdate):
+                    for _ in range(nupdate):
                         time.sleep(pause / nupdate)
-                        if not first_image:
-                            imanager.update()
-                        if not first_fwhm:
-                            fwhmmanager.update()
+                        imanager.refresh()
+                        fwhmmanager.refresh()
                 else:
                     # just pause because the updates will come
                     time.sleep(pause)
 
-            # update the frame number
-            nframe += 1
-
-    # At then end the plots will close automatically,
+    # At the end the plots will close automatically,
     # so block this by asking the user to confirm
-    reply = input("\nHit carriage return to close the plot(s): ")
-
-    if memory:
-        cleanup.finish()
-
-
-# From here is support code not visible outside
+    if (
+        (imanager is not None and imanager.is_open)
+        or (fwhmmanager is not None and fwhmmanager.is_open)
+    ):
+        input("\nHit carriage return to close the plot(s): ")
 
 
-class CleanUp:
-    """
-    Handle adjusting plot width defaults in a way that can be used
-    as a handler for signal
-    """
+class ImageManager(hcam.mpl.AnimationManager):
+    """Class to control the image animation.
 
-    def __init__(self, hipenv, hipconf, command, args, fig):
-        self.hipenv = hipenv
-        self.hipconf = hipconf
-        self.command = command
-        self.args = args
-        self.fig = fig
+    Initialising it creates and opens the empty figure.
 
-    def __call__(self, signal_recieved, frame):
-        self.finish()
-        sys.exit(1)
-
-    def finish(self):
-        with Cline(self.hipenv, self.hipconf, self.command, self.args) as cl:
-            width = self.fig.get_figwidth()
-            height = self.fig.get_figheight()
-            cl.register("imwidth", Cline.LOCAL, Cline.HIDE)
-            cl.register("imheight", Cline.LOCAL, Cline.HIDE)
-            cl.set_default("imwidth", width)
-            cl.set_default("imheight", height)
-            print(
-                f"\nImage display size updated to width, height = {width}, {height} [memory=True]"
-            )
-
-
-def setup_images(nccd, nx, title, xlo, xhi, ylo, yhi, width, height):
-    """
-    Sets up the figure and axes for the images display.
-
-    Arguments::
-
-       nccd : int
-          number of CCDs to display
-
-       nx : int
-          number of panels in the X direction.
-
-       title : str
-          title of figure
-
-       xlo, xhi, ylo, yhi : floats
-          the unbinned pixel eange to display
-
-       width : float
-          width, inches
-
-       height : float
-          height, inches
-
-    Returns (fig, axs)
-
-    The Figure and Axes, one per CCD
-    """
-
-    # Create the figure for the image plot
-    if width > 0 and height > 0:
-        fig = plt.figure(title, figsize=(width, height))
-    else:
-        fig = plt.figure(title)
-
-    # Define config of images
-    ny = nccd // nx if nccd % nx == 0 else nccd // nx + 1
-
-    # Create the axes
-    for ind in range(nccd):
-        if ind == 0:
-            ax0 = ax = fig.add_subplot(ny, nx, ind + 1, aspect="equal")
-            ax.set_xlim(xlo, xhi)
-            ax.set_ylim(ylo, yhi)
-            axs = [ax]
-        else:
-            ax = fig.add_subplot(
-                ny, nx, ind + 1, sharex=ax0, sharey=ax0, aspect="equal"
-            )
-            axs.append(ax)
-        ax.set_aspect("equal")
-        for tick in ax.get_yticklabels():
-            tick.set_rotation(90)
-
-    return (fig, axs)
-
-
-class ImageManager:
-    """Class to control the image animation
-
-    Basic idea is that initialising it stores all the very many inputs
-    as attributes and creates the plot returning structures containing
-    animated artists which get updated per frame. Allows re-scaling of
-    intensity levels of the images, plotting of defects and setup
-    windows and also the search box and fitted positions of any
-    profile fit targets.
-
+    After that, call ``update`` once per frame to update the artists,
+    and ``refresh`` as often as needed to keep the window responsive.
     """
 
     def __init__(
         self,
         cnams,
-        nx,
-        width,
-        height,
-        xlo,
-        xhi,
-        ylo,
-        yhi,
+        plotall,
+        ncols,
+        iset,
+        ilim,
+        region,
         cmap,
-        img_accum,
-        targ_accum,
+        figsize,
+        position,
+        memory_args,
         shbox,
         fwhm,
         beta,
@@ -1393,105 +1299,104 @@ class ImageManager:
         gain,
         thresh,
     ):
-        """Initialises the plot. Arguments:
+        """Initialises and manages the plot.
 
-          cnams : list of strings
-             CCD names to plot
+        Arguments:
 
-          nx : int
-             max number of panels in X
+        cnams : list of str
+            The names of the CCDs to plot.
 
-          width : float
-             plot width [inches]
+        plotall : bool
+            If True, plot all frames, even if they contain no data.
 
-          height : float
-             plot height [inches]
+        ncols : int
+            The number of columns in the grid of subplots
 
-          xlo : float
-             left-hand limit of region to determine percentiles and for display
+        iset : str
+            How to set the intensity scale for the images:
+                'a' for automatic min/max range
+                'p' for percentiles (set using `ilim`)
+                'd' for direct values (set using `ilim`)
 
-          xhi : float
-             right-hand limit of region to display
+        ilim : tuple[float, float] | None
+            Lower and upper limits for the intensity scaling.
 
-          ylo : float
-             lower limit of region to display
+        region : tuple[int, int, int, int] | None
+            The region to plot, values are (xmin, xmax, ymin, ymax)
+            If None, the entire CCD is displayed.
+            If iset='p', only this region is used to compute the percentiles for
+            intensity scaling.
 
-          yhi : float
-             upper limit of region to display
+        cmap : str  | None
+            Matplotlib colour map. None gives default
 
-          cmap : str  | None
-             Matplotlib colour map. None gives default
+        figsize : tuple[float, float] | None
+            The width and height of the figure, in inches.
+            If None, the default size is used.
 
+        position : tuple[int, int] | None
+            The position of the figure window on the screen, in pixels.
+            If None, the default position is used.
 
-          img_accum : list of lists
-             one list per CCD being displayed. Contains the information
-             required for the image plot. Per CCD the list should be:
-             [ccd, vmin, vmax, swindows, dfcts] or None if the CCD is
-             being skipped. swindows -- setup windows -- can be None.
-             dfcts -- defects -- can also be None. A reference to this
-             is stored internally so that changes to it outside the object
-             are reflected internally. This allows update to work without
-             arguments.
-
-          targ_accum : list of Fpars
-             one tuple per target being profile fitted, containg all
-             info needed to make plots of the fit etc. This can be
-             None if no fit was made. See Fpar.fit for what the tuples
-             contain.  A reference to this is stored internally so
-             that changes to it outside the object are reflected
-             internally. This allows update to work without arguments.
+        memory_args : tuple[str, list] | None
+            If not None, the first element is the command name and the second
+            is the list of arguments. The window geometry will be saved to the
+            command's Cline file on close, and restored on next run.
 
         shbox, fwhm, beta, method, smooth, fhbox, hmin, fwhm_min, read,
         gain, thresh are profile fitting parameters described elsewhere.
         They are sent to a cursor selection routine.
 
         """
-
-        # basic check
-        assert len(img_accum) == len(cnams)
-
-        # create figure and axes
-        self.fig, self.axs = setup_images(
-            len(cnams), nx, "CCD display", xlo, xhi, ylo, yhi, width, height
+        # create empty figure and axes
+        self.fig, self.axs = hcam.mpl.create_figure(
+            cnams=cnams,
+            ncols=ncols,
+            region=region,
+            title="CCD display",
+            figsize=figsize,
+            position=position,
         )
 
-        self.cnv = self.fig.canvas
-        self._bg = None
-        self.img_accum = img_accum
-        self.targ_accum = targ_accum
+        # initialise the animation manager with the figure
+        super().__init__(self.fig)
 
-        # nrtplot inputs
+        # setup the figure for interactive mode
+        hcam.mpl.setup_plot(self.fig, disable_shortcuts=False)
+
+        # inputs for the image plots
         self.cnams = cnams
-        self.xlo = xlo
-        self.xhi = xhi
-        self.ylo = ylo
-        self.yhi = yhi
+        self.plotall = plotall
+        self.iset = iset
+        self.ilim = ilim
+        self.region = region
         self.cmap = cmap
 
-        # list of dictionaries of artists for each image panel
-        self.img_artists = []
+        # save setup windows to detect any changes
+        self.swindows = None
 
-        # now we actually create the artists
-        for ax, cnam, content in zip(self.axs, self.cnams, self.img_accum):
-            if content is None:
-                # do nothing much other than add a placeholder
-                self.img_artists.append(None)
-            else:
-                # plot the CCD, storing references to the animated artists
-                self.img_artists.append(self._disp_ccd(ax, cnam, content))
+        # holding dicts for defect, swindow and target artists
+        self.defect_artists = {}
+        self.swindow_artists = {}
+        self.targ_artists = {}
 
-        # now for the fit targets
-        self.targ_artists = self._disp_targs()
+        # save window geometry on close
+        if memory_args:
+            def save_geometry(event):
+                imwidth, imheight, imxpos, imypos = hcam.mpl.store_window(
+                    self.fig, memory_args[0], memory_args[1],
+                )
+                print(
+                    "Image display memory updated [memory=True]:",
+                    f"imwidth={imwidth:.1f}, imheight={imheight:.1f}, "
+                    f"imxpos={imxpos}, imypos={imypos}"
+                )
+            self.fig.canvas.mpl_connect("close_event", save_geometry)
 
-        # grab the background on every draw
-        self.cid = self.cnv.mpl_connect("draw_event", self.on_draw)
-
-        # profile fitter
-        self.cselect = OntheflyCursorSelect(
+        # create the picker class and connect it to the figure
+        self.picker = PickProfit(
             self.fig,
             self.axs,
-            self.cnams,
-            img_accum,
             shbox,
             fwhm,
             beta,
@@ -1504,131 +1409,150 @@ class ImageManager:
             gain,
             thresh,
         )
+        self.fig.canvas.mpl_connect("key_press_event", self.picker._keyPressEvent)
+        print("\n(use the SpaceBar to select targets for one-off profile fits)\n")
 
-    def on_draw(self, event):
-        """Callback to register with 'draw_event'."""
-        cnv = self.cnv
-        if event is not None and event.canvas != cnv:
-            raise RuntimeError
-        self._bg = cnv.copy_from_bbox(cnv.figure.bbox)
-        self._draw_animated()
+        # open the plot
+        self.show()
 
-    def _draw_animated(self):
-        """Draws all of the animated artists for the image plot self.artists
-        is a list of dictionaries of lists ...
-
-        """
-
-        # need to know some of the details behind the dictionaries
-        # returned by mpl
-        for dartist in self.img_artists:
-
-            # dartist is a dictionary as returned by disp_ccd
-
-            if dartist is not None:
-
-                # 'ccd' has values which are all lists of artists
-                for lartist in dartist["ccd"].values():
-                    for artist in lartist:
-                        self.fig.draw_artist(artist)
-
-                # so does 'defects'
-                for lartist in dartist["defects"].values():
-                    for artist in lartist:
-                        self.fig.draw_artist(artist)
-
-                # but 'swindows' is a plain list of artists
-                for artist in dartist["swindows"]:
+    def draw_artists(self):
+        """Draw all of the animated artists."""
+        # Draw the CCD artists
+        for cnam in self.artists:
+            # each CCD has a dictionary of artists (returned by pCcd)
+            for artists in self.artists[cnam].values():
+                for artist in artists:
                     self.fig.draw_artist(artist)
 
-        # targets
-        for artist in self.targ_artists:
-            if artist is not None:
+        # Draw the defect artists (if any)
+        for cnam in self.defect_artists:
+            # each CCD has a dictionary of artists (returned by pCcdDefect)
+            for artists in self.defect_artists[cnam].values():
+                for artist in artists:
+                    self.fig.draw_artist(artist)
+
+        # Draw the setup window artists (if any)
+        for cnam in self.swindow_artists:
+            # each CCD has a list of artists (boxes)
+            for artist in self.swindow_artists[cnam]:
                 self.fig.draw_artist(artist)
 
-    def update(self):
-        """Updating routine."""
-        # update the frames used by the cursor picker
-        self.cselect.update(self.img_accum)
-        # now update / create the artists
+        # Draw the target artists (if any)
+        for ntarg in self.targ_artists:
+            # each target has a list of artists (dot, circ, sbox)
+            for artist in self.targ_artists[ntarg]:
+                self.fig.draw_artist(artist)
 
-        # first the images
-        lartists = []
-        for ax, cnam, content, artists in zip(
-            self.axs, self.cnams, self.img_accum, self.img_artists
-        ):
-            if content is None:
-                # just pass old artists through
-                lartists.append(artists)
-            else:
-                # plot the CCD, return with the updated animated artists
-                lartists.append(self._disp_ccd(ax, cnam, content, artists))
-        self.img_artists = lartists
+    def update(self, mccd, pfits=None, defects=None, swindows=None):
+        """Create or update the artists with new data.
 
-        # then the profile fit targets
-        self.targ_artists = self._disp_targs(self.targ_artists)
+        Arguments:
 
-        cnv = self.cnv
-        fig = self.fig
-        if self._bg is None:
-            self.on_draw(None)
-        else:
-            # restore the background
-            cnv.restore_region(self._bg)
-            self._draw_animated()
-            cnv.blit(fig.bbox)
-        cnv.flush_events()
+        mccd : :class:`MCCD`
+            The frame to display.
 
-    def _disp_ccd(self, ax, cnam, content, artists=None):
-        """Displays a CCD ccd, name cnam, in Axes ax.
+        pfits : dict of {int: :class:`Pfit` or None}
+            One entry per target being profile fitted, keys are target numbers.
+            Contains the Pfit class, or None if no fit was made for that target.
 
-        If "artists" is None, a dictionary will be created (see
-        disp_ccd for details). Otherwise it is assumed to be such a
-        dcitionary resulting from an earlier run and will be updated.
+        defects : :class:`MccdDefect` | None
+            Group of defects to plot on each frame, if any.
+
+        swindows : list of tuples, or None
+            List of setup windows to plot on the frame,
+            each tuple is (llxh, llyh, nxh, nyh)
 
         """
+        # Update the artists for the CCDs, defects and setup windows
+        self._update_images(mccd, defects, swindows)
 
-        if artists is None:
+        # Update the artists for the targets, if any
+        if pfits is not None:
+            self._update_targets(pfits)
 
-            # in this case we are setting up for the first time
-            artists = disp_ccd(ax, cnam, self.cmap, content, True)
+        # Refresh the display
+        self.refresh(redraw=True)
 
-            # need to re-draw to avoid irritating distorted image
-            self.cnv.draw()
+    def _update_images(self, mccd, defects, swindows=None):
+        """Create or update the CCD artists."""
+        # Update the picker with the new data
+        self.fig.canvas.flush_events()
+        self.picker.update(mccd)
 
-        else:
+        # Keep track of if new artists are created
+        new_artists = False
 
-            # unpack the new content
-            ccd, vmin, vmax, swindows, dfct = content
+        # Update CCD (and defect) artists
+        for cnam in self.cnams:
+            if not mccd[cnam].is_data() and not self.plotall:
+                # no new frame, just keep any existing artists (unless plotall is True)
+                continue
 
-            # this is the "usual" post-setup case where we just update
-            # the artists
-
-            # the CCD window data
-            mpl.pCcd(
-                ax,
-                ccd,
-                "d",
-                dlo=vmin,
-                dhi=vmax,
-                tlabel=f"CCD {cnam}",
-                cmap=self.cmap,
-                animated=True,
-                artists=artists["ccd"],
+            # get scale limits
+            vmin, vmax = hcam.mpl.get_scale_limits(
+                mccd[cnam],
+                mode=self.iset,
+                limits=self.ilim,
+                region=self.region,
             )
 
-            # the setup windows. Can change in number as well as size
-            # so delete old ones (if there are any) and re-create each
-            # time remove old setup windows
-            swins = artists["swindows"]
-            for artist in swins:
-                artist.remove()
-            artists["swindows"] = []
+            # plot the CCD
+            # pCcd will update the existing artists if they exist,
+            # otherwise it will create new ones
+            if cnam not in self.artists:
+                new_artists = True
+            self.artists[cnam] = hcam.mpl.pCcd(
+                ax=self.axs[cnam],
+                ccd=mccd[cnam],
+                vmin=vmin,
+                vmax=vmax,
+                cmap=self.cmap,
+                tlabel=f"CCD {cnam}",
+                animated=True,
+                artists=self.artists[cnam] if cnam in self.artists else None,
+            )
 
-            if swindows is not None:
+            # plot the defects, if any
+            if defects is not None and cnam in defects:
+                self.defect_artists[cnam] = hcam.mpl.pCcdDefect(
+                    self.axs[cnam],
+                    defects[cnam],
+                    animated=True,
+                    artists=(
+                        self.defect_artists[cnam]
+                        if cnam in self.defect_artists
+                        else None
+                    ),
+                )
 
-                # draw new ones, keeping refs to objects for next time
-                swins = []
+        if new_artists:
+            # In this case we are setting up for the first time
+            # We need to set the layout and re-draw to avoid irritating distorted images
+            self.fig.tight_layout()
+            self.fig.canvas.draw()
+
+        # update swindow artists
+        for cnam in self.cnams:
+            # The setup windows can change in number as well as size.
+            # We only need to update the artists if the windows have changed.
+            # Note we still do this even if ccd.is_data() is False,
+            # because we want to update the windows even on a frame that is skipped,
+            # which is why this is a separate loop.
+            ax = self.axs[cnam]
+            if swindows is None or self.swindows != swindows:
+                # the windows have changed (or been removed)
+                # delete any existing artists
+                if cnam in self.swindow_artists:
+                    for artist in self.swindow_artists[cnam]:
+                        artist.remove()
+                    del self.swindow_artists[cnam]
+
+            if swindows is None:
+                # no windows to plot
+                pass
+            elif cnam not in self.swindow_artists or self.swindows != swindows:
+                # first time, or the windows have changed, so create new artists
+                sartists = []
                 for llxh, llyh, nxh, nyh in swindows:
                     (box,) = ax.plot(
                         [
@@ -1646,254 +1570,194 @@ class ImageManager:
                             llyh - 0.5,
                         ],
                         "--",
-                        color=COL_SETUP,
+                        color=hcam.mpl.Params["setup.box.col"],
                         animated=True,
                     )
-                    swins.append(box)
-                artists["swindows"] = swins
+                    sartists.append(box)
+                self.swindow_artists[cnam] = sartists
 
-        return artists
+        # save the current windows for comparison next time
+        self.swindows = swindows
 
-    def _disp_targs(self, artists=None):
-        """Displays target as (a) a search box and (b) a circle of radius
-        equal to the FWHM and a dot for the target.
+    def _update_targets(self, pfits):
+        """Create or update the target artists."""
+        for ntarg, pfit in pfits.items():
+            if pfit is None:
+                # No fit for this target, so nothing to create / update
+                # TODO: Maybe if we already have artists for this target we should
+                #       mark it red, like in ftargets?
+                continue
 
-        If "artists" is None, a list will be created and
-        returned containing the animated artists.
-        Otherwise it is assumed to be such a list resulting from an
-        earlier run and will be updated.
+            if ntarg not in self.targ_artists:
+                # First time, create the new artists
+                # Each target has three artists:
+                #     - a dot for the target position
+                #     - a circle of radius equal to the FWHM
+                #     - a search box
+                self.targ_artists[ntarg] = pfit.plot(self.axs[pfit.cnam], True)
+            else:
+                # Old artists exist, so we need to update them with the new data
+                dot, circ, sbox = self.targ_artists[ntarg]
+                # set_data must take a sequence from MPL 3.9
+                dot.set_data((pfit.x,), (pfit.y,))
+                circ.set_center((pfit.x, pfit.y))
+                circ.set_radius(pfit.fwhm)
+                xlo, xhi, ylo, yhi = pfit.region()
+                sbox.set_data([xlo, xhi, xhi, xlo, xlo], [ylo, ylo, yhi, yhi, ylo])
+                self.targ_artists[ntarg] = (dot, circ, sbox)
+
+    def get_ilim(self, cnam):
+        """Returns the current intensity limits for the specified CCD."""
+        if self.artists[cnam] is None:
+            return None
+        imgs = self.axs[cnam].get_images()
+        return imgs[0].get_clim()  # for the first window, but should be the same
+
+
+class FwhmManager(hcam.mpl.AnimationManager):
+    """Class to start and control the FWHM history animation."""
+
+
+    def __init__(self, xlo, xhi, fwmax, figsize=None, position=None, memory_args=None):
+        """
+        Initialises the FWHM history plot.
+
+        Arguments:
+
+        xlo : float
+            left-hand X -limit (inital) for plot
+
+        xhi : float
+            right-hand X -limit (inital) for plot
+
+        fwmax : float
+            maximum height for FWHM plot in pixels
+
+        figsize : tuple[float, float] | None
+            The width and height of the figure, in inches.
+            If None, the default size is used.
+
+        position : tuple[int, int] | None
+            The position of the figure window on the screen, in pixels.
+            If None, the default position is used.
+
+        memory_args : tuple[str, list] | None
+            If not None, the first element is the command name and the second
+            is the list of arguments. The window geometry will be saved to the
+            command's Cline file on close, and restored on next run.
 
         """
-
-        if self.targ_accum is None:
-            return []
-
-        # mapping from CCD name to axes
-        ccd2axes = dict(zip(self.cnams, self.axs))
-
-        if artists is None:
-
-            artists = []
-            for ntarg, fpar in enumerate(self.targ_accum):
-                if fpar is not None:
-                    ax = ccd2axes[fpar.cnam]
-                    artists += fpar.plot(ax, True)
-                else:
-                    artists += [None, None, None]
-
-            # re-draw
-            self.cnv.draw()
-
-        else:
-
-            for ntarg, fpar in enumerate(self.targ_accum):
-                if fpar is not None:
-                    if artists[3 * ntarg] is None:
-                        # The artists have yet to be made
-                        ax = ccd2axes[fpar.cnam]
-                        artists[3 * ntarg : 3 * ntarg + 3] = fpar.plot(ax, True)
-                    else:
-                        # they exist already and need updating
-                        dot, circ, sbox = artists[3 * ntarg : 3 * ntarg + 3]
-                        # set_data must take a sequence from MPL 3.9
-                        dot.set_data((fpar.x,), (fpar.y,))
-                        circ.set_center((fpar.x, fpar.y))
-                        circ.set_radius(fpar.fwhm)
-                        xlo, xhi, ylo, yhi = fpar.region()
-                        sbox.set_data(
-                            [xlo, xhi, xhi, xlo, xlo], [ylo, ylo, yhi, yhi, ylo]
-                        )
-
-        return artists
-
-
-def disp_ccd(ax, cnam, cmap, content, animated):
-    """Displays a CCD ccd, name cnam, in Axes ax.
-
-    If used for movie-style display, set animated=True.
-
-    Returns dictionary of artists with keys:
-
-      'ccd' : dictionary as returned by pCcd
-      'defects' : dictionary as returned by pCcdDefect. Can be just {}
-      'swindows' : list of Artists, can be just []
-
-    """
-
-    # unpack the new content
-    ccd, vmin, vmax, swindows, dfct = content
-
-    artists = {}
-
-    # plot the ccd
-    artists["ccd"] = mpl.pCcd(
-        ax,
-        ccd,
-        "d",
-        dlo=vmin,
-        dhi=vmax,
-        tlabel=f"CCD {cnam}",
-        cmap=cmap,
-        animated=animated,
-    )[2]
-
-    artists["defects"] = mpl.pCcdDefect(ax, dfct, animated)
-
-    # plot setup windows
-    if swindows is None:
-        swins = []
-    else:
-        swins = []
-        for llxh, llyh, nxh, nyh in swindows:
-            (box,) = ax.plot(
-                [
-                    llxh - 0.5,
-                    llxh + nxh - 0.5,
-                    llxh + nxh - 0.5,
-                    llxh - 0.5,
-                    llxh - 0.5,
-                ],
-                [
-                    llyh - 0.5,
-                    llyh - 0.5,
-                    llyh + nyh - 0.5,
-                    llyh + nyh - 0.5,
-                    llyh - 0.5,
-                ],
-                "--",
-                color=COL_SETUP,
-                animated=animated,
-            )
-            swins.append(box)
-    artists["swindows"] = swins
-    return artists
-
-
-class FwhmManager:
-    """Class to start and control the FWHM history animation"""
-
-    def __init__(self, accum, xlo, xhi, fwmax, width, height):
-        """
-        Initialises the FWHM history plot. Arguments:
-
-          accum : list of of tuples
-             the lists consists of a sequence of tuples with the frame number
-             and results for all targets (nframe, pfits), with pfits a seies
-             of fpar objects (can be None if no fit made)
-
-          xlo : float
-             left-hand X -limit (inital) for plot
-
-          xhi : float
-             right-hand X -limit (inital) for plot
-
-          fwmax : float
-             maximum height for FWHM plot in pixels
-
-          width : float
-             plot width [inches]
-
-          height : float
-             plot height [inches]
-
-        """
-
-        self.accum = accum
-
-        # Create the figure
-        if width > 0 and height > 0:
-            self.fig = plt.figure("FWHM vs frame number", figsize=(width, height))
-        else:
-            self.fig = plt.figure("FWHM vs frame number")
-
-        self.cnv = self.fig.canvas
+        # create empty figure and axes
+        # note the axes have animated=True for updating the x-range
+        self.fig = plt.figure()
+        self.fig.canvas.manager.set_window_title("FWHM vs frame number")
+        if figsize is not None and figsize[0] > 0 and figsize[1] > 0:
+            self.fig.set_size_inches(figsize)
+        if position is not None:
+            hcam.mpl.set_window_position(self.fig, position[0], position[1])
         self.ax = self.fig.add_subplot(animated=True)
-        self._bg = None
 
-        # nrtplot inputs
+        # initialise the animation manager with the figure
+        super().__init__(self.fig)
+
+        # set axis limits
         self.fwmax = fwmax
-
-        # derived
         self.xlo = xlo
         self.xhi = xhi
         self.ylo = 0
         self.yhi = fwmax
-
         self.ax.set_xlim(self.xlo, self.xhi)
         self.ax.set_ylim(self.ylo, self.yhi)
+
+        # plot formatting
         self.ax.set_xlabel("Frame number")
         self.ax.set_ylabel("FWHM [unbinned pixels]")
 
-        # Now plot and create artists for each FWHM plot
-        self.fwhm_artists = []
-        for ntarg, (xs, ys) in enumerate(self.accum):
-            (fwhm,) = self.ax.plot(xs, ys, animated=True, label=f"{ntarg+1}")
-            self.fwhm_artists.append(fwhm)
-        self.ax.legend()
-        #        self.cnv.draw()
+        # save window geometry on close
+        if memory_args:
+            def save_geometry(event):
+                fwwidth, fwheight, fwxpos, fwypos = hcam.mpl.store_window(
+                    self.fig, memory_args[0], memory_args[1], prefix="fw",
+                )
+                print(
+                    "FWHM display memory updated [memory=True]:",
+                    f"fwwidth={fwwidth:.1f}, fwheight={fwheight:.1f}, "
+                    f"fwxpos={fwxpos}, fwypos={fwypos}"
+                )
+            self.fig.canvas.mpl_connect("close_event", save_geometry)
 
-        # grab the background on every draw
-        self.cid = self.cnv.mpl_connect("draw_event", self.on_draw)
+        # open the plot
+        self.show()
 
-    def on_draw(self, event):
-        """Callback to register with 'draw_event'."""
-        cnv = self.cnv
-        if event is not None and event.canvas != cnv:
-            raise RuntimeError
-        self._bg = cnv.copy_from_bbox(cnv.figure.bbox)
-        self._draw_animated()
-
-    def _draw_animated(self):
-        # draw all of the animated artists. NB draw
-        # Axes before the lines if you want to see anything!
+    def draw_artists(self):
+        """Draw all of the animated artists."""
+        # Draw the axes (needed to update the x-axis limits)
         self.fig.draw_artist(self.ax)
 
-        for artist in self.fwhm_artists:
-            if artist is not None:
-                self.fig.draw_artist(artist)
+        # Draw the artists
+        for artist in self.artists.values():
+            self.fig.draw_artist(artist)
 
-    def update(self):
-        """updating routine. Uses current value of self.accum which
-        should be a list of Fpar objects for each target.
+    def update(self, fwhm_data):
+        """Create or update the artists with new data.
+
+        Arguments:
+
+        fwhm_data : dict[int, tuple[deque[float], deque[float]]]
+            dict of FWHM data for each target
+            keys are target numbers, values are tuples of (frame numbers, FWHMs)
+            when the deques are full, the oldest data is dropped from the left
 
         """
-
+        new_artists = False
         xmax = None
-        for ntarg, (xs, ys) in enumerate(self.accum):
-            self.fwhm_artists[ntarg].set_data(xs, ys)
+        for ntarg, (xs, ys) in fwhm_data.items():
+            if ntarg not in self.artists:
+                # First time, create the new artists
+                (artist,) = self.ax.plot(xs, ys, animated=True, label=f"{ntarg}")
+                self.artists[ntarg] = artist
+                new_artists = True
+
+            else:
+                # Update existing artists
+                self.artists[ntarg].set_data(xs, ys)
+
+            # Keep track of the maximum x value,
+            # so we can adjust the x-axis limits if needed
             if len(xs):
                 xmax = max(xs) if xmax is None else max(xmax, max(xs))
 
-        if xmax > self.xhi - 1:
+        # Add the legend only on the first update with new lines
+        if new_artists:
+            self.ax.legend()
+
+        if xmax is not None and xmax > self.xhi - 1:
             # update axes limits
             xadd = xmax - self.xhi + 1
             self.xlo += xadd
             self.xhi += xadd
             self.ax.set_xlim(self.xlo, self.xhi)
+            # crop out points outside of the buffer
+            # note the deques should drop data automatically,
+            # but if some frames are skipped or have failed fits then there might still
+            # be older items
+            for ntarg, (xs, ys) in fwhm_data.items():
+                while len(xs) and xs[0] <= self.xlo:
+                    xs.popleft()
+                    ys.popleft()
 
-        cnv = self.cnv
-        fig = self.fig
-        if self._bg is None:
-            self.on_draw(None)
-        else:
-            # restore the background
-            cnv.restore_region(self._bg)
-            self._draw_animated()
-            cnv.blit(fig.bbox)
-        cnv.flush_events()
+        # Finally, refresh the display
+        self.refresh(redraw=True)
 
 
-class ProfitCursorSelect:
-    """
-    Selection of targets to profile fit for animation
-    """
+class PickProfitTargets:
+    """Class to pick targets for ongoing profile fitting."""
 
     def __init__(
         self,
+        mccd,
         fig,
         axs,
-        ccds,
-        img_accum,
         shbox,
         fwhm,
         beta,
@@ -1906,17 +1770,15 @@ class ProfitCursorSelect:
         gain,
         thresh,
     ):
-        """
-        fig : the Figure
-        axs : the Axes, one per CCD
-        img_accum : image content data
-        shbox : falf width search box
-        """
+        # image content data
+        self.mccd = mccd
 
-        self.cnv = fig.canvas
+        # figure and axes
+        self.fig = fig
         self.axs = axs
-        self.ccds = ccds
-        self.img_accum = img_accum
+        self.axnams = {ax: cnam for cnam, ax in axs.items()}  # reverse for events
+
+        # fitting params
         self.shbox = shbox
         self.fwhm = fwhm
         self.beta = beta
@@ -1931,77 +1793,70 @@ class ProfitCursorSelect:
 
         # accumulating target list
         self.targets = []
-        self.ntarg = 0
-        print(
-            "\nUse the SpaceBar to select targets for profile fitting; q(uit) to exit selection and start animation"
-        )
-        self.kp = self.cnv.mpl_connect("key_press_event", self._keyPressEvent)
 
     def _keyPressEvent(self, event):
         """
         Where stuff is done
         """
+        if event.key == "q":
+            plt.close()
+            print(f"Selected {len(self.targets)} target(s) for profile fitting")
+            return
 
         if event.key == " " and event.inaxes is not None:
+            # clicked inside an Axes
+            ax = event.inaxes
 
-            for ax, cnam, content in zip(self.axs, self.ccds, self.img_accum):
+            # extract the CCD
+            cnam = self.axnams[ax]
+            ccd = self.mccd[cnam]
 
-                # search to identify the CCD
-                if event.inaxes == ax:
+            # check that the position is inside a window
+            x, y = event.xdata, event.ydata
+            wnam = ccd.inside(x, y, 2)
 
-                    # clicked inside an Axes
-                    x, y = event.xdata, event.ydata
-
-                    # extract the CCD
-                    ccd = content[0]
-
-                    # check that the position is inside a window
-                    wnam = ccd.inside(x, y, 2)
-
-                    if wnam is not None:
-                        # store the position, Window label, target
-                        # number, box size fwhm, beta
-                        fpar = Fpar(cnam, wnam, x, y, self.shbox, self.fwhm, self.beta)
-                        results, message = fpar.fit(
-                            ccd,
-                            self.method,
-                            self.smooth,
-                            self.fhbox,
-                            self.hmin,
-                            self.fwhm_min,
-                            self.read,
-                            self.gain,
-                            self.thresh,
-                        )
-                        if results is not None:
-                            # fitted OK
-                            self.ntarg += 1
-                            self.targets.append(fpar)
-                            print(
-                                f"\n   target {self.ntarg} added at initial x,y = "
-                                f"{x:.2f}, {y:.2f} in CCD {cnam}, window {wnam}, refined by fit with results:"
-                            )
-                            print(f"   {message}")
-                            fpar.plot(ax)
-                            self.cnv.draw()
-                        else:
-                            print(
-                                f"\n   ** fit failed for position x,y = {x:.2f}, {y:.2f} in CCD {cnam}, window {wnam}; no new target added"
-                            )
-                            print(f"   ** fit message = {message}")
+            if wnam is not None:
+                # store the position, Window label, target
+                # number, box size fwhm, beta
+                pfit = Pfit(cnam, wnam, x, y, self.shbox, self.fwhm, self.beta)
+                results, message = pfit.fit(
+                    ccd,
+                    self.method,
+                    self.smooth,
+                    self.fhbox,
+                    self.hmin,
+                    self.fwhm_min,
+                    self.read,
+                    self.gain,
+                    self.thresh,
+                )
+                if results is not None:
+                    # fitted OK
+                    self.targets.append(pfit)
+                    print(
+                        f"  Target {len(self.targets)} added "
+                        f"at initial x,y = {x:.2f}, {y:.2f} "
+                        f"in CCD {cnam}, window {wnam}, "
+                        "refined by fit with results:"
+                    )
+                    print(f"    {message}")
+                    pfit.plot(ax)
+                    self.fig.canvas.draw()
+                else:
+                    print(
+                        f"  ** fit failed for position x,y = {x:.2f}, {y:.2f} "
+                        f"in CCD {cnam}, window {wnam}; no new target added"
+                    )
+                    print(f"  ** fit message = {message}")
 
 
-class OntheflyCursorSelect:
-    """
-    Selection of targets for on-the-fly fits
-    """
+class PickProfit:
+    """Class to pick targets for on-the-fly profile fitting."""
 
     def __init__(
         self,
         fig,
         axs,
-        ccds,
-        img_accum,
         shbox,
         fwhm,
         beta,
@@ -2014,20 +1869,15 @@ class OntheflyCursorSelect:
         gain,
         thresh,
     ):
-        """
-        fig : the Figure
-        axs : the Axes, one per CCD
-        img_accum : image content data
-        shbox : falf width search box
-        """
-
-        self.cnv = fig.canvas
+        # figure and axes
+        self.fig = fig
         self.axs = axs
-        self.ccds = ccds
-        self.img_accum_old = None
-        # have to copy here to avoid reference-passing auto-updating
-        # the images because we have to work one frame behind
-        self.img_accum = img_accum.copy()
+        self.axnams = {ax: cnam for cnam, ax in axs.items()}  # reverse for events
+
+        # image content data
+        self.mccd = {}  # set by update()
+
+        # fitting params
         self.shbox = shbox
         self.fwhm = fwhm
         self.beta = beta
@@ -2040,83 +1890,67 @@ class OntheflyCursorSelect:
         self.gain = gain
         self.thresh = thresh
 
-        print("\n(use the SpaceBar to select targets for one-off profile fits)\n")
-        self.kp = self.cnv.mpl_connect("key_press_event", self._keyPressEvent)
+    def update(self, mccd):
+        """Takes a snapshot of the MCCD currently on display.
 
-    def update(self, img_accum):
-        self.img_accum_old = self.img_accum
-        self.img_accum = img_accum.copy()
+        This is needed to update the internal data used when fitting from a live plot.
+        """
+        self.mccd = mccd
 
     def _keyPressEvent(self, event):
         """
         Where stuff is done
         """
 
-        if (
-            event.key == " "
-            and event.inaxes is not None
-            and self.img_accum_old is not None
-        ):
+        if event.key == " " and event.inaxes is not None:
+            # clicked inside an Axes
+            ax = event.inaxes
 
-            for ax, cnam, content in zip(self.axs, self.ccds, self.img_accum_old):
+            # extract the CCD
+            cnam = self.axnams[ax]
+            if cnam not in self.mccd or not self.mccd[cnam].is_data():
+                # nothing to fit
+                return
 
-                if event.inaxes == ax:
+            # check that the position is inside a window
+            x, y = event.xdata, event.ydata
+            wnam = self.mccd[cnam].inside(x, y, 2)
 
-                    # clicked inside an Axes
-                    x, y = event.xdata, event.ydata
-
-                    # extract the CCD
-                    ccd = content[0]
-
-                    # check that the position is inside a window
-                    wnam = ccd.inside(x, y, 2)
-
-                    if wnam is not None:
-                        # store the position, Window label, target number,
-                        # box size fwhm, beta
-                        fpar = Fpar(cnam, wnam, x, y, self.shbox, self.fwhm, self.beta)
-                        results, message = fpar.fit(
-                            ccd,
-                            self.method,
-                            self.smooth,
-                            self.fhbox,
-                            self.hmin,
-                            self.fwhm_min,
-                            self.read,
-                            self.gain,
-                            self.thresh,
-                        )
-                        if results is not None:
-                            # fitted OK
-                            print(
-                                f"   profile fit with initial x,y = "
-                                f"{x:.2f}, {y:.2f} in CCD {cnam}, window {wnam}, [applies to previous frame]:"
-                            )
-                            print(f"   {message}\n")
-                        else:
-                            print(
-                                f"\n   ** fit failed at position x,y = {x:.2f}, {y:.2f} in CCD {cnam}, window {wnam}"
-                            )
-                            print(f"   ** fit message = {message}\n")
-
-    def _onpress(self, event):
-        self.press = True
-
-    def _onmove(self, event):
-        if self.press:
-            self.move = True
-
-    def _onrelease(self, event):
-        # only call onclick in special circumstances
-        if self.press and not self.move:
-            self._onclick(event)
-        self.press = False
-        self.move = False
+            if wnam is not None:
+                # store the position, Window label, target number,
+                # box size fwhm, beta
+                pfit = Pfit(cnam, wnam, x, y, self.shbox, self.fwhm, self.beta)
+                results, message = pfit.fit(
+                    self.mccd[cnam],
+                    self.method,
+                    self.smooth,
+                    self.fhbox,
+                    self.hmin,
+                    self.fwhm_min,
+                    self.read,
+                    self.gain,
+                    self.thresh,
+                )
+                if results is not None:
+                    # fitted OK
+                    print(
+                        f"   profile fit with initial x,y = {x:.2f}, {y:.2f} "
+                        f"in CCD {cnam}, window {wnam}:"
+                    )
+                    print(f"   {message}\n")
+                else:
+                    print(
+                        f"\n   ** fit failed at position x,y = {x:.2f}, {y:.2f} "
+                        f"in CCD {cnam}, window {wnam}"
+                    )
+                    print(f"   ** fit message = {message}\n")
 
 
-class Fpar:
-    """Class for representing a target for profile fits. Stores
-    the CCD name and window name where it is located."""
+class Pfit:
+    """Class for representing a target for profile fitting.
+
+    Stores the CCD name and window name where it is located.
+    """
 
     def __init__(self, cnam, wnam, x, y, shbox, fwhm, beta):
         """
@@ -2142,7 +1976,7 @@ class Fpar:
         )
 
     def plot(self, ax, animated=False):
-        """Plots the Fpar as a search box plus and a circle of radius FWHM and
+        """Plots the Pfit as a search box plus and a circle of radius FWHM and
         a dot for target. Returns with a list of three artists. The
         artists can be animated if they are be updated.
         """
@@ -2163,12 +1997,22 @@ class Fpar:
         return (dot, circ, sbox)
 
     def fit(self, ccd, method, smooth, fhbox, hmin, fwhm_min, read, gain, thresh):
-        """Carries out a fit when passed a CCD. If successful,
-        x, y, fwhm and beta will be altered but the centre
-        of the search region will be unchanged.
+        """Carries out a fit when passed a CCD.
 
-        Returns (results, message) where results = (self, fradii, fdata, fok, vmin, vmax, r, f)
-        if successful, None if not. "message" is a string summarising the result.
+        If successful, self.x, self.y, self.fwhm and self.beta will be altered,
+        but the centre of the search region will be unchanged.
+
+        Returns:
+            (results, message) if successful, None if not.
+            "results" is a list of:
+                - fradii
+                - fdata
+                - fok
+                - vmin
+                - vmax
+                - r
+                - f
+            "message" is a string summarising the result.
 
         """
 
@@ -2275,74 +2119,43 @@ class Fpar:
                 else:
                     message += f', failed to measure "read"; used value = {read1}'
 
-            if peak > hmin and ccd[self.wnam].distance(x, y) > 1:
-                # update some initial parameters for next time
-                if method == "g":
-                    self.x, self.y, self.fwhm = x, y, fwhm
-                elif method == "m":
-                    self.x, self.y, self.fwhm, self.beta = x, y, fwhm, beta
-
-                # values vs radial distance, plot range
-                ok = sigma > 0
-                R = np.sqrt((X - x) ** 2 + (Y - y) ** 2)
-                vmin = min(sky, sky + height, fwind.min())
-                vmax = max(sky, sky + height, fwind.max())
-                extent = vmax - vmin
-                vmin -= 0.05 * extent
-                vmax += 0.05 * extent
-
-                # line fit
-                r = np.linspace(0, R.max(), 400)
-                if method == "g":
-                    alpha = 4 * np.log(2.0) / fwhm**2
-                    f = sky + height * np.exp(-alpha * r**2)
-                elif method == "m":
-                    alpha = 4 * (2 ** (1 / beta) - 1) / fwhm**2
-                    f = sky + height / (1 + alpha * r**2) ** beta
-
-                # save the Fpar, radii, data, flags, plot range, fit x & y
-                results = (self, R.flat, fwind.data.flat, ok.flat, vmin, vmax, r, f)
-
-            else:
-                results = None
+            if peak < hmin or ccd[self.wnam].distance(x, y) <= 1:
                 message += "\n*** below detection threshold. Parameters unchanged."
+                return (None, message)
+
+            # update some initial parameters for next time
+            if method == "g":
+                self.x, self.y, self.fwhm = x, y, fwhm
+            elif method == "m":
+                self.x, self.y, self.fwhm, self.beta = x, y, fwhm, beta
+
+            # values vs radial distance, plot range
+            ok = sigma > 0
+            R = np.sqrt((X - x) ** 2 + (Y - y) ** 2)
+            vmin = min(sky, sky + height, fwind.min())
+            vmax = max(sky, sky + height, fwind.max())
+            extent = vmax - vmin
+            vmin -= 0.05 * extent
+            vmax += 0.05 * extent
+
+            # line fit
+            r = np.linspace(0, R.max(), 400)
+            if method == "g":
+                alpha = 4 * np.log(2.0) / fwhm**2
+                f = sky + height * np.exp(-alpha * r**2)
+            elif method == "m":
+                alpha = 4 * (2 ** (1 / beta) - 1) / fwhm**2
+                f = sky + height / (1 + alpha * r**2) ** beta
+
+            # return the fit results
+            results = (R.flat, fwind.data.flat, ok.flat, vmin, vmax, r, f)
+            return (results, message)
 
         except hcam.HipercamError as err:
-            results = None
             message = f"fit failed: {err}"
-
-        return (results, message)
+            return (None, message)
 
     def update_sbox(self):
         """Moves centre of box to match target position"""
         self.x_cbox = self.x
         self.y_cbox = self.y
-
-
-def prof_fit(
-    ccds, targets, img_accum, method, smooth, fhbox, hmin, fwhm_min, read, gain, thresh
-):
-    """Carries out profile fitting over all targets. Returns container accumulating x,y lists for plotting
-    the FWHM vs frame for each target.
-
-    """
-
-    # first a mapping from CCD name to the image content
-    img_map = dict(zip(ccds, img_accum))
-
-    # container for results
-    pfits = len(targets) * [None]
-
-    for ntarg, fpar in enumerate(targets):
-        # carry out fits. Nothing happens if the CCD has not been
-        # updated [content = None]
-        content = img_map[fpar.cnam]
-        if content is not None:
-            ccd = content[0]
-            results, message = fpar.fit(
-                ccd, method, smooth, fhbox, hmin, fwhm_min, read, gain, thresh
-            )
-            print(f" target {ntarg+1}, {message}")
-            pfits[ntarg] = results
-
-    return pfits

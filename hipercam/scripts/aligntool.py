@@ -1,29 +1,25 @@
 #!/usr/bin/env python
-from __future__ import division
-from __future__ import print_function
-import sys
-import time
+from __future__ import division, print_function
+
 import os
+import time
+from contextlib import suppress
 
 import matplotlib.pyplot as plt
-from matplotlib.ticker import NullFormatter
 import numpy as np
-from numpy.lib import recfunctions
-from sklearn.cluster import KMeans
 import scipy.interpolate as interpolate
 import scipy.spatial as sp
-import sep
-from astropy.stats import gaussian_fwhm_to_sigma, sigma_clip
-from astropy.convolution import Gaussian2DKernel
-
-from trm.pgplot import *
+from astropy.stats import sigma_clip
+from astropy.time import Time
+from matplotlib.ticker import NullFormatter
+from sklearn.cluster import KMeans
 from trm import cline
-from trm.cline import Cline
 
 import hipercam as hcam
 from hipercam import spooler
-from hipercam.extraction import findStars
 from hipercam.ccd import crop_calib_frame_to
+from hipercam.cline import Cline
+from hipercam.extraction import findStars
 from hipercam.instruments import available_instruments
 
 __all__ = [
@@ -101,106 +97,10 @@ def matchSpots(x, y, xref, yref):
     )
 
 
-def displayFWHM(xpos, ypos, xref, yref, fwhm, peak, fix_fwhm_scale=False, bins=20):
-
-    mask = ~sigma_clip(peak).mask
-    if len(mask) > 0 and len(mask) == len(xpos):
-        xpos = xpos[mask]
-        ypos = ypos[mask]
-        fwhm = fwhm[mask]
-        peak = peak[mask]
-
-    # remove correlation between flux and spot fwhm
-    fitOK = True
-    try:
-        f = np.poly1d(np.polyfit(peak, fwhm, 1))
-        meanF = np.mean(f(peak))
-        fwhm_prime = fwhm - f(peak) + meanF
-    except:
-        fitOK = False
-
-    imageOK = True
-    try:
-        xi = np.linspace(xpos.min(), xpos.max(), bins)
-        yi = np.linspace(ypos.min(), ypos.max(), bins)
-        xx, yy = np.meshgrid(xi, yi)
-        func = interpolate.Rbf(xpos, ypos, fwhm_prime, function="quintic")
-        image = func(xx, yy)
-    except:
-        imageOK = False
-
-    # definitions for the axes
-    left, width = 0.05, 0.38
-    bottom, height = 0.1, 0.5
-    right = left + width + 0.02
-    left_h = right + width + 0.02
-    bottom_h = bottom + height + 0.02
-
-    rect_im = [right, bottom, width, height]
-    rect_xcut = [right, bottom_h, width, 0.2]
-    rect_ycut = [left_h, bottom, 0.1, height]
-    rect_pos = [left, bottom, width, height]
-    rect_corr = [left, bottom_h + 0.1, width, 0.1]
-
-    axIm = plt.axes(rect_im)
-    axX = plt.axes(rect_xcut)
-    axY = plt.axes(rect_ycut)
-    axPos = plt.axes(rect_pos, sharex=axIm, sharey=axIm)
-    axCorr = plt.axes(rect_corr)
-
-    nullfmt = NullFormatter()
-    axY.yaxis.set_major_formatter(nullfmt)
-    axX.xaxis.set_major_formatter(nullfmt)
-    axX.yaxis.set_label_position("right")
-    axX.yaxis.tick_right()
-
-    if imageOK:
-        axIm.pcolormesh(xx, yy, image, cmap="magma")
-    axX.plot(xpos, fwhm, "r.")
-    axY.plot(fwhm, ypos, "r.")
-    if fitOK:
-        axX.plot(xpos, fwhm_prime, "b+")
-        axY.plot(fwhm_prime, ypos, "b+")
-        axCorr.plot(peak, fwhm, "r.")
-        idx = np.argsort(peak)
-        axCorr.plot(peak[idx], f(peak[idx]), "b--")
-
-    axPos.plot(xpos, ypos, "r.")
-    axPos.plot(xref, yref, "b+", alpha=0.5)
-
-    axPos.set_xlabel("x")
-    axPos.set_ylabel("y")
-    axIm.set_xlabel("x")
-    axX.set_ylabel("FWHM")
-    axY.set_xlabel("FWHM")
-    if fix_fwhm_scale:
-        axY.set_xlim(1.9, 2.8)
-        axX.set_ylim(1.9, 2.8)
-    theta, offset = matchSpots(xpos, ypos, xref, yref)
-    xoff, yoff = offset
-    textstr = r"$\theta = %.2f$; $\mathrm{xoff}=%.1f$, $\mathrm{yoff}=%.1f$" % (
-        theta,
-        xoff,
-        yoff,
-    )
-    props = dict(boxstyle="round", facecolor="wheat", alpha=0.5)
-    axPos.text(
-        left,
-        1.02,
-        textstr,
-        horizontalalignment="left",
-        verticalalignment="bottom",
-        bbox=props,
-        fontsize=10,
-        transform=axPos.transAxes,
-    )
-
-
-def measureSpots(mccd, ccdname, thresh, use_hfd=True):
+def measureSpots(ccd, thresh, use_hfd=True):
     """
     Detect spots in all windows of a ccd.
     """
-    ccd = mccd[ccdname]
     objects = np.concatenate(
         [findStars(wind, thresh, 3) for (wname, wind) in ccd.items()]
     )
@@ -298,17 +198,46 @@ def aligntool(args=None):
            Any instruments installed via plugins can be used as a source by
            specifying either ``<instrument>:local`` or ``<instrument>:server``.
 
-        device  : (string) [hidden]
-          Plot device. PGPLOT is used so this should be a PGPLOT-style name,
-          e.g. '/xs', '1/xs' etc. At the moment only ones ending /xs are
-          supported.
+        cmap : str [hidden]
+           The matplotlib colour map to use. "Greys" gives the usual greyscale.
+           "none" will give whatever the current default is. Many other choices:
+           "viridis", "jet", "hot", "Oranges", etc. Enter an invalid one and
+           the program will fail but return a huge list of possibles in the
+           process. Note that some will not work well with the colours used
+           to plot annotations.
 
-        width   : (float) [hidden]
-           plot width (inches). Set = 0 to let the program choose.
+        imwidth : float [hidden]
+           image display plot width in inches
+           (0 for default, and note that this will also set the height to its default)
 
-        height  : (float) [hidden]
-           plot height (inches). Set = 0 to let the program choose. BOTH width
-           AND height must be non-zero to have any effect
+        imheight : float [hidden]
+           image display plot height in inches
+           (0 for default, and note that this will also set the height to its default)
+
+        imxpos : int [hidden]
+            image display plot X position in pixels
+
+        imypos : int [hidden]
+            image display plot Y position in pixels
+
+        fwwidth : float [hidden]
+           FWHM display plot width in inches
+           (0 for default, and note that this will also set the height to its default)
+
+        fwheight : float [hidden]
+           FWHM display plot height in inches
+           (0 for default, and note that this will also set the height to its default)
+
+        fwxpos : int [hidden]
+            FWHM display plot X position in pixels
+
+        fwypos : int [hidden]
+            FWHM display plot Y position in pixels
+
+        memory : bool [hidden]
+            stores the plot display dimensions (width, height) and position
+            (xpos, ypos) at the end as defaults for next time.
+            This helps if you are repeatedly re-starting the script.
 
         run     : (string) [if source == 's' or 'l']
            run number to access, e.g. 'run034'
@@ -326,8 +255,18 @@ def aligntool(args=None):
         tmax    : (float) [if source == 's'; hidden]
            maximum time to wait between attempts to find a new exposure, seconds.
 
-        pause   : (float) [hidden]
-           seconds to pause between frames (defaults to 0)
+        pause : float [hidden]
+           seconds to pause between frames (defaults to 0). This is in addition
+           to any time taken per frame to read and display it, so is just to slow
+           things not to set an exact rate.
+
+        tupdate : float [hidden]
+           target number of seconds between plot updates. This is to
+           make the plots more responsive and get round issues with
+           plots freezing until the next frame comes through which can
+           be especially annoying with virtual desktops. Experiments
+           with ULTRACAM@NTT indicated 0.2 to 0.6 secs or so works OK.
+           Main impact seems to be on drpc CPU.
 
         ccd     : (string)
            CCD to measure aligment of.
@@ -371,9 +310,16 @@ def aligntool(args=None):
         cl.register("thresh", Cline.LOCAL, Cline.PROMPT)
         cl.register("small_spots", Cline.LOCAL, Cline.HIDE)
         cl.register("source", Cline.LOCAL, Cline.HIDE)
-        cl.register("device", Cline.LOCAL, Cline.HIDE)
-        cl.register("width", Cline.LOCAL, Cline.HIDE)
-        cl.register("height", Cline.LOCAL, Cline.HIDE)
+        cl.register("cmap", Cline.LOCAL, Cline.HIDE)
+        cl.register("imwidth", Cline.LOCAL, Cline.HIDE)
+        cl.register("imheight", Cline.LOCAL, Cline.HIDE)
+        cl.register("imxpos", Cline.LOCAL, Cline.HIDE)
+        cl.register("imypos", Cline.LOCAL, Cline.HIDE)
+        cl.register("fwwidth", Cline.LOCAL, Cline.HIDE)
+        cl.register("fwheight", Cline.LOCAL, Cline.HIDE)
+        cl.register("fwxpos", Cline.LOCAL, Cline.HIDE)
+        cl.register("fwypos", Cline.LOCAL, Cline.HIDE)
+        cl.register("memory", Cline.LOCAL, Cline.HIDE)
         cl.register("run", Cline.GLOBAL, Cline.PROMPT)
         cl.register("first", Cline.LOCAL, Cline.PROMPT)
         cl.register("twait", Cline.LOCAL, Cline.HIDE)
@@ -382,6 +328,7 @@ def aligntool(args=None):
         cl.register("ccd", Cline.LOCAL, Cline.PROMPT)
         cl.register("rccd", Cline.LOCAL, Cline.PROMPT)
         cl.register("pause", Cline.LOCAL, Cline.HIDE)
+        cl.register("tupdate", Cline.LOCAL, Cline.HIDE)
         cl.register("bias", Cline.GLOBAL, Cline.PROMPT)
         cl.register("msub", Cline.GLOBAL, Cline.PROMPT)
         cl.register("iset", Cline.GLOBAL, Cline.PROMPT)
@@ -419,10 +366,47 @@ def aligntool(args=None):
         server_or_local = source.endswith("s") or source.endswith("l")
         inst = source[0]
 
-        # plot device stuff
-        device = cl.get_value("device", "plot device", "1/xs")
-        width = cl.get_value("width", "plot width (inches)", 0.0)
-        height = cl.get_value("height", "plot height (inches)", 0.0)
+        # Some settings for the image plots
+        cmap = cl.get_value(
+            "cmap", "colour map to use ['none' for mpl default]", "Greys"
+        )
+        cmap = None if cmap == "none" else cmap
+
+        imwidth = cl.get_value(
+            "imwidth", "image plot width [inches, 0 for default]", 0.0, 0.0
+        )
+
+        imheight = cl.get_value(
+            "imheight", "image plot height [inches, 0 for default]", 0.0, 0.0
+        )
+
+        imxpos = cl.get_value(
+            "imxpos", "image plot X position [screen pixels]", 0,
+        )
+
+        imypos = cl.get_value(
+            "imypos", "image plot Y position [screen pixels]", 0,
+        )
+
+        fwwidth = cl.get_value(
+            "fwwidth", "FWHM plot width [inches, 0 for default]", 0.0, 0.0
+        )
+
+        fwheight = cl.get_value(
+            "fwheight", "FWHM plot height [inches, 0 for default]", 0.0, 0.0
+        )
+
+        fwxpos = cl.get_value(
+            "fwxpos", "FWHM plot X position [screen pixels]", 0,
+        )
+
+        fwypos = cl.get_value(
+            "fwypos", "FWHM plot Y position [screen pixels]", 0,
+        )
+
+        memory = cl.get_value(
+            "memory", "remember final plot geometry for next time?", True
+        )
 
         if server_or_local:
             resource = cl.get_value("run", "run name", "run005")
@@ -451,12 +435,16 @@ def aligntool(args=None):
         # get the labels and maximum dimensions and padding factors
         ccdinf = spooler.get_ccd_pars(source, resource)
         if len(ccdinf) > 1:
-            ccdnam = cl.get_value("ccd", "CCD to plot alignment of", "1")
-            rccdnam = cl.get_value("rccd", "CCD to use as reference", "5")
+            data_cnam = cl.get_value("ccd", "CCD to plot alignment of", "1")
+            ref_cnam = cl.get_value("rccd", "CCD to use as reference", "5")
 
         cl.set_default("pause", 0.0)
         pause = cl.get_value(
             "pause", "time delay to add between frame plots [secs]", 0.0, 0.0
+        )
+
+        tupdate = cl.get_value(
+            "tupdate", "target time between plot updates [secs]", 0.2, 0.01
         )
 
         # bias frame (if any)
@@ -494,7 +482,7 @@ def aligntool(args=None):
             )
 
         # region to plot
-        nxtot, nytot, nxpad, nypad = ccdinf[ccdnam]
+        nxtot, nytot, nxpad, nypad = ccdinf[data_cnam]
         xmin, xmax = float(-nxpad), float(nxtot + nxpad + 1)
         ymin, ymax = float(-nypad), float(nytot + nypad + 1)
 
@@ -503,29 +491,63 @@ def aligntool(args=None):
         ylo = cl.get_value("ylo", "lower Y value", ymin, ymin, ymax)
         yhi = cl.get_value("yhi", "upper Y value", ymax, ymin, ymax)
 
-    # arguments defined, let's do something!
-    # open image plot device
-    imdev = hcam.pgp.Device(device)
-    if width > 0 and height > 0:
-        pgpap(width, height / width)
+    ################################################################
+    #
+    # all the inputs have now been obtained. Get on with doing stuff
 
-    pgsubp(1, 2)
-    for i in range(2):
-        pgsci(hcam.pgp.Params["axis.ci"])
-        pgsch(hcam.pgp.Params["axis.number.ch"])
-        pgenv(xlo, xhi, ylo, yhi, 1, 0)
-        pglab("X", "Y", ("reference", "data")[i])
+    # Calibrate and measure spots in reference image
+    # Since this doesn't change, we only need to do it once outside the loop
+    ref_ccd = ref_mccd[ref_cnam]
+    if msub:
+        for wind in ref_ccd.values():
+            wind -= wind.median()
+    try:
+        xpos, ypos, fwhm, rflux = measureSpots(ref_ccd, thresh)
+        lx, ly, _lf, _lp, bx, by, _bf, _bp = separateBigSmallSpots(
+            xpos, ypos, fwhm, rflux
+        )
+        if not small_spots:
+            # use big spots
+            xref, yref = bx, by
+        else:
+            xref, yref = lx, ly
+    except Exception as err:
+        raise ValueError(f"Failed to find spots in reference CCD {ref_cnam}") from err
 
-    total_time = 0  # time waiting for new frame
+    # Initialise the plot managers
+    imanager = ImageManager(
+        ref_ccd=ref_ccd,
+        iset=iset,
+        ilim=(plo, phi) if iset == "p" else (ilo, ihi),
+        region=(xlo, xhi, ylo, yhi),
+        cmap=cmap,
+        figsize=(imwidth, imheight),
+        position=(imxpos, imypos),
+        memory_args=(command, args) if memory else None,
+    )
+    fwhmmanager = FwhmManager(
+        fix_fwhm_scale=False,
+        figsize=(fwwidth, fwheight),
+        position=(fwxpos, fwypos),
+        memory_args=(command, args) if memory else None,
+    )
 
-    with spooler.data_source(source, resource, first) as spool:
-        # 'spool' is an iterable source of MCCDs
+    # Start the main loop
+    total_time = 0.0
+    with  (
+        suppress(KeyboardInterrupt),  # catch Ctrl-C to exit the loop cleanly
+        spooler.data_source(source, resource, first) as spool
+    ):
         for n, mccd in enumerate(spool):
 
             if server_or_local:
                 # Handle the waiting game ...
+                # Includes some awkward stuff involving updating on a cycle
+                # faster than twait to make the plots more responsive,
+                # if twait is long.
+                updaters = [imanager.refresh, fwhmmanager.refresh]
                 give_up, try_again, total_time = spooler.hang_about(
-                    mccd, twait, tmax, total_time
+                    mccd, twait, tmax, total_time, updaters, tupdate
                 )
 
                 if give_up:
@@ -534,43 +556,53 @@ def aligntool(args=None):
                 elif try_again:
                     continue
 
-            # indicate progress
-            print(
-                "Frame {:d}, time = {:s}; ".format(
-                    mccd.head["NFRAME"], mccd.head["TIMSTAMP"]
-                ),
-                end="",
-            )
-
+            # first time setup
             if n == 0 and bias is not None:
                 # crop the bias on the first frame only
                 bias = crop_calib_frame_to(mccd, bias, "bias")
 
-            ccd = mccd[ccdnam]
-            ref_ccd = ref_mccd[rccdnam]
-
+            # calibration
+            ccd = mccd[data_cnam]
             if bias is not None:
-                ccd -= bias[ccdnam]
-
+                ccd -= bias[data_cnam]
             if msub:
                 for wind in ccd.values():
                     wind -= wind.median()
                 for wind in ref_ccd.values():
                     wind -= wind.median()
 
-            # plot images
-            message = ""
-            for i in range(2):
-                this_ccd = (ref_ccd, ccd)[i]
-                name = ("ref: ", "data: ")[i]
-                pgpanl(1, i + 1)
-                vmin, vmax = hcam.pgp.pCcd(this_ccd, iset, plo, phi, ilo, ihi)
-                message += " {:s}: {:.2f} to {:.2f}".format(name, vmin, vmax)
+            # Update the image plot
+            imanager.update(ccd)
+            if not imanager.is_open:
+                # user has closed the image plot window, exit the loop
+                break
+
+            # Now print progress indicators
+            nframe = mccd.head.get("NFRAME", n)
+            tstamp = Time(mccd.head["TIMSTAMP"], format="isot", precision=3)
+            tok = "ok" if mccd.head.get("GOODTIME", True) else "nok"
+            print(f"{nframe}, utc= {tstamp.iso} ({tok}), ", end="")
+
+            # Get statistics to print out
+            message = f"exp= {mccd.head['EXPTIME']:.4f}"
+            for cnam, data in {'reference': ref_ccd, 'data': ccd}.items():
+                message += f", CCD {cnam}: "
+
+                if not data.is_data():
+                    # skipped due to nskip > 0, no data in this frame
+                    message += "none"
+                    continue
+
+                # add the image limits
+                vmin, vmax = imanager.get_ilim(cnam)
+                message += f"{vmin:.1f} to {vmax:.1f}"
+
+            # Print messages
             print(message)
 
             # time for measurement of spots!
             try:
-                xpos, ypos, fwhm, flux = measureSpots(mccd, ccdnam, thresh)
+                xpos, ypos, fwhm, flux = measureSpots(ccd, thresh)
                 lx, ly, lf, lp, bx, by, bf, bp = separateBigSmallSpots(
                     xpos, ypos, fwhm, flux
                 )
@@ -580,30 +612,453 @@ def aligntool(args=None):
                 else:
                     x, y, f, flux = lx, ly, lf, lp
             except Exception as err:
-                print("Failed to find spots in frame: ", end=" ")
-                print(str(err))
+                print(f"Failed to find spots in frame: {err}")
                 continue
 
-            # also measure spots in reference image
-            try:
-                xpos, ypos, fwhm, rflux = measureSpots(ref_mccd, rccdnam, thresh)
-                lx, ly, lf, lp, bx, by, bf, bp = separateBigSmallSpots(
-                    xpos, ypos, fwhm, rflux
-                )
-                if not small_spots:
-                    # use big spots
-                    xref, yref, fref = bx, by, bf
+            # We found spots in both images, so let's plot the FWHM and offsets
+            fwhm_data = {
+                "x": x,
+                "y": y,
+                "xref": xref,
+                "yref": yref,
+                "fwhm": f,
+                "flux": flux,
+            }
+            fwhmmanager.update(fwhm_data)
+
+            if pause > 0.0:
+                # pause between frames
+                if pause > 2 * tupdate:
+                    # run the updaters if pause is a little long.
+                    # designed to make the plot more responsive
+                    nupdate = int(pause / tupdate)
+                    for _ in range(nupdate):
+                        time.sleep(pause / nupdate)
+                        imanager.refresh()
+                        fwhmmanager.refresh()
                 else:
-                    xref, yref, fref = lx, ly, lf
-            except Exception as err:
-                print("Failed to find spots in reference: ", end=" ")
-                print(str(err))
-                continue
+                    # just pause because the updates will come
+                    time.sleep(pause)
 
-            plt.clf()
-            displayFWHM(x, y, xref, yref, f, flux, fix_fwhm_scale=False)
-            plt.draw()
-            plt.pause(0.05)
+    # At then end the plots will close automatically,
+    # so block this by asking the user to confirm
+    if imanager.is_open or fwhmmanager.is_open:
+        input("\nHit carriage return to close the plot(s): ")
 
-    plt.ioff()
-    plt.show()
+
+class ImageManager(hcam.mpl.AnimationManager):
+    """Class to control the image animation.
+
+    Initialising it creates and opens the empty figure.
+
+    After that, call ``update`` once per frame to update the artists,
+    and ``refresh`` as often as needed to keep the window responsive.
+    """
+
+    def __init__(
+        self,
+        ref_ccd,
+        iset,
+        ilim,
+        region,
+        cmap,
+        figsize,
+        position,
+        memory_args,
+    ):
+        """Initialises and manages the plot.
+
+        Arguments:
+
+        ref_ccd : :class:`CCD` | None
+            The calibrated reference CCD.
+
+        ncols : int
+            The number of columns in the grid of subplots
+
+        iset : str
+            How to set the intensity scale for the images:
+                'a' for automatic min/max range
+                'p' for percentiles (set using `ilim`)
+                'd' for direct values (set using `ilim`)
+
+        ilim : tuple[float, float] | None
+            Lower and upper limits for the intensity scaling.
+
+        region : tuple[int, int, int, int] | None
+            The region to plot, values are (xmin, xmax, ymin, ymax)
+            If None, the entire CCD is displayed.
+            If iset='p', only this region is used to compute the percentiles for
+            intensity scaling.
+
+        cmap : str  | None
+            Matplotlib colour map. None gives default
+
+        figsize : tuple[float, float] | None
+            The width and height of the figure, in inches.
+            If None, the default size is used.
+
+        position : tuple[int, int] | None
+            The position of the figure window on the screen, in pixels.
+            If None, the default position is used.
+
+        memory_args : tuple[str, list] | None
+            If not None, the first element is the command name and the second
+            is the list of arguments. The window geometry will be saved to the
+            command's Cline file on close, and restored on next run.
+
+        """
+        # create empty figure and axes
+        self.fig, self.axs = hcam.mpl.create_figure(
+            cnams = ['reference', 'data'],
+            ncols=1,
+            region=region,
+            title="CCD display",
+            figsize=figsize,
+            position=position,
+        )
+
+        # initialise the animation manager with the figure
+        super().__init__(self.fig)
+
+        # store the reference CCD to display
+        self.ref_ccd = ref_ccd
+
+        # inputs for the image plots
+        self.iset = iset
+        self.ilim = ilim
+        self.region = region
+        self.cmap = cmap
+
+        # save window geometry on close
+        if memory_args:
+            def save_geometry(event):
+                imwidth, imheight, imxpos, imypos = hcam.mpl.store_window(
+                    self.fig, memory_args[0], memory_args[1],
+                )
+                print(
+                    "Image display memory updated [memory=True]:",
+                    f"imwidth={imwidth:.1f}, imheight={imheight:.1f}, "
+                    f"imxpos={imxpos}, imypos={imypos}"
+                )
+            self.fig.canvas.mpl_connect("close_event", save_geometry)
+
+        # open the plot
+        self.show()
+
+    def draw_artists(self):
+        """Draw all of the animated artists."""
+        # Draw the CCD artists
+        for cnam in self.artists:
+            # each CCD has a dictionary of artists (returned by pCcd)
+            for artists in self.artists[cnam].values():
+                for artist in artists:
+                    self.fig.draw_artist(artist)
+
+    def update(self, ccd):
+        """Create or update the artists with new data.
+
+        Arguments:
+
+        ccd : :class:`CCD` | None
+            The frame to display.
+
+        """
+        # Keep track of if new artists are created
+        new_artists = False
+
+        # First, plot the reference CCD (only done once)
+        if 'reference' not in self.artists:
+            new_artists = True
+
+            # get scale limits
+            vmin, vmax = hcam.mpl.get_scale_limits(
+                self.ref_ccd,
+                mode=self.iset,
+                limits=self.ilim,
+                region=self.region,
+            )
+
+            # plot the reference CCD
+            self.artists['reference'] = hcam.mpl.pCcd(
+                ax=self.axs['reference'],
+                ccd=self.ref_ccd,
+                vmin=vmin,
+                vmax=vmax,
+                cmap=self.cmap,
+                tlabel='reference',
+                animated=True,
+                artists=None,
+            )
+
+        # Update CCD artists for the new data frame
+        if ccd.is_data():
+            # get scale limits
+            vmin, vmax = hcam.mpl.get_scale_limits(
+                ccd=ccd,
+                mode=self.iset,
+                limits=self.ilim,
+                region=self.region,
+            )
+
+            # plot the CCD
+            # pCcd will update the existing artists if they exist,
+            # otherwise it will create new ones
+            if "data" not in self.artists:
+                new_artists = True
+            self.artists['data'] = hcam.mpl.pCcd(
+                ax=self.axs['data'],
+                ccd=ccd,
+                vmin=vmin,
+                vmax=vmax,
+                cmap=self.cmap,
+                tlabel='data',
+                animated=True,
+                artists=self.artists['data'] if 'data' in self.artists else None,
+            )
+
+        if new_artists:
+            # In this case we are setting up for the first time
+            # We need to set the layout and re-draw to avoid irritating distorted images
+            self.fig.tight_layout()
+            self.fig.canvas.draw()
+
+        # Refresh the display
+        self.refresh(redraw=True)
+
+    def get_ilim(self, cnam):
+        """Returns the current intensity limits for the specified CCD."""
+        if self.artists[cnam] is None:
+            return None
+        imgs = self.axs[cnam].get_images()
+        return imgs[0].get_clim()  # for the first window, but should be the same
+
+
+class FwhmManager(hcam.mpl.AnimationManager):
+    """Class to start and control the FWHM history animation."""
+
+    def __init__(
+        self,
+        fix_fwhm_scale=False,
+        bins=20,
+        figsize=None,
+        position=None,
+        memory_args=None,
+    ):
+        """Initialises the FWHM history plot.
+
+        Arguments:
+
+        fix_fwhm_scale : bool
+            If True, the FWHM axes are fixed to a scale of 1.9 to 2.8 arcsec.
+            If False, the axes are automatically scaled to the data.
+
+        bins : int
+            The number of bins to use for the FWHM histograms.
+
+        figsize : tuple[float, float] | None
+            The width and height of the figure, in inches.
+            If None, the default size is used.
+
+        position : tuple[int, int] | None
+            The position of the figure window on the screen, in pixels.
+            If None, the default position is used.
+
+        memory_args : tuple[str, list] | None
+            If not None, the first element is the command name and the second
+            is the list of arguments. The window geometry will be saved to the
+            command's Cline file on close, and restored on next run.
+
+        """
+        # create empty figure
+        self.fig = plt.figure()
+        self.fig.canvas.manager.set_window_title("FWHM plot")
+        if figsize is not None and figsize[0] > 0 and figsize[1] > 0:
+            self.fig.set_size_inches(figsize)
+        if position is not None:
+            hcam.mpl.set_window_position(self.fig, position[0], position[1])
+
+        # initialise the animation manager with the figure
+        super().__init__(self.fig)
+
+        # definitions for the axes
+        self.left = 0.05
+        self.bottom = 0.1
+        self.width = 0.38
+        self.height = 0.5
+        self.right = self.left + self.width + 0.02
+        self.left_h = self.right + self.width + 0.02
+        self.bottom_h = self.bottom + self.height + 0.02
+
+        rect_im = [self.right, self.bottom, self.width, self.height]
+        rect_xcut = [self.right, self.bottom_h, self.width, 0.2]
+        rect_ycut = [self.left_h, self.bottom, 0.1, self.height]
+        rect_pos = [self.left, self.bottom, self.width, self.height]
+        rect_corr = [self.left, self.bottom_h + 0.1, self.width, 0.1]
+
+        self.axs = {}
+        self.axs['im'] = self.fig.add_axes(rect_im, animated=True)
+        self.axs['x'] = self.fig.add_axes(rect_xcut, animated=True)
+        self.axs['y'] = self.fig.add_axes(rect_ycut, animated=True)
+        self.axs['pos'] = self.fig.add_axes(
+            rect_pos, sharex=self.axs['im'], sharey=self.axs['im'], animated=True
+        )
+        self.axs['corr'] = self.fig.add_axes(rect_corr, animated=True)
+
+        # params
+        self.fix_fwhm_scale = fix_fwhm_scale
+        self.bins = bins
+
+        # plot formatting
+        self.axs['y'].yaxis.set_major_formatter(NullFormatter())
+        self.axs['x'].xaxis.set_major_formatter(NullFormatter())
+        self.axs['x'].yaxis.set_label_position("right")
+        self.axs['x'].yaxis.tick_right()
+        self.axs['pos'].set_xlabel("x")
+        self.axs['pos'].set_ylabel("y")
+        self.axs['im'].set_xlabel("x")
+        self.axs['x'].set_ylabel("FWHM")
+        self.axs['y'].set_xlabel("FWHM")
+        if self.fix_fwhm_scale:
+            self.axs['y'].set_xlim(1.9, 2.8)
+            self.axs['x'].set_ylim(1.9, 2.8)
+
+        # save window geometry on close
+        if memory_args:
+            def save_geometry(event):
+                fwwidth, fwheight, fwxpos, fwypos = hcam.mpl.store_window(
+                    self.fig, memory_args[0], memory_args[1], prefix="fw",
+                )
+                print(
+                    "FWHM display memory updated [memory=True]:",
+                    f"fwwidth={fwwidth:.1f}, fwheight={fwheight:.1f}, "
+                    f"fwxpos={fwxpos}, fwypos={fwypos}"
+                )
+            self.fig.canvas.mpl_connect("close_event", save_geometry)
+
+        # open the plot
+        self.show()
+
+    def draw_artists(self):
+        """Draw all of the animated artists."""
+        # Draw the axes
+        for ax in self.axs.values():
+            self.fig.draw_artist(ax)
+
+            # We also need to manually rescale the axes when animating
+            if not self.fix_fwhm_scale:
+                ax.relim()
+                ax.autoscale_view()
+
+        # Draw the artists
+        for artist in self.artists.values():
+            if artist is not None:
+                self.fig.draw_artist(artist)
+
+    def update(self, data):
+        """Create or update the artists with new data."""
+        xpos = data["x"]
+        ypos = data["y"]
+        xref = data["xref"]
+        yref = data["yref"]
+        fwhm = data["fwhm"]
+        peak = data["flux"]
+
+        # remove outliers
+        mask = ~sigma_clip(peak).mask
+        if len(mask) > 0 and len(mask) == len(xpos):
+            xpos = xpos[mask]
+            ypos = ypos[mask]
+            fwhm = fwhm[mask]
+            peak = peak[mask]
+
+        # plot the FWHM as a function of position and flux
+        if self.artists.get('x') is None:
+            self.artists['x'] = self.axs['x'].plot(xpos, fwhm, "r.", animated=True)[0]
+            self.artists['y'] = self.axs['y'].plot(fwhm, ypos, "r.", animated=True)[0]
+        else:
+            self.artists['x'].set_data(xpos, fwhm)
+            self.artists['y'].set_data(fwhm, ypos)
+
+        try:
+            # remove correlation between flux and spot fwhm
+            f = np.poly1d(np.polyfit(peak, fwhm, 1))
+            meanF = np.mean(f(peak))
+            fwhm_prime = fwhm - f(peak) + meanF
+
+            # plot the corrected FWHM as a function of position and flux
+            if self.artists.get('x_corr') is None:
+                self.artists['x_corr'] = self.axs['x'].plot(
+                    xpos, fwhm_prime, "b+", animated=True
+                )[0]
+                self.artists['y_corr'] = self.axs['y'].plot(
+                    fwhm_prime, ypos, "b+", animated=True
+                )[0]
+            else:
+                self.artists['x_corr'].set_data(xpos, fwhm_prime)
+                self.artists['y_corr'].set_data(fwhm_prime, ypos)
+
+            # plot the correlation between flux and spot fwhm
+            idx = np.argsort(peak)
+            if self.artists.get('corr') is None:
+                self.artists['corr'] = self.axs['corr'].plot(
+                    peak, fwhm, "r.", animated=True
+                )[0]
+                self.artists['corr_f'] = self.axs['corr'].plot(
+                    peak[idx], f(peak[idx]), "b--", animated=True
+                )[0]
+            else:
+                self.artists['corr'].set_data(peak, fwhm)
+                self.artists['corr_f'].set_data(peak[idx], f(peak[idx]))
+
+            # plot the image of the FWHM as a function of position
+            xi = np.linspace(xpos.min(), xpos.max(), self.bins)
+            yi = np.linspace(ypos.min(), ypos.max(), self.bins)
+            xx, yy = np.meshgrid(xi, yi)
+            func = interpolate.Rbf(xpos, ypos, fwhm_prime, function="quintic")
+            image = func(xx, yy)
+            if self.artists.get('im') is None:
+                self.artists['im'] = self.axs['im'].pcolormesh(
+                    xx, yy, image, cmap="magma", animated=True
+                )
+            else:
+                self.artists['im'].set_array(image.ravel())
+
+        except:
+            # if the fitting or interpolation fails, just leave those plots empty
+            pass
+
+        # plot the positions of the spots in the data and reference images
+        if self.artists.get('pos') is None:
+            self.artists['pos'] = self.axs['pos'].plot(
+                xpos, ypos, "r.", animated=True
+            )[0]
+            self.artists['pos_ref'] = self.axs['pos'].plot(
+                xref, yref, "b+", alpha=0.5, animated=True
+            )[0]
+        else:
+            self.artists['pos'].set_data(xpos, ypos)
+            self.artists['pos_ref'].set_data(xref, yref)
+
+        # add text box with the alignment information
+        theta, offset = matchSpots(xpos, ypos, xref, yref)
+        xoff, yoff = offset
+        textstr = f"Θ = {theta:.2f}; xoff={xoff:.1f}, yoff={yoff:.1f}"
+        props = dict(boxstyle="round", facecolor="wheat", alpha=0.5)
+        if self.artists.get('pos_text') is None:
+            self.artists['pos_text'] = self.axs['pos'].text(
+                self.left,
+                1.02,
+                textstr,
+                horizontalalignment="left",
+                verticalalignment="bottom",
+                bbox=props,
+                fontsize=10,
+                transform=self.axs['pos'].transAxes,
+                animated=True
+            )
+        else:
+            self.artists['pos_text'].set_text(textstr)
+
+        # Finally, refresh the display
+        self.refresh(redraw=True)

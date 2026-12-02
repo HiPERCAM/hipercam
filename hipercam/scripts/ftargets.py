@@ -1,24 +1,25 @@
-import sys
 import os
 import time
+from contextlib import suppress
 
 import numpy as np
-from numpy.lib.recfunctions import append_fields
-import fitsio
-from scipy import spatial
-
+from astropy.io import fits
+from astropy.table import Table
 from astropy.time import Time
-import sep
-
-from trm.pgplot import *
+from matplotlib.patches import Circle, Ellipse, Rectangle
+from numpy.lib.recfunctions import append_fields
+from scipy import spatial
 from trm import cline
-from trm.cline import Cline
 
 import hipercam as hcam
-from hipercam import core, spooler, defect
+from hipercam import spooler
 from hipercam.ccd import crop_calib_frame_to
+from hipercam.cline import Cline
 from hipercam.extraction import findStars
 from hipercam.instruments import available_instruments
+
+# import warnings
+# warnings.filterwarnings("error")
 
 __all__ = [
     "ftargets",
@@ -32,8 +33,8 @@ __all__ = [
 
 
 def ftargets(args=None):
-    """``ftargets [source device width height] (run first [twait tmax] |
-    flist) trim ([ncol nrow]) (ccd (nx)) [pause] thresh fwhm minpix
+    """``ftargets [source imwidth imheight imxpos imypos memory] (run first
+    [twait tmax] | flist) trim ([ncol nrow]) (ccd (nx)) [pause] thresh fwhm minpix
     output bias flat msub iset (ilo ihi | plo phi) xlo xhi ylo yhi``
 
     This script carries out the following steps for each of a series
@@ -80,17 +81,24 @@ def ftargets(args=None):
            Any instruments installed via plugins can be used as a source by
            specifying either ``<instrument>:local`` or ``<instrument>:server``.
 
-        device : string [hidden]
-          Plot device. PGPLOT is used so this should be a PGPLOT-style name,
-          e.g. '/xs', '1/xs' etc. At the moment only ones ending /xs are
-          supported.
+        imwidth : float [hidden]
+            image display plot width in inches
+            (0 for default, and note that this will also set the height to its default)
 
-        width : float [hidden]
-           plot width (inches). Set = 0 to let the program choose.
+        imheight : float [hidden]
+            image display plot height in inches
+            (0 for default, and note that this will also set the height to its default)
 
-        height : float [hidden]
-           plot height (inches). Set = 0 to let the program choose. BOTH width
-           AND height must be non-zero to have any effect
+        imxpos : int [hidden]
+            image display plot X position in pixels
+
+        imypos : int [hidden]
+            image display plot Y position in pixels
+
+        memory : bool [hidden]
+            stores the plot display dimensions (width, height) and position
+            (xpos, ypos) at the end as defaults for next time.
+            This helps if you are repeatedly re-starting the script.
 
         run : string [if source ends 's' or 'l']
            run number to access, e.g. 'run034'
@@ -131,7 +139,17 @@ def ftargets(args=None):
            number of panels across to display.
 
         pause : float [hidden]
-           seconds to pause between frames (defaults to 0)
+           seconds to pause between frames (defaults to 0). This is in addition
+           to any time taken per frame to read and display it, so is just to slow
+           things not to set an exact rate.
+
+        tupdate : float [hidden]
+           target number of seconds between plot updates. This is to
+           make the plots more responsive and get round issues with
+           plots freezing until the next frame comes through which can
+           be especially annoying with virtual desktops. Experiments
+           with ULTRACAM@NTT indicated 0.2 to 0.6 secs or so works OK.
+           Main impact seems to be on drpc CPU.
 
         thresh : float
            threshold (mutiple of RMS) to use for object detection. Typical
@@ -222,9 +240,12 @@ def ftargets(args=None):
 
         # register parameters
         cl.register("source", Cline.GLOBAL, Cline.HIDE)
-        cl.register("device", Cline.LOCAL, Cline.HIDE)
-        cl.register("width", Cline.LOCAL, Cline.HIDE)
-        cl.register("height", Cline.LOCAL, Cline.HIDE)
+        cl.register("cmap", Cline.LOCAL, Cline.HIDE)
+        cl.register("imwidth", Cline.LOCAL, Cline.HIDE)
+        cl.register("imheight", Cline.LOCAL, Cline.HIDE)
+        cl.register("imxpos", Cline.LOCAL, Cline.HIDE)
+        cl.register("imypos", Cline.LOCAL, Cline.HIDE)
+        cl.register("memory", Cline.LOCAL, Cline.HIDE)
         cl.register("run", Cline.GLOBAL, Cline.PROMPT)
         cl.register("first", Cline.LOCAL, Cline.PROMPT)
         cl.register("trim", Cline.GLOBAL, Cline.PROMPT)
@@ -236,6 +257,7 @@ def ftargets(args=None):
         cl.register("ccd", Cline.LOCAL, Cline.PROMPT)
         cl.register("nx", Cline.LOCAL, Cline.PROMPT)
         cl.register("pause", Cline.LOCAL, Cline.HIDE)
+        cl.register("tupdate", Cline.LOCAL, Cline.HIDE)
         cl.register("thresh", Cline.LOCAL, Cline.PROMPT)
         cl.register("fwhm", Cline.LOCAL, Cline.PROMPT)
         cl.register("minpix", Cline.LOCAL, Cline.PROMPT)
@@ -244,8 +266,7 @@ def ftargets(args=None):
         cl.register("pmax", Cline.LOCAL, Cline.PROMPT)
         cl.register("emax", Cline.LOCAL, Cline.PROMPT)
         cl.register("nmax", Cline.LOCAL, Cline.PROMPT)
-        cl.register("gain", Cline.LOCAL, Cline.PROMPT)
-        cl.register("rej", Cline.LOCAL, Cline.PROMPT)
+        cl.register("rejthresh", Cline.LOCAL, Cline.PROMPT)
         cl.register("bias", Cline.GLOBAL, Cline.PROMPT)
         cl.register("flat", Cline.GLOBAL, Cline.PROMPT)
         cl.register("output", Cline.LOCAL, Cline.PROMPT)
@@ -271,10 +292,30 @@ def ftargets(args=None):
         # set some flags
         server_or_local = source.endswith("s") or source.endswith("l")
 
-        # plot device stuff
-        device = cl.get_value("device", "plot device", "1/xs")
-        width = cl.get_value("width", "plot width (inches)", 0.0)
-        height = cl.get_value("height", "plot height (inches)", 0.0)
+        # Some settings for the image plots
+        cmap = cl.get_value(
+            "cmap", "colour map to use ['none' for mpl default]", "Greys"
+        )
+
+        imwidth = cl.get_value(
+            "imwidth", "image plot width [inches, 0 for default]", 0.0, 0.0
+        )
+
+        imheight = cl.get_value(
+            "imheight", "image plot height [inches, 0 for default]", 0.0, 0.0
+        )
+
+        imxpos = cl.get_value(
+            "imxpos", "image plot X position [screen pixels]", 0,
+        )
+
+        imypos = cl.get_value(
+            "imypos", "image plot Y position [screen pixels]", 0,
+        )
+
+        memory = cl.get_value(
+            "memory", "remember final plot geometry for next time?", True
+        )
 
         if server_or_local:
             resource = cl.get_value("run", "run name", "run005")
@@ -331,6 +372,10 @@ def ftargets(args=None):
             "pause", "time delay to add between" " frame plots [secs]", 0.0, 0.0
         )
 
+        tupdate = cl.get_value(
+            "tupdate", "target time between plot updates [secs]", 0.2, 0.01
+        )
+
         thresh = cl.get_value("thresh", "source detection threshold [RMS]", 3.0)
         fwhm = cl.get_value("fwhm", "FWHM for source detection [binned pixels]", 4.0)
         minpix = cl.get_value("minpix", "minimum number of pixels above threshold", 3)
@@ -346,10 +391,9 @@ def ftargets(args=None):
         emax = cl.get_value(
             "emax", "maximum elongation (a/b) for profile fits", 1.2, 1.0
         )
-        nmax = cl.get_value("nmax", "maximum number of profile fits", 10, 1)
-        gain = cl.get_value("gain", "CCD gain [electrons/ADU]", 1.0, 0.0)
-        rej = cl.get_value(
-            "rej", "rejection threshold for profile fits [RMS]", 6.0, 2.0
+        nmax = cl.get_value("nmax", "maximum number of profile fits per window", 10, 1)
+        rejthresh = cl.get_value(
+            "rejthresh", "RMS rejection threshold for sky fitting", 4.0
         )
 
         # bias frame (if any)
@@ -422,383 +466,236 @@ def ftargets(args=None):
     #
     # all the inputs have now been obtained. Get on with doing stuff
 
-    # open image plot device
-    imdev = hcam.pgp.Device(device)
-    if width > 0 and height > 0:
-        pgpap(width, height / width)
+    # values of various parameters - fixed for now?
+    method = 'm'
+    fwhm_min = 2.0
+    fwhm_fix=False
+    beta = 4.0
+    beta_min = 1.5
+    beta_max = 10.0
+    beta_fix=False
+    gain = 1.1
+    read = 5.5
+    max_nfev = 100
 
-    # set up panels and axes
-    nccd = len(ccds)
-    ny = nccd // nx if nccd % nx == 0 else nccd // nx + 1
+    # Create the output file (will overwrite if it already exists)
+    hdul = fits.HDUList()
+    hdul.append(fits.PrimaryHDU())
+    hdul.writeto(output, overwrite=True)
+    print(f"ftargets: writing results to {output}")
 
-    # slice up viewport
-    pgsubp(nx, ny)
-
-    # plot axes, labels, titles. Happens once only
-    for cnam in ccds:
-        pgsci(hcam.pgp.Params["axis.ci"])
-        pgsch(hcam.pgp.Params["axis.number.ch"])
-        pgenv(xlo, xhi, ylo, yhi, 1, 0)
-        pglab("X", "Y", "CCD {:s}".format(cnam))
-
-    # initialisations. 'last_ok' is used to store the last OK frames of each
-    # CCD for retrieval when coping with skipped data.
-
-    total_time = 0  # time waiting for new frame
-
-    nhdu = len(ccds) * [0]
-    thetas = np.linspace(0, 2 * np.pi, 100)
-
-    # values of various parameters
-    fwhm_min, beta, beta_min, beta_max, readout, max_nfev = (
-        2.0,
-        4.0,
-        1.5,
-        10.0,
-        5.5,
-        100,
+    # Initialise the plot manager
+    imanager = ImageManager(
+        rmin=rmin,
+        cnams=ccds,
+        ncols=nx,
+        iset=iset,
+        ilim=(plo, phi) if iset == "p" else (ilo, ihi),
+        region=(xlo, xhi, ylo, yhi),
+        cmap=cmap,
+        figsize=(imwidth, imheight),
+        position=(imxpos, imypos),
+        memory_args=(command, args) if memory else None,
     )
 
-    # number of failed fits
-    nfail = 0
-
-    # open the output file for results
-    with fitsio.FITS(output, "rw", clobber=True) as fout:
-
-        # plot images
-        with spooler.data_source(source, resource, first, full=False) as spool:
-
-            # 'spool' is an iterable source of MCCDs
-            n = 0
-            for nf, mccd in enumerate(spool):
-
-                if server_or_local:
-                    # Handle the waiting game ...
-                    give_up, try_again, total_time = spooler.hang_about(
-                        mccd, twait, tmax, total_time
-                    )
-
-                    if give_up:
-                        print("ftargets stopped")
-                        break
-                    elif try_again:
-                        continue
-
-                # Trim the frames: ULTRACAM windowed data has bad columns
-                # and rows on the sides of windows closest to the readout
-                # which can badly affect reduction. This option strips
-                # them.
-                if trim:
-                    hcam.ccd.trim_ultracam(mccd, ncol, nrow)
-
-                # indicate progress
-                tstamp = Time(mccd.head["TIMSTAMP"], format="isot", precision=3)
-                print(
-                    "{:d}, utc= {:s} ({:s}), ".format(
-                        mccd.head["NFRAME"],
-                        tstamp.iso,
-                        "ok" if mccd.head.get("GOODTIME", True) else "nok",
-                    ),
-                    end="",
+    # Start the main loop
+    total_time = 0.0
+    with (
+        suppress(KeyboardInterrupt),  # catch Ctrl-C to exit the loop cleanly
+        spooler.data_source(source, resource, first, full=False) as spool,
+        fits.open(output) as hdul,
+    ):
+        for n, mccd in enumerate(spool):
+            if server_or_local:
+                # Handle the waiting game ...
+                # Includes some awkward stuff involving updating on a cycle
+                # faster than twait to make the plots more responsive,
+                # if twait is long.
+                updaters = [imanager.refresh]
+                give_up, try_again, total_time = spooler.hang_about(
+                    mccd, twait, tmax, total_time, updaters, tupdate
                 )
 
-                # accumulate errors
-                emessages = []
+                if give_up:
+                    print("ftargets stopped")
+                    break
+                elif try_again:
+                    continue
 
-                if n == 0:
-                    if bias is not None:
-                        # crop the bias on the first frame only
-                        bias = crop_calib_frame_to(mccd, bias, "bias")
+            # We have a frame!
+            nframe = mccd.head.get("NFRAME", n)
 
-                    if flat is not None:
-                        # crop the flat on the first frame only
-                        flat = crop_calib_frame_to(mccd, flat, "flat")
+            # Trim the frames: ULTRACAM windowed data has bad columns
+            # and rows on the sides of windows closest to the readout
+            # which can badly affect reduction. This option strips
+            # them.
+            if trim:
+                hcam.ccd.trim_ultracam(mccd, ncol, nrow)
 
-                    # compute maximum length of window name strings
-                    lsmax = 0
-                    for ccd in mccd.values():
-                        for wnam in ccd:
-                            lsmax = max(lsmax, len(wnam))
+            # First time setup
+            if n == 0:
+                # crop the calibration frames on the first frame only
+                if bias is not None:
+                    bias = crop_calib_frame_to(mccd, bias, "bias")
+                if flat is not None:
+                    flat = crop_calib_frame_to(mccd, flat, "flat")
 
-                # display the CCDs chosen
-                message = ""
-                pgbbuf()
-                for nc, cnam in enumerate(ccds):
-                    ccd = mccd[cnam]
+            # Process each of the CCDs
+            object_data = {}
+            object_messages = {}
+            for cnam in ccds:
+                ccd = mccd[cnam]
 
-                    if ccd.is_data():
-                        # this should be data as opposed to a blank frame
-                        # between data frames that occur with nskip > 0
+                if not ccd.is_data():
+                    # this is a junk frame from nskip > 0
+                    object_data[cnam] = None
+                    object_messages[cnam] = []
+                    continue
 
-                        # subtract the bias
-                        if bias is not None:
-                            ccd -= bias[cnam]
+                # subtract the bias
+                if bias is not None:
+                    ccd -= bias[cnam]
 
-                        # divide out the flat
-                        if flat is not None:
-                            ccd /= flat[cnam]
+                # divide out the flat
+                if flat is not None:
+                    ccd /= flat[cnam]
 
-                        # Where the fancy stuff happens ...
-                        # estimate sky background, look for stars
-                        objs, dofwhms = [], []
-                        nobj = 0
-                        for wnam in ccd:
-                            try:
-                                # chop window, find objects
-                                wind = ccd[wnam].window(xlo, xhi, ylo, yhi)
-                                wind.data = wind.data.astype("float")
-                                objects, bkg = findStars(wind, thresh, fwhm, True)
+                # Where the fancy stuff happens ...
+                # estimate sky background, look for stars
+                objects, messages = find_objects(
+                    ccd,
+                    xlo,
+                    xhi,
+                    ylo,
+                    yhi,
+                    minpix,
+                    rmin,
+                    pmax,
+                    pmin,
+                    emax,
+                    nmax,
+                    thresh,
+                    method,
+                    beta,
+                    beta_min,
+                    beta_max,
+                    beta_fix,
+                    fwhm,
+                    fwhm_min,
+                    fwhm_fix,
+                    rejthresh,
+                    max_nfev,
+                    read,
+                    gain,
+                )
 
-                                # subtract background from frame for display
-                                # purposes.
-                                bkg.subfrom(wind.data)
-                                ccd[wnam] = wind
+                # tack on frame number
+                frames = (nframe) * np.ones(len(objects), dtype=np.int32)
+                objects = append_fields([objects], ("nframe"), (frames))
 
-                                # remove targets with too few pixels
-                                objects = objects[objects["tnpix"] >= minpix]
+                # store the objects for plotting
+                object_data[cnam] = objects
+                object_messages[cnam] = messages
 
-                                # run nearest neighbour search on all
-                                # objects, but select only a subset
-                                # with right count levels for FWHM
-                                # measurement, and which are not too
-                                # elongated
-                                results = isolated(objects["x"], objects["y"], rmin)
+            # Update the image plot
+            imanager.update(mccd, object_data)
+            if not imanager.is_open:
+                # user has closed the image plot window, exit the loop
+                break
 
-                                peaks = objects["peak"]
-                                ok = (
-                                    (peaks < pmax)
-                                    & (peaks > pmin * objects["thresh"])
-                                    & (objects["a"] < emax * objects["b"])
-                                )
-                                dfwhms = np.array(
-                                    [
-                                        i
-                                        for i in range(len(results))
-                                        if ok[i] and len(results[i]) == 1
-                                    ], dtype=int
-                                )
+            # Save objects to file
+            for cnam in ccds:
+                ccd = mccd[cnam]
+                objs = object_data[cnam]
+                if objs is None or not len(objs):
+                    continue
 
-                                # pick the brightest. 'dfwhms' are the
-                                # indices of the selected targets for
-                                # FWHM measurement
-                                if len(dfwhms):
-                                    fluxes = objects["flux"][dfwhms]
-                                    isort = np.argsort(fluxes)[::-1]
-                                    dfwhms = dfwhms[isort[:nmax]]
+                # remove some less useful fields to save a
+                # bit more space prior to saving to disk
+                objs = remove_field_names(
+                    objs,
+                    (
+                        "x2",
+                        "y2",
+                        "xy",
+                        "cxx",
+                        "cxy",
+                        "cyy",
+                        "hfd",
+                        "cflux",
+                        "cpeak",
+                        "xcpeak",
+                        "ycpeak",
+                        "xmin",
+                        "xmax",
+                        "ymin",
+                        "ymax",
+                    ),
+                )
 
-                                # buffer for storing the FWHMs, including NaNs
-                                # for the ones thet are skipped
-                                fwhms = np.zeros_like(peaks, dtype=np.float32)
-                                betas = np.zeros_like(peaks, dtype=np.float32)
-                                nfevs = np.zeros_like(peaks, dtype=np.int32)
+                # save the objects to the output file
+                if cnam not in hdul:
+                    # file exists, but first time for this CCD
+                    hdul.append(fits.BinTableHDU(objs, name=cnam))
+                else:
+                    # append to existing table
+                    existing_table = Table(hdul[cnam].data)
+                    combined_table = Table(
+                        np.hstack((existing_table, objs))
+                    )
+                    hdul[cnam].data = combined_table.as_array()
+                hdul.writeto(output, overwrite=True)
 
-                                for i, (x, y, peak, fwhm) in enumerate(
-                                        zip(
-                                            objects["x"],
-                                            objects["y"],
-                                            peaks,
-                                            objects["fwhm"],
-                                        )
-                                ):
-                                    # fit FWHMs of selected targets
+            # Now print progress indicators
+            tstamp = Time(mccd.head["TIMSTAMP"], format="isot", precision=3)
+            tok = "ok" if mccd.head.get("GOODTIME", True) else "nok"
+            print(f"{nframe}, utc= {tstamp.iso} ({tok}), ", end="")
 
-                                    if i in dfwhms:
+            # Get statistics to print out
+            message = f"exp= {mccd.head['EXPTIME']:.4f}"
+            for cnam in ccds:
+                message += f"\n  CCD {cnam}: "
 
-                                        try:
-                                            # extract fit Window
-                                            fwind = wind.window(
-                                                x - rmin, x + rmin, y - rmin, y + rmin
-                                            )
+                if not mccd[cnam].is_data():
+                    # skipped due to nskip > 0, no data in this frame
+                    message += "none"
+                    continue
 
-                                            # fit profile
-                                            ofwhm = fwhm
-                                            obeta = beta
-                                            (
-                                                (sky, height, x, y, fwhm, beta),
-                                                epars,
-                                                (
-                                                    wfit,
-                                                    X,
-                                                    Y,
-                                                    sigma,
-                                                    chisq,
-                                                    nok,
-                                                    nrej,
-                                                    npar,
-                                                    nfev,
-                                                ),
-                                            ) = hcam.fitting.fitMoffat(
-                                                fwind,
-                                                None,
-                                                peak,
-                                                x,
-                                                y,
-                                                fwhm,
-                                                2.0,
-                                                False,
-                                                beta,
-                                                beta_max,
-                                                False,
-                                                readout,
-                                                gain,
-                                                rej,
-                                                1,
-                                                max_nfev,
-                                            )
-                                            fwhms[i] = fwhm
-                                            betas[i] = beta
-                                            nfevs[i] = nfev
+                # add the image limits
+                vmin, vmax = imanager.get_ilim(cnam)
+                message += f"{vmin:.1f} to {vmax:.1f}, "
 
-                                            # keep value of beta for next round under control
-                                            beta = min(beta_max, max(beta_min, beta))
+                # add results of the detection and fitting
+                nsel = len([o for o in object_data[cnam] if o["selected"]])
+                nfail = len([o for o in object_data[cnam] if o["nfev"] == -1])
+                message += f"found={len(object_data[cnam])}, selected={nsel}"
+                message += f", fit={nsel-nfail}, failed={nfail}"
 
-                                        except hcam.HipercamError as err:
-                                            emessages.append(
-                                                " >> Targ {:d}: fit failed ***: {!s}".format(
-                                                    i, err
-                                                )
-                                            )
-                                            fwhms[i] = np.nan
-                                            betas[i] = np.nan
-                                            nfevs[i] = 0
-                                            nfail += 1
-                                    else:
-                                        # skip this one
-                                        fwhms[i] = np.nan
-                                        betas[i] = np.nan
-                                        nfevs[i] = 0
+                # add the message for each selected target
+                # TODO: this adds a lot of noise, could be optional?
+                for nobj in object_messages[cnam]:
+                    message += f"\n    targ {nobj}: {object_messages[cnam][nobj]}"
 
-                                # tack on frame number & window name
-                                frames = (nf + first) * np.ones(
-                                    len(objects), dtype=np.int32
-                                )
-                                wnams = np.array(
-                                    len(objects) * [wnam], dtype="U{:d}".format(lsmax)
-                                )
-                                objects = append_fields(
-                                    objects,
-                                    ("ffwhm", "beta", "nfev", "nframe", "wnam"),
-                                    (fwhms, betas, nfevs, frames, wnams),
-                                )
+            # Print messages
+            print(message)
 
-                                # save the objects and the
-                                objs.append(objects)
-                                dofwhms.append(dfwhms + nobj)
-                                print(dfwhms,nobj,dofwhms)
-                                nobj += len(objects)
-
-                            except hcam.HipercamError:
-                                # window may have no overlap with xlo, xhi
-                                # ylo, yhi
-                                pass
-
-                        if len(objs):
-                            # Plot targets found
-
-                            # concatenate results of all Windows
-                            objs = np.concatenate(objs)
-                            dofwhms = np.concatenate(dofwhms)
-
-                            # set to the correct panel and then plot CCD
-                            ix = (nc % nx) + 1
-                            iy = nc // nx + 1
-                            pgpanl(ix, iy)
-                            vmin, vmax = hcam.pgp.pCcd(
-                                ccd,
-                                iset,
-                                plo,
-                                phi,
-                                ilo,
-                                ihi,
-                                xlo=xlo,
-                                xhi=xhi,
-                                ylo=ylo,
-                                yhi=yhi,
-                            )
-
-                            pgsci(core.CNAMS["red"])
-                            As, Bs, Thetas, Xs, Ys = (
-                                objs["a"],
-                                objs["b"],
-                                objs["theta"],
-                                objs["x"],
-                                objs["y"],
-                            )
-                            for a, b, theta0, x, y in zip(As, Bs, Thetas, Xs, Ys):
-                                xs = x + 3 * a * np.cos(thetas + theta0)
-                                ys = y + 3 * b * np.sin(thetas + theta0)
-                                pgline(xs, ys)
-
-                            pgsci(core.CNAMS["green"])
-                            for xmin, xmax, ymin, ymax in zip(
-                                objs["xmin"], objs["xmax"], objs["ymin"], objs["ymax"]
-                            ):
-                                xs = [xmin, xmax, xmax, xmin, xmin]
-                                ys = [ymin, ymin, ymax, ymax, ymin]
-                                pgline(xs, ys)
-
-                            pgsci(core.CNAMS["blue"])
-                            if len(dofwhms):
-                                print(dofwhms)
-                                for x, y in zip(objs["x"][dofwhms], objs["y"][dofwhms]):
-                                    xs = [x - rmin, x + rmin, x + rmin, x - rmin, x - rmin]
-                                    ys = [y - rmin, y - rmin, y + rmin, y + rmin, y - rmin]
-                                    pgline(xs, ys)
-
-                            # remove some less useful fields to save a
-                            # bit more space prior to saving to disk
-                            objs = remove_field_names(
-                                objs,
-                                (
-                                    "x2",
-                                    "y2",
-                                    "xy",
-                                    "cxx",
-                                    "cxy",
-                                    "cyy",
-                                    "hfd",
-                                    "cflux",
-                                    "cpeak",
-                                    "xcpeak",
-                                    "ycpeak",
-                                    "xmin",
-                                    "xmax",
-                                    "ymin",
-                                    "ymax",
-                                ),
-                            )
-
-                            # save to disk
-                            if nhdu[nc]:
-                                fout[nhdu[nc]].append(objs)
-                            else:
-                                fout.write(objs)
-                                nhdu[nc] = nc + 1
-
-                        # accumulate string of image scalings
-                        if nc:
-                            message += ", ccd {:s}: {:.1f}, {:.1f}, exp: {:.4f}".format(
-                                cnam, vmin, vmax, mccd.head["EXPTIME"]
-                            )
-                        else:
-                            message += "ccd {:s}: {:.1f}, {:.1f}, exp: {:.4f}".format(
-                                cnam, vmin, vmax, mccd.head["EXPTIME"]
-                            )
-
-                pgebuf()
-                # end of CCD display loop
-                print(message)
-                for emessage in emessages:
-                    print(emessage)
-
-                if pause > 0.0:
-                    # pause between frames
+            if pause > 0.0:
+                # pause between frames
+                if pause > 2 * tupdate:
+                    # run the updaters if pause is a little long.
+                    # designed to make the plot more responsive
+                    nupdate = int(pause / tupdate)
+                    for _ in range(nupdate):
+                        time.sleep(pause / nupdate)
+                        imanager.refresh()
+                else:
+                    # just pause because the updates will come
                     time.sleep(pause)
 
-                # update the frame number
-                n += 1
-
-    print("Number of failed fits =", nfail)
+    # At then end the plots will close automatically,
+    # so block this by asking the user to confirm
+    if imanager.is_open:
+        input("\nHit carriage return to close the plot(s): ")
 
 
 def remove_field_names(a, names):
@@ -813,11 +710,454 @@ def remove_field_names(a, names):
     return b
 
 
-def isolated(xs, ys, rmin):
-    """
-    Returns lists of near-neighbours of a set of points as long as they are
-    within a distance rmin. Used to look for isolated points.
+def get_neighbour_count(xs, ys, rmin):
+    """Returns number of near-neighbours of a set of points.
+
+    Arguments:
+        xs : array
+            x-coordinates of points
+        ys : array
+            y-coordinates of points
+        rmin : float
+            minimum distance to consider a neighbour
     """
     points = np.c_[xs, ys]
     tree = spatial.KDTree(points)
-    return tree.query_ball_tree(tree, rmin, eps=0.1)
+    neighbours = tree.query_ball_tree(tree, rmin, eps=0.1)
+    return [len(n) for n in neighbours]
+
+
+def find_objects(
+    ccd,
+    xlo,
+    xhi,
+    ylo,
+    yhi,
+    minpix,
+    rmin,
+    pmax,
+    pmin,
+    emax,
+    nmax,
+    thresh,
+    method,
+    beta,
+    beta_min,
+    beta_max,
+    beta_fix,
+    fwhm,
+    fwhm_min,
+    fwhm_fix,
+    rejthresh,
+    max_nfev,
+    read,
+    gain,
+):
+    """Finds objects in a CCD, and fits FWHMs to the selected ones.
+
+    Arguments:
+        ccd : :class:`hipercam.CCD`
+            CCD to search for objects in
+        xlo, xhi, ylo, yhi : float
+            limits of the region to search for objects in
+    """
+    all_objects = []
+    messages = {}
+    nobj = 1  # start object numbering at 1
+    for wnam in ccd:
+        try:
+            wind = ccd[wnam].window(xlo, xhi, ylo, yhi)
+        except hcam.HipercamError:
+            # window may have no overlap with xlo, xhi, ylo, yhi
+            continue
+
+        # find objects and background
+        wind.data = wind.data.astype("float")
+        objects, bkg = findStars(wind, thresh, fwhm, return_bkg=True)
+
+        # assign IDs to the objects across all windows
+        objects = append_fields(
+            [objects], ("id"), (np.arange(len(objects)) + nobj)
+        )
+        nobj += len(objects)
+
+        # subtract background from frame for display purposes.
+        bkg.subfrom(wind.data)
+        ccd[wnam] = wind
+
+        # remove targets with too few pixels
+        objects = objects[objects["tnpix"] >= minpix]
+
+        # run nearest neighbour search on all objects,
+        # to find those with no neighbours within rmin
+        neighbours = get_neighbour_count(objects["x"], objects["y"], rmin)
+        objects = append_fields([objects], ("neighbours"), (neighbours))
+
+        # select only a subset of isolated objects, with right count levels for FWHM
+        # measurement, and which are not too elongated
+        selected = np.array(
+            [
+                (
+                    (obj["peak"] < pmax)
+                    and (obj["peak"] > pmin * obj["thresh"])
+                    and (obj["a"] < emax * obj["b"])
+                    and (obj["neighbours"] == 1)
+                )
+                for obj in objects
+            ],
+            dtype=bool,
+        )
+
+        # limit selections to `nmax` brightest
+        if sum(selected) > nmax:
+            # sort by flux and take the brightest `nmax`
+            isort = np.argsort(objects["flux"])[::-1]
+            mask = np.zeros(len(objects), dtype=bool)
+            mask[isort[:nmax]] = True
+            selected = selected & mask
+        objects = append_fields([objects], ("selected"), (selected))
+
+        # buffer for storing the FWHMs, including NaNs for the ones that are skipped
+        fwhms = np.zeros(len(objects), dtype=np.float32)
+        betas = np.zeros(len(objects), dtype=np.float32)
+        nfevs = np.zeros(len(objects), dtype=np.int32)
+
+        # fit FWHMs of selected targets
+        for i, obj in enumerate(objects):
+            if not obj["selected"]:
+                # skip this one
+                fwhms[i] = np.nan
+                betas[i] = np.nan
+                nfevs[i] = 0
+                continue
+
+            try:
+                # extract fit Window
+                fwind = wind.window(
+                    obj["x"] - rmin, obj["x"] + rmin, obj["y"] - rmin, obj["y"] + rmin
+                )
+
+                # uncertainties
+                sigma = np.sqrt(read**2 + np.maximum(0, fwind.data) / gain)
+
+                # fit profile
+                (
+                    (sky, height, x, y, fwhm, beta),
+                    (esky, eheight, ex, ey, efwhm, ebeta),
+                    (wfit, X, Y, chisq, nok, nrej, npar, nfev, message),
+                ) = hcam.fitting.combFit(
+                    wind=fwind,
+                    sigma=sigma,
+                    method=method,
+                    sky=None,
+                    height=obj["peak"],
+                    x=obj["x"],
+                    y=obj["y"],
+                    fwhm=obj["fwhm"],
+                    fwhm_min=fwhm_min,
+                    fwhm_fix=fwhm_fix,
+                    beta=beta,
+                    beta_max=beta_max,
+                    beta_fix=beta_fix,
+                    thresh=rejthresh,
+                    max_nfev=max_nfev,
+                )
+                fwhms[i] = fwhm
+                betas[i] = beta
+                nfevs[i] = nfev
+
+                # keep value of beta for next round under control
+                beta = min(beta_max, max(beta_min, beta))
+
+                # store message
+                messages[obj["id"]] = message
+
+            except hcam.HipercamError as err:
+                messages[obj["id"]] = f"fit failed: {err}"
+                fwhms[i] = np.nan
+                betas[i] = np.nan
+                nfevs[i] = -1
+
+        # save the fit results and window name
+        wnams = np.array([wnam] * len(objects), dtype=str)
+        objects = append_fields(
+            [objects], ("ffwhm", "beta", "nfev", "wnam"), (fwhms, betas, nfevs, wnams),
+        )
+
+        all_objects.append(objects)
+
+    return np.concatenate(all_objects), messages
+
+
+class ImageManager(hcam.mpl.AnimationManager):
+    """Class to control the image animation."""
+
+    def __init__(
+        self,
+        rmin,
+        cnams,
+        ncols,
+        iset,
+        ilim,
+        region,
+        cmap,
+        figsize,
+        position,
+        memory_args,
+    ):
+        """Initialises and manages the plot.
+
+        Arguments:
+
+        rmin : float
+            Minimum distance to consider a neighbour when selecting objects.
+
+        cnams : list of str
+            The names of the CCDs to plot.
+
+        ncols : int
+            The number of columns in the grid of subplots
+
+        iset : str
+            How to set the intensity scale for the images:
+                'a' for automatic min/max range
+                'p' for percentiles (set using `ilim`)
+                'd' for direct values (set using `ilim`)
+
+        ilim : tuple[float, float] | None
+            Lower and upper limits for the intensity scaling.
+
+        region : tuple[int, int, int, int] | None
+            The region to plot, values are (xmin, xmax, ymin, ymax)
+            If None, the entire CCD is displayed.
+            If iset='p', only this region is used to compute the percentiles for
+            intensity scaling.
+
+        cmap : str  | None
+            Matplotlib colour map. None gives default
+
+        figsize : tuple[float, float] | None
+            The width and height of the figure, in inches.
+            If None, the default size is used.
+
+        position : tuple[int, int] | None
+            The position of the figure window on the screen, in pixels.
+            If None, the default position is used.
+
+        memory_args : tuple[str, list] | None
+            If not None, the first element is the command name and the second
+            is the list of arguments. The window geometry will be saved to the
+            command's Cline file on close, and restored on next run.
+
+        """
+        # create empty figure and axes
+        self.fig, self.axs = hcam.mpl.create_figure(
+            cnams=cnams,
+            ncols=ncols,
+            region=region,
+            title="CCD display",
+            figsize=figsize,
+            position=position,
+        )
+
+        # initialise the animation manager with the figure
+        super().__init__(self.fig)
+
+        # inputs for the image plots
+        self.cnams = cnams
+        self.iset = iset
+        self.ilim = ilim
+        self.region = region
+        self.cmap = cmap
+
+        # object parameters
+        self.rmin = rmin
+
+        # holding dict for object artists
+        self.object_artists = {}
+
+        # save window geometry on close
+        if memory_args:
+            def save_geometry(event):
+                imwidth, imheight, imxpos, imypos = hcam.mpl.store_window(
+                    self.fig, memory_args[0], memory_args[1],
+                )
+                print(
+                    "Image display memory updated [memory=True]:",
+                    f"imwidth={imwidth:.1f}, imheight={imheight:.1f}, "
+                    f"imxpos={imxpos}, imypos={imypos}"
+                )
+            self.fig.canvas.mpl_connect("close_event", save_geometry)
+
+        # open the plot
+        self.show()
+
+    def draw_artists(self):
+        """Draw all of the animated artists."""
+        # Draw the CCD artists
+        for cnam in self.artists:
+            # each CCD has a dictionary of artists (returned by pCcd)
+            for artists in self.artists[cnam].values():
+                for artist in artists:
+                    self.fig.draw_artist(artist)
+
+        # Draw the object artists (if any)
+        for cnam in self.object_artists:
+            # each CCD has a list of artists for each object (ellipse, box, etc...)
+            for artists in self.object_artists[cnam]:
+                for artist in artists:
+                    self.fig.draw_artist(artist)
+
+    def update(self, mccd, objects):
+        """Create or update the artists with new data.
+
+        Arguments:
+
+        mccd : :class:`MCCD`
+            The frame to display.
+
+        objects : dict of {str: `np.ndarray` | None}
+            one entry per CCD being displayed, keys are CCD names.
+            Contains an array with object details (see `extraction.findStars`),
+            or None if no objects were found in that CCD.
+
+        """
+        # Update the CCD artists
+        self._update_images(mccd)
+
+        # Update the object artists
+        self._update_objects(objects)
+
+        # Finally, refresh the display
+        self.refresh(redraw=True)
+
+    def _update_images(self, mccd):
+        """Create or update the CCD artists."""
+        # Keep track of if new artists are created
+        new_artists = False
+
+        # Update CCD artists
+        for cnam in self.cnams:
+            if not mccd[cnam].is_data():
+                # no new frame, just keep any existing artists
+                continue
+
+            # get scale limits
+            vmin, vmax = hcam.mpl.get_scale_limits(
+                mccd[cnam],
+                mode=self.iset,
+                limits=self.ilim,
+                region=self.region,
+            )
+
+            # plot the CCD
+            # pCcd will update the existing artists if they exist,
+            # otherwise it will create new ones
+            if cnam not in self.artists:
+                new_artists = True
+            self.artists[cnam] = hcam.mpl.pCcd(
+                ax=self.axs[cnam],
+                ccd=mccd[cnam],
+                vmin=vmin,
+                vmax=vmax,
+                cmap=self.cmap,
+                tlabel=f"CCD {cnam}",
+                animated=True,
+                artists=self.artists[cnam] if cnam in self.artists else None,
+            )
+
+        if new_artists:
+            # In this case we are setting up for the first time
+            # We need to set the layout and re-draw to avoid irritating distorted images
+            self.fig.tight_layout()
+            self.fig.canvas.draw()
+
+    def _plot_object(self, ax, obj_data):
+        """Plot a single object on the specified axes."""
+        # plot the ellipse of 3-sigma size
+        ellipse = Ellipse(
+            (obj_data["x"], obj_data["y"]),
+            3 * obj_data["a"],
+            3 * obj_data["b"],
+            angle=np.rad2deg(obj_data["theta"]),
+            edgecolor="c",
+            facecolor="none",
+            lw=1.0,
+            alpha=0.5,
+            animated=True,
+        )
+        ax.add_artist(ellipse)
+
+        # plot the bounding box of the object
+        rect = Rectangle(
+            (obj_data["xmin"], obj_data["ymin"]),
+            obj_data["xmax"] - obj_data["xmin"],
+            obj_data["ymax"] - obj_data["ymin"],
+            edgecolor="c",
+            facecolor="none",
+            lw=1.0,
+            alpha=0.5,
+            animated=True,
+        )
+        ax.add_artist(rect)
+
+        if obj_data["selected"]:
+            # plot the search box
+            sbox = Rectangle(
+                (obj_data["x"] - self.rmin, obj_data["y"] - self.rmin),
+                2 * self.rmin,
+                2 * self.rmin,
+                edgecolor="b",
+                facecolor="none",
+                lw=1.0,
+                animated=True,
+            )
+            ax.add_artist(sbox)
+
+            # plot the target position
+            dot, = ax.plot(
+                obj_data["x"], obj_data["y"],
+                color="g" if obj_data["nfev"] > 0 else "r",
+                marker="o",
+                animated=True,
+            )
+
+            # plot the FWHM circle
+            circ = Circle(
+                (obj_data["x"], obj_data["y"]),
+                obj_data["ffwhm"],  # note this is the fitted FWHM from combFit
+                color="g" if obj_data["nfev"] > 0 else "r",
+                fill=False,
+                lw=1.0,
+                animated=True,
+            )
+            ax.add_artist(circ)
+
+            return [ellipse, rect, sbox, dot, circ]
+        else:
+            return [ellipse, rect]
+
+    def _update_objects(self, objects):
+        """Create or update the object artists."""
+        for cnam in objects:
+            # We can have different numbers of objects in each frame,
+            # so each time we have to delete the old artists and create new ones.
+            if cnam in self.object_artists:
+                for artists in self.object_artists[cnam]:
+                    for artist in artists:
+                        artist.remove()
+                del self.object_artists[cnam]
+
+            oartists = []
+            if objects[cnam] is not None:
+                for obj_data in objects[cnam]:
+                    oartists.append(self._plot_object(self.axs[cnam], obj_data))
+
+            self.object_artists[cnam] = oartists
+
+    def get_ilim(self, cnam):
+        """Returns the current intensity limits for the specified CCD."""
+        if self.artists[cnam] is None:
+            return None
+        imgs = self.axs[cnam].get_images()
+        return imgs[0].get_clim()  # for the first window, but should be the same

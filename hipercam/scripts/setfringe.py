@@ -1,40 +1,11 @@
 import os
-import sys
-import warnings
-
-import matplotlib as mpl
-import numpy as np
-
-# re-configure the cursors: backend specific.
-# aim to get rid of irritating 'hand' icon in
-# favour of something pointier.
-
-backend = mpl.get_backend()
-
-if backend == "Qt4Agg" or "Qt5Agg":
-    from matplotlib.backends.backend_qt5 import cursord as curs
-elif backend == "GTK3agg":
-    from matplotlib.backends.backend_gtk3 import cursord as curs
-else:
-    curs = None
-
-if curs is not None:
-    from matplotlib.backend_bases import cursors
-
-    try:
-        curs[cursors.HAND] = curs[cursors.POINTER]
-        curs[cursors.WAIT] = curs[cursors.POINTER]
-        curs[cursors.SELECT_REGION] = curs[cursors.POINTER]
-        curs[cursors.MOVE] = curs[cursors.POINTER]
-    except AttributeError:
-        pass
 
 import matplotlib.pyplot as plt
 from trm import cline
-from trm.cline import Cline
 
 import hipercam as hcam
 from hipercam import fringe, utils
+from hipercam.cline import Cline
 
 __all__ = [
     "setfringe",
@@ -48,8 +19,8 @@ __all__ = [
 
 
 def setfringe(args=None):
-    """``setfringe fmap fringe ccd [width height] nx [cmap nhalf] iset (ilo ihi
-    | plo phi)``
+    """``setfringe fmap fringe ccd [imwidth imheight imxpos imypos memory] nx msub
+    [cmap nhalf] iset (ilo ihi | plo phi)``
 
     Interactive definition of CCD fringe pairs. The idea is to place a large
     number of such pairs at the peaks and valleys of a fringe map file. To
@@ -78,16 +49,31 @@ def setfringe(args=None):
          prompted for the number of panels in the X direction. This parameter
          will not be prompted if there is only one CCD in the file.
 
-      width : float [hidden]
-         plot width (inches). Set = 0 to let the program choose.
+      imwidth : float [hidden]
+         image display plot width in inches
+         (0 for default, and note that this will also set the height to its default)
 
-      height : float [hidden]
-         plot height (inches). Set = 0 to let the program choose. BOTH width
-         AND height must be non-zero to have any effect
+      imheight : float [hidden]
+         image display plot height in inches
+         (0 for default, and note that this will also set the height to its default)
+
+      imxpos : int [hidden]
+         image display plot X position in pixels
+
+      imypos : int [hidden]
+         image display plot Y position in pixels
+
+      memory : bool [hidden]
+         stores the plot display dimensions (width, height) and position
+         (xpos, ypos) at the end as defaults for next time.
+         This helps if you are repeatedly re-starting the script.
 
       nx : int
          number of panels across to display, prompted if more than one CCD is
          to be plotted.
+
+      msub : bool
+         True/False to subtract median from each window before scaling
 
       cmap : str [hidden]
          The colour map to use. "Greys" is the usual; "Greys_r" reverses it.
@@ -129,9 +115,13 @@ def setfringe(args=None):
         cl.register("fmap", Cline.LOCAL, Cline.PROMPT)
         cl.register("fringe", Cline.LOCAL, Cline.PROMPT)
         cl.register("ccd", Cline.LOCAL, Cline.PROMPT)
-        cl.register("width", Cline.LOCAL, Cline.HIDE)
-        cl.register("height", Cline.LOCAL, Cline.HIDE)
+        cl.register("imwidth", Cline.LOCAL, Cline.HIDE)
+        cl.register("imheight", Cline.LOCAL, Cline.HIDE)
+        cl.register("imxpos", Cline.LOCAL, Cline.HIDE)
+        cl.register("imypos", Cline.LOCAL, Cline.HIDE)
+        cl.register("memory", Cline.LOCAL, Cline.HIDE)
         cl.register("nx", Cline.LOCAL, Cline.PROMPT)
+        cl.register("msub", Cline.GLOBAL, Cline.PROMPT)
         cl.register("cmap", Cline.LOCAL, Cline.HIDE)
         cl.register("nhalf", Cline.GLOBAL, Cline.HIDE)
         cl.register("iset", Cline.GLOBAL, Cline.PROMPT)
@@ -169,8 +159,25 @@ def setfringe(args=None):
         else:
             ccds = list(mccd.keys())
 
-        width = cl.get_value("width", "plot width (inches)", 0.0)
-        height = cl.get_value("height", "plot height (inches)", 0.0)
+        imwidth = cl.get_value(
+            "imwidth", "image plot width [inches, 0 for default]", 0.0, 0.0
+        )
+
+        imheight = cl.get_value(
+            "imheight", "image plot height [inches, 0 for default]", 0.0, 0.0
+        )
+
+        imxpos = cl.get_value(
+            "imxpos", "image plot X position [screen pixels]", 0,
+        )
+
+        imypos = cl.get_value(
+            "imypos", "image plot Y position [screen pixels]", 0,
+        )
+
+        memory = cl.get_value(
+            "memory", "remember final plot geometry for next time?", True
+        )
 
         nxdef = cl.get_default("nx", 3)
 
@@ -181,6 +188,9 @@ def setfringe(args=None):
             nx = cl.get_value("nx", "number of panels in X", 3, 1)
         else:
             nx = 1
+
+        # define the display intensities
+        msub = cl.get_value("msub", "subtract median from each window?", True)
 
         cmap = cl.get_value(
             "cmap", "colour map to use ['none' for mpl default]", "Greys"
@@ -218,123 +228,92 @@ def setfringe(args=None):
         # might be worth trying to improve this at some point
         xlo, xhi, ylo, yhi = 0, nxmax + 1, 0, nymax + 1
 
-    # Inputs obtained.
-
-    # re-configure keyboard shortcuts to avoid otherwise confusing behaviour
-    # quit_all does not seem to be universal, hence the try/except
-    try:
-        mpl.rcParams["keymap.back"] = ""
-        mpl.rcParams["keymap.forward"] = ""
-        mpl.rcParams["keymap.fullscreen"] = ""
-        mpl.rcParams["keymap.grid"] = ""
-        mpl.rcParams["keymap.home"] = ""
-        mpl.rcParams["keymap.pan"] = ""
-        mpl.rcParams["keymap.quit"] = ""
-        mpl.rcParams["keymap.save"] = ""
-        mpl.rcParams["keymap.pan"] = ""
-        mpl.rcParams["keymap.save"] = ""
-        mpl.rcParams["keymap.xscale"] = ""
-        mpl.rcParams["keymap.yscale"] = ""
-        mpl.rcParams["keymap.zoom"] = ""
-        mpl.rcParams["keymap.all_axes"] = ""
-    except KeyError:
-        pass
-
-    # start plot
-    if width > 0 and height > 0:
-        fig = plt.figure(figsize=(width, height))
-    else:
-        fig = plt.figure()
-
-    # get the navigation toolbar. Go straight into pan mode
-    # where we want to stay.
-    toolbar = fig.canvas.manager.toolbar
-    toolbar.pan()
-
-    nccd = len(ccds)
-    ny = nccd // nx if nccd % nx == 0 else nccd // nx + 1
-
-    # we need to store some stuff
-    ax = None
-    cnams = {}
-    anams = {}
-
-    # this is a container for all the objects used to plot FringePairs to
-    # allow deletion.
-    pobjs = {}
-
-    for n, cnam in enumerate(ccds):
-        if ax is None:
-            axes = ax = fig.add_subplot(ny, nx, n + 1)
-            axes.set_aspect("equal", adjustable="box")
-            axes.set_xlim(xlo, xhi)
-            axes.set_ylim(ylo, yhi)
-        else:
-            axes = fig.add_subplot(ny, nx, n + 1, sharex=ax, sharey=ax)
-            axes.set_aspect("equal", adjustable="box")
-
-        hcam.mpl.pCcd(
-            axes, mccd[cnam], iset, plo, phi, ilo, ihi, f"CCD {cnam}", cmap=cmap
-        )
-
-        # keep track of the CCDs associated with each axes
-        cnams[axes] = cnam
-
-        # and axes associated with each CCD
-        anams[cnam] = axes
-
-        if cnam in mccd_fpair:
-            # plot any pre-existing FringePairs, keeping track of
-            # the plot objects
-            pobjs[cnam] = hcam.mpl.pCcdFringePair(axes, mccd_fpair[cnam])
-
-        else:
-            # add in an empty CcdFringePair for any CCD not already present
-            mccd_fpair[cnam] = fringe.CcdFringePair()
-
-            # and an empty container for any new plot objects
-            pobjs[cnam] = {}
-
-    # create the FringePair picker (see below for class def)
-    picker = PickFringePair(
-        mccd, cnams, anams, toolbar, fig, mccd_fpair, fpair, nhalf, pobjs
+    # create the plot
+    fig, axs = hcam.mpl.plot_frame(
+        mccd=mccd,
+        cnams=ccds,
+        ncols=nx,
+        msub=msub,
+        cmap=cmap,
+        iset=iset,
+        ilim=(plo, phi) if iset == "p" else (ilo, ihi),
+        region=(xlo, xhi, ylo, yhi),
+        title='setfringe',
+        figsize=(imwidth, imheight),
+        position=(imxpos, imypos),
     )
 
+    # add any existing fringe pairs to the plot, storing a reference to the plot objects
+    pobjs = {}
+    for cnam, ax in axs.items():
+        if cnam in mccd_fpair:
+            pobjs[cnam] = hcam.mpl.pCcdFringePair(ax, mccd_fpair[cnam])
+        else:
+            # create in an empty group to be added to later
+            mccd_fpair[cnam] = fringe.CcdFringePair()
+            pobjs[cnam] = {}
+
+    # create the picker class and connect it to the figure
+    picker = PickFringePair(
+        mccd,
+        mccd_fpair,
+        fig,
+        axs,
+        pobjs,
+        fpair,
+        nhalf,
+    )
+    fig.canvas.mpl_connect("key_press_event", picker._keyPressEvent)
     picker.action_prompt(False)
 
-    # squeeze space a bit
-    plt.subplots_adjust(wspace=0.1, hspace=0.1)
+    # save window geometry on close
+    if memory:
+        def save_geometry(event):
+            imwidth, imheight, imxpos, imypos = hcam.mpl.store_window(
+                fig, command, args,
+            )
+            print(
+                "Image display memory updated [memory=True]:",
+                f"imwidth={imwidth:.1f}, imheight={imheight:.1f}, "
+                f"imxpos={imxpos}, imypos={imypos}"
+            )
+        fig.canvas.mpl_connect("close_event", save_geometry)
 
-    # finally show stuff ....
+    # finally set up the plot for interactive mode and display
+    hcam.mpl.setup_plot(fig)
     plt.show()
 
 
-# the next class is where all the action occurs. A rather complicated matter
-# of handling events. note that standard terminal input with 'input' becomes
-# impossible, explaining some of the weirdness. Effectively the class is used
-# here to define a scope for variables that would otherwise be treated as globals
-
-
 class PickFringePair:
-    """Class to pick fringe pairs"""
+    """Class to pick fringe pairs."""
 
     def __init__(
-        self, mccd, cnams, anams, toolbar, fig, mccd_fpair, fringenam, nhalf, pobjs
+        self,
+        mccd,
+        mccd_fpair,
+        fig,
+        axs,
+        pobjs,
+        fringenam,
+        nhalf,
     ):
-
-        # save the inputs, tack on event handlers.
-        self.fig = fig
-        self.fig.canvas.mpl_connect("key_press_event", self._keyPressEvent)
+        # image content data
         self.mccd = mccd
-        self.cnams = cnams
-        self.anams = anams
-        self.toolbar = toolbar
         self.mccd_fpair = mccd_fpair
-        self.fringenam = fringenam
-        self.nhalf = nhalf
+
+        # figure and axes
+        self.fig = fig
+        self.axs = axs
+        self.axnams = {ax: cnam for cnam, ax in axs.items()}  # reverse for events
         self.pobjs = pobjs
 
-        # then mutually exclusive flags to indicate the action we are in
+        # output file
+        self.fringenam = fringenam
+
+        # other params
+        self.nhalf = nhalf
+
+        # mutually exclusive flags to indicate the action we are in
         # for actions that require extra input. We are not in these at the
         # start so we set them False
         self._mid_pair = False
@@ -369,11 +348,10 @@ class PickFringePair:
                 self.action_prompt(True)
                 return
 
-            axes = event.inaxes
-            if axes is not None:
-                self._cnam = self.cnams[axes]
+            if event.inaxes is not None:
+                self._cnam = self.axnams[event.inaxes]
                 self._key = event.key
-                self._axes = axes
+                self._ax = event.inaxes
                 self._x = event.xdata
                 self._y = event.ydata
                 self._pair()
@@ -382,7 +360,7 @@ class PickFringePair:
             # standard mode action
             self._standard(event.key, event.xdata, event.ydata, event.inaxes)
 
-    def _standard(self, key, x, y, axes):
+    def _standard(self, key, x, y, ax):
         """Carries out the work needed when we are in the standard mode. Just
         pass through the value of the key pressed, the associated x, y
         position and the axes instance (all from the event) and this
@@ -390,13 +368,13 @@ class PickFringePair:
 
         """
 
-        if axes is not None:
+        if ax is not None:
             # store information in attributes accessible to all
             # methods, for later access: name, the key hit, the axes
             # instance, x, y
-            self._cnam = self.cnams[axes]
+            self._cnam = self.axnams[ax]
             self._key = key
-            self._axes = axes
+            self._ax = ax
             self._x = x
             self._y = y
 
@@ -423,16 +401,7 @@ as it is close enough (< 10 pixels)
                 # add a fringe pair
                 print(key)
 
-                # Try to calculate the largest number, label the new
-                # FringePair with one more
-                high = 0
-                for frng in self.mccd_fpair[self._cnam]:
-                    try:
-                        high = max(high, int(frng))
-                    except ValueError:
-                        pass
-
-                self._buffer = str(high + 1)
+                self._label = self.mccd_fpair[self._cnam].next_label()
                 self._mid_pair = True
                 self._pair_stage = 0
                 self._pair()
@@ -513,11 +482,11 @@ as it is close enough (< 10 pixels)
             else:
                 # add new pair
                 frng = fringe.FringePair(self._first_x, self._first_y, self._x, self._y)
-                self.mccd_fpair[self._cnam][self._buffer] = frng
+                self.mccd_fpair[self._cnam][self._label] = frng
 
                 # add fringe pair to the plot, store plot objects
-                self.pobjs[self._cnam][self._buffer] = hcam.mpl.pFringePair(
-                    self._axes, frng
+                self.pobjs[self._cnam][self._label] = hcam.mpl.pFringePair(
+                    self._ax, frng
                 )
 
                 # make sure it appears

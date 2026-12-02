@@ -1,17 +1,11 @@
-import os
-import sys
-from functools import partial
-
 import matplotlib as mpl
 import matplotlib.pyplot as plt
-import numpy as np
 from trm import cline
-from trm.cline import Cline
-from trm.pgplot import *
 
 import hipercam as hcam
 from hipercam import utils
-from hipercam.scripts.nrtplot import Fpar
+from hipercam.cline import Cline
+from hipercam.scripts.nrtplot import Pfit
 
 ###################################
 #
@@ -22,17 +16,14 @@ from hipercam.scripts.nrtplot import Fpar
 
 def hplot(args=None):
     """``hplot input [device] ccd nx msub ([cmap]) hsbox iset (ilo ihi | plo
-    phi) xlo xhi ylo yhi [width height]``
+    phi) xlo xhi ylo yhi [imwidth imheight imxpos imypos memory]``
 
-    Plots a multi-CCD image. Can use PGPLOT or matplotlib. The matplotlib
-    version is slightly clunky in its choice of the viewing area but has some
-    features that could be useful, in particular, the interactive plot
-    (device='/mpl') allows one to pan and zoom and to compare the same part of
+    Plots a multi-CCD image using matplotlib. The default matplotlib interactive
+    window allows one to pan and zoom and to compare the same part of
     multiple CCDs easily.
 
-    If the interactive plot is used (device='/mpl'), then pressing the space
-    bar will initiate a profile fit at the position of the cursor. The
-    parameters of a successfull fit will be printed to the screen.
+    Pressing the space bar will initiate a profile fit at the position of the cursor.
+    The parameters of a successful fit will be printed to the screen.
     A radial profile plot centered on the fit position can be plotted
     by pressing the 'r' key. This will open a new matplotlib window.
 
@@ -41,16 +32,9 @@ def hplot(args=None):
       input : string
          name of MCCD file
 
-      device : string [hidden]
-         Plot device name. Uses characters after a final trailing '/' to
-         identify the type in PGPLOT style. Thus:
-
-          |  /xs : PGPLOT xserver interactive plot
-          |  1/xs : PGPLOT xserver interactive plot called '1'
-          |  plot.ps/cps : PGPLOT colour postscript called 'plot.ps'
-          |  plot.ps/vps : PGPLOT B&W portrait oriented plot
-          |  /mpl : matplotlib interactive plot
-          |  plot.pdf/mpl : matplotlib PDF plot
+      device : string [hidden, defaults to 'term']
+         'term' for interactive plot, file name such as 'plot.pdf'
+         or 'object.png' for a hardcopy.
 
       ccd : string
          CCD(s) to plot, '0' for all. If not '0' then '1', '2' or even '3 4'
@@ -66,12 +50,12 @@ def hplot(args=None):
       msub : bool
          True/False to subtract median from each window before scaling
 
-      cmap : str [if matplotlib; hidden]
+      cmap : str [hidden]
          The colour map to use. "Greys" is the usual, but there are
          many others. Typing an incorrect one will give a list. "none"
          for matplotlib default.
 
-      hsbox : int [if device = '/mpl'; hidden]
+      hsbox : int [hidden]
          half-width in binned pixels of stats box as offset from central pixel
          hsbox = 1 gives a 3x3 box; hsbox = 2 gives 5x5 etc.
 
@@ -95,10 +79,10 @@ def hplot(args=None):
          upper percentile level
 
       xlo : float
-         left X-limit, for PGPLOT plots. Applies to matplotlib plots
-         to restrict region used to compute percentile limits. This is
-         useful in case where bias strips otherwise distort the plot
-         limits (e.g. ultraspec full frame images)
+         left X-limit to restrict region used to compute percentile
+         limits. This allows you to only consider useful data if for
+         example there are bias strips, and makes setting the percentile
+         limits less fiddly.
 
       xhi : float
          right X-limit. See comments for xlo as well.
@@ -109,16 +93,28 @@ def hplot(args=None):
       yhi : float
          top Y-limit. See comments for xlo as well.
 
-      width : float [hidden]
-         plot width (inches). Set = 0 to let the program choose.
+      imwidth : float [hidden]
+         image display plot width in inches
+         (0 for default, and note that this will also set the height to its default)
 
-      height : float [hidden]
-         plot height (inches). Set = 0 to let the program choose. BOTH width
-         AND height must be non-zero to have any effect
+      imheight : float [hidden]
+         image display plot height in inches
+         (0 for default, and note that this will also set the height to its default)
+
+      imxpos : int [hidden]
+         image display plot X position in pixels
+
+      imypos : int [hidden]
+         image display plot Y position in pixels
+
+      memory : bool [hidden]
+         stores the plot display dimensions (width, height) and position
+         (xpos, ypos) at the end as defaults for next time.
+         This helps if you are repeatedly re-starting the script.
 
       method : str [hidden]
-          if the device is set to '/mpl' (matplotlib), then pressing the
-          space bar will initiate a profile fit at the position of the cursor.
+          when displaying an interactive window, pressing the space bar will initiate
+          a profile fit at the position of the cursor.
           This defines the profile fitting method, either a gaussian or a
           moffat profile. The latter is usually best.
 
@@ -183,8 +179,6 @@ def hplot(args=None):
 
     """
 
-    global fig, mccd, caxes, hsbox
-
     command, args = cline.script_args(args)
 
     # get input section
@@ -206,8 +200,11 @@ def hplot(args=None):
         cl.register("xhi", Cline.GLOBAL, Cline.PROMPT)
         cl.register("ylo", Cline.GLOBAL, Cline.PROMPT)
         cl.register("yhi", Cline.GLOBAL, Cline.PROMPT)
-        cl.register("width", Cline.LOCAL, Cline.HIDE)
-        cl.register("height", Cline.LOCAL, Cline.HIDE)
+        cl.register("imwidth", Cline.LOCAL, Cline.HIDE)
+        cl.register("imheight", Cline.LOCAL, Cline.HIDE)
+        cl.register("imxpos", Cline.LOCAL, Cline.HIDE)
+        cl.register("imypos", Cline.LOCAL, Cline.HIDE)
+        cl.register("memory", Cline.LOCAL, Cline.HIDE)
         cl.register("method", Cline.LOCAL, Cline.HIDE)
         cl.register("beta", Cline.LOCAL, Cline.HIDE)
         cl.register("fwhm", Cline.LOCAL, Cline.HIDE)
@@ -224,22 +221,10 @@ def hplot(args=None):
         frame = cl.get_value("input", "frame to plot", cline.Fname("hcam", hcam.HCAM))
         mccd = hcam.MCCD.read(frame)
 
-        device = cl.get_value("device", "plot device name", "/mpl")
-
-        # set type of plot (PGPLOT or matplotlib) and the name of the file
-        # if any in the case of matplotlib
-        fslash = device.rfind("/")
-        if fslash > -1:
-            if device[fslash + 1 :] == "mpl":
-                ptype = "MPL"
-                hard = device[:fslash].strip()
-            else:
-                ptype = "PGP"
-
-        else:
-            raise ValueError(
-                "Could not identify plot type from device = {:s}".format(device)
-            )
+        cl.set_default("device", "term")
+        device = cl.get_value("device", "plot device name", "term")
+        if device.endswith(".png"):
+            dpi = cl.get_value("dpi", "dots per inch", 240, 10)
 
         # define the panel grid
         nxdef = cl.get_default("nx", 3)
@@ -264,13 +249,12 @@ def hplot(args=None):
         # define the display intensities
         msub = cl.get_value("msub", "subtract median from each window?", True)
 
-        if ptype == "MPL":
-            cmap = cl.get_value(
-                "cmap", "colour map to use ['none' for mpl default]", "Greys"
-            )
-            cmap = None if cmap == "none" else cmap
+        cmap = cl.get_value(
+            "cmap", "colour map to use ['none' for mpl default]", "Greys"
+        )
+        cmap = None if cmap == "none" else cmap
 
-        if ptype == "MPL" and hard == "":
+        if device == "term":
             hsbox = cl.get_value(
                 "hsbox", "half-width of stats box (binned pixels)", 2, 1
             )
@@ -313,8 +297,26 @@ def hplot(args=None):
         xhi = cl.get_value("xhi", "right-hand X value", xmax, xmin, xmax, enforce=False)
         ylo = cl.get_value("ylo", "lower Y value", ymin, ymin, ymax, enforce=False)
         yhi = cl.get_value("yhi", "upper Y value", ymax, ymin, ymax, enforce=False)
-        width = cl.get_value("width", "plot width (inches)", 0.0)
-        height = cl.get_value("height", "plot height (inches)", 0.0)
+
+        imwidth = cl.get_value(
+            "imwidth", "image plot width [inches, 0 for default]", 0.0, 0.0
+        )
+
+        imheight = cl.get_value(
+            "imheight", "image plot height [inches, 0 for default]", 0.0, 0.0
+        )
+
+        imxpos = cl.get_value(
+            "imxpos", "image plot X position [screen pixels]", 0,
+        )
+
+        imypos = cl.get_value(
+            "imypos", "image plot Y position [screen pixels]", 0,
+        )
+
+        memory = cl.get_value(
+            "memory", "remember final plot geometry for next time?", True
+        )
 
         # many parameters for profile fits, although none are
         # requested by default
@@ -359,132 +361,93 @@ def hplot(args=None):
         gain = cl.get_value("gain", "gain, ADU/e-", 1.0)
         thresh = cl.get_value("thresh", "number of RMS to reject at", 4.0)
 
-    # all inputs obtained, plot
-    if ptype == "MPL":
-        if width > 0 and height > 0:
-            fig = plt.figure(figsize=(width, height))
+    # create the plot
+    fig, axs = hcam.mpl.plot_frame(
+        mccd=mccd,
+        cnams=ccds,
+        ncols=nx,
+        msub=msub,
+        cmap=cmap,
+        iset=iset,
+        ilim=(plo, phi) if iset == "p" else (ilo, ihi),
+        region=(xlo, xhi, ylo, yhi),
+        title=frame,
+        figsize=(imwidth, imheight),
+        position=(imxpos, imypos),
+    )
+
+    # print the plot ranges for each CCD
+    for cnam in axs:
+        imgs = axs[cnam].get_images()
+        vmin, vmax = imgs[0].get_clim()  # the first window, but should all be the same
+        print(f"CCD = {cnam}, plot range = {vmin} to {vmax}")
+
+    if device != "term":
+        # save plot to file
+        if device.endswith(".png"):
+            plt.savefig(device, dpi=dpi, bbox_inches="tight", pad_inches=0)
         else:
-            fig = plt.figure()
+            plt.savefig(device, bbox_inches="tight", pad_inches=0)
+        return
 
-        # set plot label sizes
-        mpl.rcParams["xtick.labelsize"] = hcam.mpl.Params["axis.number.fs"]
-        mpl.rcParams["ytick.labelsize"] = hcam.mpl.Params["axis.number.fs"]
-        # disable 'r' key as shortcut for reset zoom
-        mpl.rcParams["keymap.home"].remove("r")
+    # print out instructions for the user
+    box_size = 2 * hsbox + 1
+    print(
+        f"\nClick points in windows for stats in a {box_size:d}x{box_size:d} box"
+        f"\nPress space bar to fit a profile at the cursor position"
+        f"\nPress 'r' to plot a radial profile of the fit in a new window"
+    )
 
-        nccd = len(ccds)
-        ny = nccd // nx if nccd % nx == 0 else nccd // nx + 1
+    # disable 'r' key as shortcut for reset zoom
+    mpl.rcParams["keymap.home"].remove("r")
 
-        ax = None
-        caxes = {}
-        for n, cnam in enumerate(ccds):
-            if ax is None:
-                axes = ax = fig.add_subplot(ny, nx, n + 1)
-                axes.set_aspect("equal", adjustable="box")
-            else:
-                axes = fig.add_subplot(ny, nx, n + 1, sharex=ax, sharey=ax)
-                axes.set_aspect("equal")
+    # create the picker class and connect it to the figure
+    picker = PickProfit(
+        mccd,
+        fig,
+        axs,
+        shbox,
+        fwhm,
+        beta,
+        method,
+        smooth,
+        fhbox,
+        hmin,
+        fwhm_min,
+        read,
+        gain,
+        thresh,
+        hsbox,
+    )
+    fig.canvas.mpl_connect("key_press_event", picker._keyPressEvent)
+    fig.canvas.mpl_connect("button_press_event", picker._buttonPressEvent)
 
-            # store the CCD associated with these axes for the cursor callback
-            caxes[axes] = cnam
-
-            axes.set_xlim(xlo, xhi)
-            axes.set_ylim(ylo, yhi)
-
-            if msub:
-                # subtract median from each window
-                for wind in mccd[cnam].values():
-                    wind -= wind.median()
-
-            vmin, vmax, _ = hcam.mpl.pCcd(
-                axes,
-                mccd[cnam],
-                iset,
-                plo,
-                phi,
-                ilo,
-                ihi,
-                "CCD {:s}".format(cnam),
-                xlo=xlo,
-                xhi=xhi,
-                ylo=ylo,
-                yhi=yhi,
-                cmap=cmap,
+    # save window geometry on close
+    if memory:
+        def save_geometry(event):
+            imwidth, imheight, imxpos, imypos = hcam.mpl.store_window(
+                fig, command, args,
             )
-            print("CCD =", cnam, "plot range =", vmin, "to", vmax)
-
-        try:
-            plt.tight_layout()
-        except:
-            pass
-
-        if hard == "":
-            # add in the callback
-            fig.canvas.mpl_connect("button_press_event", buttonPressEvent)
             print(
-                "\nClick points in windows for stats in a {:d}x{:d} box".format(
-                    2 * hsbox + 1, 2 * hsbox + 1
-                )
+                "Image display memory updated [memory=True]:",
+                f"imwidth={imwidth:.1f}, imheight={imheight:.1f}, "
+                f"imxpos={imxpos}, imypos={imypos}"
             )
+        fig.canvas.mpl_connect("close_event", save_geometry)
 
-            # add the keypress callback
-            fitter = OnDemandFit(
-                fig,
-                mccd,
-                caxes,
-                shbox,
-                fwhm,
-                beta,
-                method,
-                smooth,
-                fhbox,
-                hmin,
-                fwhm_min,
-                read,
-                gain,
-                thresh,
-            )
-            fig.canvas.mpl_connect("key_press_event", fitter._keyPressEvent)
-
-            plt.subplots_adjust(wspace=0.1, hspace=0.1)
-            plt.show()
-
-        else:
-            plt.savefig(hard, bbox_inches="tight", pad_inches=0)
-
-    elif ptype == "PGP":
-        # open the plot
-        dev = hcam.pgp.Device(device)
-        if width > 0 and height > 0:
-            pgpap(width, height / width)
-
-        nccd = len(ccds)
-        ny = nccd // nx if nccd % nx == 0 else nccd // nx + 1
-
-        # set up panels and axes
-        pgsubp(nx, ny)
-
-        for cnam in ccds:
-            pgsci(hcam.pgp.Params["axis.ci"])
-            pgsch(hcam.pgp.Params["axis.number.ch"])
-            pgenv(xlo, xhi, ylo, yhi, 1, 0)
-
-            vmin, vmax = hcam.pgp.pCcd(
-                mccd[cnam], iset, plo, phi, ilo, ihi, "CCD {:s}".format(cnam)
-            )
-            print("CCD =", cnam, "plot range =", vmin, "to", vmax)
+    # finally set up the plot for interactive mode and display
+    hcam.mpl.setup_plot(fig, disable_shortcuts=False)
+    plt.show()
 
 
-class OnDemandFit(object):
-    """
-    Callback
-    """
+class PickProfit:
+    """Class to pick targets for profile fitting."""
 
     def __init__(
         self,
-        fig,
         mccd,
-        caxes,
+        fig,
+        axs,
         shbox=31,
         fwhm=6,
         beta=5,
@@ -496,10 +459,17 @@ class OnDemandFit(object):
         read=-1.0,
         gain=1.0,
         thresh=4.0,
+        hsbox=2,
     ):
-        self.fig = fig
+        # image content data
         self.mccd = mccd
-        self.caxes = caxes
+
+        # figure and axes
+        self.fig = fig
+        self.axs = axs
+        self.axnams = {ax: cnam for cnam, ax in axs.items()}  # reverse for events
+
+        # fitting params
         self.shbox = shbox
         self.fwhm = fwhm
         self.beta = beta
@@ -512,90 +482,105 @@ class OnDemandFit(object):
         self.gain = gain
         self.thresh = thresh
 
+        # other params
+        self.hsbox = hsbox
+
+        # list to hold future plot artists
+        self.artists = None
+
     def _keyPressEvent(self, event):
+        """Fit a profile at the position of the cursor when the key is pressed."""
         # matplotlib 3.11 changes callback order so for "q" there is no
         # canvas manager any more
         if event.key == "q":
             return
 
-        pzoom = self.fig.canvas.manager.toolbar.mode == "pan/zoom"
-        # only when not in pan/zoom mode
-        if not pzoom and event.key in [" ", "r"] and event.inaxes is not None:
-            cnam = self.caxes[event.inaxes]
-            ccd = self.mccd[cnam]
-            x, y = event.xdata, event.ydata
-            # check that the position is inside a window
-            wnam = ccd.inside(x, y, 2)
-            if wnam is not None:
-                # store the position, Window label, target number,
-                # box size fwhm, beta
-                fpar = Fpar(cnam, wnam, x, y, self.shbox, self.fwhm, self.beta)
-                results, message = fpar.fit(
-                    ccd,
-                    self.method,
-                    self.smooth,
-                    self.fhbox,
-                    self.hmin,
-                    self.fwhm_min,
-                    self.read,
-                    self.gain,
-                    self.thresh,
-                )
-                if results is not None:
-                    # fitted OK
-                    print(
-                        f"profile fit with initial x,y = "
-                        f"{x:.2f}, {y:.2f} in CCD {cnam}, window {wnam}, [applies to previous frame]:"
-                    )
-                    print(f"   {message}\n")
-                    if event.key == "r":
-                        # plot the radial fit
-                        (
-                            _,
-                            radius,
-                            pixel_value,
-                            _,
-                            vmin,
-                            vmax,
-                            radius_fit,
-                            fit,
-                        ) = results
+        # only when curser is within the axes
+        if event.inaxes is None:
+            return
 
-                        # needed to avoid error messages about event loop
-                        plt.ion()
+        # valid keys are space bar for fitting and 'r' for radial profile plot
+        if not event.key in [" ", "r"]:
+            return
 
-                        # open new figure (if not already open)
-                        radial_fig = plt.figure("radial profile")
-                        # clear in case already open
-                        radial_fig.clf()
+        # check that the position is inside a window
+        cnam = self.axnams[event.inaxes]
+        ccd = self.mccd[cnam]
+        x, y = event.xdata, event.ydata
+        wnam = ccd.inside(x, y, 2)
+        if wnam is None:
+            return
 
-                        # make plot
-                        ax = radial_fig.add_subplot(111)
-                        ax.plot(radius, pixel_value, "k.")
-                        ax.plot(radius_fit, fit, "k-")
-                        ax.set_ylim(vmin, vmax)
-                        ax.set_xlabel("Radius (pixels)")
-                        ax.set_ylabel("Pixel value")
+        # profile fit at the position of the cursor
+        pfit = Pfit(cnam, wnam, x, y, self.shbox, self.fwhm, self.beta)
+        results, message = pfit.fit(
+            ccd,
+            self.method,
+            self.smooth,
+            self.fhbox,
+            self.hmin,
+            self.fwhm_min,
+            self.read,
+            self.gain,
+            self.thresh,
+        )
+        if self.artists is not None:
+            for artist in self.artists:
+                artist.remove()
+        self.artists = pfit.plot(event.inaxes)
+        self.fig.canvas.draw_idle()
 
-                else:
-                    print(
-                        f"\n   ** fit failed at position x,y = {x:.2f}, {y:.2f} in CCD {cnam}, window {wnam}"
-                    )
-                    print(f"   ** fit message = {message}\n")
+        print(
+            f"\nProfile fit at x,y = {x:.2f},{y:.2f} in CCD {cnam}, window {wnam}"
+            " [applies to previous frame]\n",
+            message,
+        )
 
+        if results is None:
+            # fit failed
+            self.artists[0].set_color("red")
+            self.artists[1].set_color("red")
+            self.fig.canvas.draw_idle()
+            return
 
-def buttonPressEvent(event):
-    """
-    callback
-    """
-    global fig, mccd, caxes, hsbox
+        # fitted OK
+        if event.key == "r":
+            # plot the radial fit
+            (
+                radius,
+                pixel_value,
+                _,
+                vmin,
+                vmax,
+                radius_fit,
+                fit,
+            ) = results
 
-    pzoom = fig.canvas.manager.toolbar.mode == "pan/zoom"
+            # needed to avoid error messages about event loop
+            plt.ion()
 
-    if not pzoom:
-        # only when not in pan/zoom mode
-        if event.inaxes is not None:
-            cnam = caxes[event.inaxes]
-            ccd = mccd[cnam]
-            x, y = event.xdata, event.ydata
-            utils.print_stats(ccd, cnam, x, y, hsbox)
+            # open new figure (if not already open)
+            radial_fig = plt.figure("radial profile")
+            # clear in case already open
+            radial_fig.clf()
+
+            # make plot
+            ax = radial_fig.add_subplot(111)
+            ax.plot(radius, pixel_value, "k.")
+            ax.plot(radius_fit, fit, "k-")
+            ax.set_ylim(vmin, vmax)
+            ax.set_xlabel("Radius (pixels)")
+            ax.set_ylabel("Pixel value")
+
+    def _buttonPressEvent(self, event):
+        """Print statistics when the window is clicked."""
+        # only when curser is within the axes and not in pan/zoom mode
+        if self.fig.canvas.manager.toolbar.mode == "pan/zoom":
+            return
+        if event.inaxes is None:
+            return
+
+        cnam = self.axnams[event.inaxes]
+        utils.print_stats(
+            self.mccd[cnam], cnam, event.xdata, event.ydata, self.hsbox
+        )
