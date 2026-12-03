@@ -2,8 +2,7 @@
 Backend-neutral look and feel.
 
 Colours are given as indices into :data:`hipercam.core.CIS` (the PGPLOT
-style colour table that hipercam has always used) or as (r,g,b) tuples
-with components from 0 to 1, sizes in PGPLOT
+style colour table that hipercam has always used), sizes in PGPLOT
 "character height" units (1.0 is about 1/40 of the height of the plot
 panel), and line widths in PGPLOT units of 0.005 inch. Each backend
 translates these into its own units, so that all backends share a single
@@ -69,11 +68,6 @@ Params = {
     "defect.hot.severe.ch": 1.1,
     # light curve symbol size
     "lc.symbol.ch": 0.5,
-    # fringe pairs: line colour and width, end-point colour and size
-    "fringe.line.ci": 2,
-    "fringe.lw": 10,
-    "fringe.end.ci": 4,
-    "fringe.end.ch": 1.2,
 }
 
 
