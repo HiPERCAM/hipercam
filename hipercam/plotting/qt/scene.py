@@ -315,8 +315,10 @@ class ImagePanelView(PanelView):
         self.vb.setAspectLocked(True)
         self.limits = limits
         xlo, xhi, ylo, yhi = limits
-        self.vb.invertX(xlo > xhi)
-        self.vb.invertY(ylo > yhi)
+        # bool(): limits may be numpy floats, and PyQt rejects numpy bools
+        # (in the ViewBox menu's "Invert" check boxes)
+        self.vb.invertX(bool(xlo > xhi))
+        self.vb.invertY(bool(ylo > yhi))
         self.reset_range()
         # image items, and the boxes and labels around them: all re-made
         # when the CCD window layout (its 'signature') changes
@@ -575,7 +577,7 @@ class XYPanelView(PanelView):
         if x:
             ranges["xRange"] = sorted((x1, x2))
         if y:
-            self.vb.invertY(y1 > y2)
+            self.vb.invertY(bool(y1 > y2))
             ranges["yRange"] = sorted((y1, y2))
         if ranges:
             self.vb.setRange(padding=0, **ranges)

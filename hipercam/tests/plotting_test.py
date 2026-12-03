@@ -1065,6 +1065,25 @@ class TestQtBackend(unittest.TestCase):
         self.assertEqual(items[0].strides, (1, 1))
         dev.close()
 
+    def test_context_menu_numpy_limits(self):
+        # numpy limits once left numpy bools in the ViewBox state, which PyQt
+        # rejected when the right-click menu was raised (no menu appeared)
+        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+            dev = plotting.open_device("8/xs", backend="pyqtgraph")
+        lo, hi = np.float64(0.5), np.float64(100.5)
+        dev.image_panels(["CCD"], 1, lo, hi, hi, lo)
+        dev.transport.sync()
+        win = dev.transport.dispatcher.windows["8"]
+        vb = win.image_panels[0].vb
+        self.assertIs(type(vb.state["yInverted"]), bool)
+        vb.menu.updateState()
+        (panel,) = dev.xy_panels([PanelSpec("f", lo, hi, hi, lo)], "t")
+        dev.transport.sync()
+        vb = win.xy_panels[0].vb
+        self.assertIs(type(vb.state["yInverted"]), bool)
+        vb.menu.updateState()
+        dev.close()
+
     def test_linked_image_panels(self):
         with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
             dev = plotting.open_device("6/xs", backend="pyqtgraph")
