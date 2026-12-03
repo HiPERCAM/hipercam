@@ -17,9 +17,10 @@ from pyqtgraph.Qt import QtCore, QtGui, QtWidgets
 
 from ..buffers import SeriesData
 from ..cmaps import GREY, to_argb32
-from .fastitems import DotsItem, FastImageItem, minmax_decimate
 from ..primitives import Arrow, Circle, Markers, Polyline, Text
 from ..style import FSCALE, Params, Symbol, rgb
+from .app import offscreen_platform
+from .fastitems import DotsItem, FastImageItem, minmax_decimate
 
 Qt = QtCore.Qt
 
@@ -78,30 +79,33 @@ def char_px(width, height):
     return FSCALE * min(16.0, max(7.0, 0.85 * min(width, height) / 40))
 
 
+#: PGPLOT marker number -> (pyqtgraph symbol, filled); others are drawn as
+#: filled circles
+_SYMBOLS = {
+    Symbol.FILLED_CIRCLE: ("o", True),
+    Symbol.CROSS: ("x", True),
+    Symbol.PLUS: ("+", True),
+    Symbol.OPEN_TRIANGLE: ("t1", False),
+    Symbol.CIRCLE: ("o", False),
+    Symbol.SQUARE: ("s", False),
+    Symbol.STAR: ("star", True),
+}
+
+
 def symbol_style(code, ch, colour):
     """pyqtgraph symbol options for a PGPLOT marker number."""
-    size = max(2.0, MARKER_PX * ch * FSCALE)
     col = qcolor(colour)
-    pen = pg.mkPen(col)
     brush = pg.mkBrush(col)
-    code = int(code)
-    if code == Symbol.DOT:
+    if int(code) == Symbol.DOT:
+        # a single pixel, as in PGPLOT (2 px so that it can be seen)
         return dict(symbol="s", size=2, pen=None, brush=brush)
-    if code == Symbol.FILLED_CIRCLE:
-        return dict(symbol="o", size=size, pen=pen, brush=brush)
-    if code == Symbol.CROSS:
-        return dict(symbol="x", size=size, pen=pen, brush=brush)
-    if code == Symbol.PLUS:
-        return dict(symbol="+", size=size, pen=pen, brush=brush)
-    if code == Symbol.OPEN_TRIANGLE:
-        return dict(symbol="t1", size=size, pen=pen, brush=None)
-    if code == Symbol.CIRCLE:
-        return dict(symbol="o", size=size, pen=pen, brush=None)
-    if code == Symbol.SQUARE:
-        return dict(symbol="s", size=size, pen=pen, brush=None)
-    if code == Symbol.STAR:
-        return dict(symbol="star", size=size, pen=pen, brush=brush)
-    return dict(symbol="o", size=size, pen=pen, brush=brush)
+    symbol, filled = _SYMBOLS.get(int(code), ("o", True))
+    return dict(
+        symbol=symbol,
+        size=max(2.0, MARKER_PX * ch * FSCALE),
+        pen=pg.mkPen(col),
+        brush=brush if filled else None,
+    )
 
 
 def style_plot(plot, ch, title="", xlabel="", ylabel="", show_x_values=True):
@@ -155,9 +159,7 @@ def draw_primitives(plot, prims, ch):
 
     def path_for(ci, lw, ls):
         key = (tuple(rgb(ci)), float(lw), int(ls))
-        if key not in paths:
-            paths[key] = QtGui.QPainterPath()
-        return paths[key]
+        return paths.setdefault(key, QtGui.QPainterPath())
 
     for p in prims:
         if isinstance(p, Polyline):
@@ -187,11 +189,13 @@ def draw_primitives(plot, prims, ch):
             items.append(head)
 
         elif isinstance(p, Markers):
-            x = np.atleast_1d(np.asarray(p.x, dtype=float))
+            x = np.array(p.x, dtype=float, ndmin=1)
             if len(x):
                 item = pg.ScatterPlotItem(
-                    x=x, y=np.atleast_1d(np.asarray(p.y, dtype=float)),
-                    pxMode=True, **symbol_style(p.symbol, p.ch, p.ci),
+                    x=x,
+                    y=np.array(p.y, dtype=float, ndmin=1),
+                    pxMode=True,
+                    **symbol_style(p.symbol, p.ch, p.ci),
                 )
                 plot.addItem(item)
                 items.append(item)
@@ -270,14 +274,37 @@ class FreeText:
             scene.removeItem(self.item)
 
 
-class ImagePanelView:
-    """A panel showing CCD images: one ImageItem per window, created when
-    the window layout changes and otherwise just updated."""
+class PanelView:
+    """What image and XY panels share: a PlotItem in a PlotWindow, and
+    overlays (items drawn from primitives) that are cleared together."""
 
-    def __init__(self, window, plot, title, limits, ch, lut=None):
+    def __init__(self, window, plot, ch):
         self.window = window
         self.plot = plot
+        self.vb = plot.getViewBox()
+        # pixel size of PGPLOT character height 1 (see char_px)
         self.ch = ch
+        self.overlays = []
+
+    def contains(self, scene_pos):
+        return self.vb.sceneBoundingRect().contains(scene_pos)
+
+    def add_overlays(self, prims):
+        if prims:
+            self.overlays += draw_primitives(self.plot, prims, self.ch)
+
+    def clear_overlays(self):
+        for item in self.overlays:
+            self.plot.removeItem(item)
+        self.overlays = []
+
+
+class ImagePanelView(PanelView):
+    """A panel showing CCD images: one image item per CCD window, created
+    when the window layout changes and otherwise just updated."""
+
+    def __init__(self, window, plot, title, limits, ch, lut=None):
+        super().__init__(window, plot, ch)
         # colour table, lowest values first (RGB, and ARGB32 for FastImageItem)
         self.lut = GREY if lut is None else np.asarray(lut, dtype=np.uint8)
         self.lut_argb = to_argb32(self.lut)
@@ -285,29 +312,30 @@ class ImagePanelView:
         # is not needed (and misbehaves) when exporting hardcopy
         self.downsample = not window.hidden
         style_plot(plot, ch, title, "X", "Y")
-        vb = plot.getViewBox()
-        vb.setAspectLocked(True)
+        self.vb.setAspectLocked(True)
         self.limits = limits
         xlo, xhi, ylo, yhi = limits
-        vb.invertX(xlo > xhi)
-        vb.invertY(ylo > yhi)
+        self.vb.invertX(xlo > xhi)
+        self.vb.invertY(ylo > yhi)
         self.reset_range()
+        # image items, and the boxes and labels around them: all re-made
+        # when the CCD window layout (its 'signature') changes
         self.images = []
         self.static = []
-        self.overlays = []
         self.signature = None
+        # whether the ImageItem colour table is reversed (vmin > vmax)
         self.inverted = False
         # pan / zoom in one panel applies to all panels of the window
-        vb.sigRangeChanged.connect(self._range_changed)
-
-    def _range_changed(self, *args):
-        self.window.sync_images(self)
+        self.vb.sigRangeChanged.connect(lambda *args: self.window.sync_images(self))
 
     def reset_range(self):
+        """Shows the limits set by the program."""
         xlo, xhi, ylo, yhi = self.limits
-        self.plot.getViewBox().setRange(
+        self.vb.setRange(
             xRange=sorted((xlo, xhi)), yRange=sorted((ylo, yhi)), padding=0
         )
+
+    reset_view = reset_range
 
     def _build(self, image):
         for item in self.images + self.static:
@@ -341,13 +369,20 @@ class ImagePanelView:
             self.static.append(box)
 
             if wimg.label:
+                # label just below and left of the window's lower-left corner
                 self.static.append(
                     FreeText(
-                        self.plot, wimg.label, qcolor(P["win.label.ci"]),
-                        qfont(P["win.label.ch"] * self.ch), left, bottom, (1.3, 0.8),
+                        self.plot,
+                        wimg.label,
+                        qcolor(P["win.label.ci"]),
+                        qfont(P["win.label.ch"] * self.ch),
+                        left,
+                        bottom,
+                        (1.3, 0.8),
                     )
                 )
 
+        # outline of the whole CCD (pixel centres at integers from 1)
         box = QtWidgets.QGraphicsRectItem(0.5, 0.5, image.nxtot, image.nytot)
         box.setPen(qpen(P["ccd.box.ci"]))
         box.setZValue(5)
@@ -366,10 +401,10 @@ class ImagePanelView:
             else:
                 for item, wimg in zip(self.images, image.windows):
                     item.set_image(wimg.data, vmin, vmax)
+        # a new image always wipes the overlays drawn on the last one
         if clear or image is not None:
             self.clear_overlays()
-        if prims:
-            self.overlays += draw_primitives(self.plot, prims, self.ch)
+        self.add_overlays(prims)
 
     def _set_imageitems(self, image, vmin, vmax):
         """Updates pyqtgraph ImageItems (HIPERCAM_PLOT_IMAGE=pyqtgraph)."""
@@ -388,17 +423,9 @@ class ImagePanelView:
             if first:
                 item.setRect(item.hc_rect)
 
-    def clear_overlays(self):
-        for item in self.overlays:
-            self.plot.removeItem(item)
-        self.overlays = []
-
-    def contains(self, scene_pos):
-        return self.plot.getViewBox().sceneBoundingRect().contains(scene_pos)
-
     def to_data(self, scene_pos):
         """Data coordinates of a scene position."""
-        pt = self.plot.getViewBox().mapSceneToView(scene_pos)
+        pt = self.vb.mapSceneToView(scene_pos)
         return pt.x(), pt.y()
 
 
@@ -461,7 +488,7 @@ class SeriesView:
     def redraw(self):
         """Draws the visible points (also called when the X range changes)."""
         d = self.data
-        vb = self.panel.plot.getViewBox()
+        vb = self.panel.vb
         (x1, x2), _ = vb.viewRange()
         sl = d.visible_slice(x1, x2)
         t, f, fe, symb = d.t[sl], d.f[sl], d.fe[sl], d.symb[sl]
@@ -469,29 +496,26 @@ class SeriesView:
         nbucket = max(100, int(vb.width() * self.panel.window.devicePixelRatioF()))
 
         if LC_STYLE == "lines":
-            tm, fm = t, f
-        else:
-            main = symb == Symbol.FILLED_CIRCLE
-            tm, fm = t[main], f[main]
-        tm, fm = minmax_decimate(tm, fm, nbucket)
-        if LC_STYLE == "lines":
+            # the line goes through all points, whatever their symbol
+            tm, fm = minmax_decimate(t, f, nbucket)
             self.main.setData(tm, fm, skipFiniteCheck=True)
         else:
-            self.main.set_points(tm, fm)
+            main = symb == Symbol.FILLED_CIRCLE
+            self.main.set_points(*minmax_decimate(t[main], f[main], nbucket))
 
         # other symbols (also emptied if no longer visible)
         for code in set(np.unique(symb).tolist()) | set(self.others):
-            if code == Symbol.FILLED_CIRCLE:
-                continue
-            ok = symb == code
-            ts, fs = minmax_decimate(t[ok], f[ok], nbucket)
-            self._scatter(int(code)).setData(x=ts, y=fs)
+            if code != Symbol.FILLED_CIRCLE:
+                ok = symb == code
+                ts, fs = minmax_decimate(t[ok], f[ok], nbucket)
+                self._scatter(int(code)).setData(x=ts, y=fs)
 
         if self.err_item is not None:
             # no point drawing many more error bars than there are pixels
             if len(t) > 2 * nbucket:
                 step = len(t) // nbucket
                 t, f, fe = t[::step], f[::step], fe[::step]
+            # pairs of points (t, f - fe), (t, f + fe), drawn connect="pairs"
             x = np.repeat(t, 2)
             y = np.empty_like(x)
             y[0::2] = f - fe
@@ -499,22 +523,20 @@ class SeriesView:
             self.err_item.setData(x, y, skipFiniteCheck=True)
 
 
-class XYPanelView:
-    """One panel of a stack sharing the X axis."""
+class XYPanelView(PanelView):
+    """One panel of a stack sharing the X axis. 'bottom': whether it is the
+    bottom panel, the only one with X axis numbers and label."""
 
     def __init__(self, window, plot, spec, bottom, xlabel, ch):
-        self.window = window
-        self.plot = plot
-        self.ch = ch
+        super().__init__(window, plot, ch)
         style_plot(
             plot, ch, "", xlabel if bottom else "", spec["ylabel"], show_x_values=bottom
         )
-        plot.getViewBox().setMouseEnabled(x=True, y=True)
+        self.vb.setMouseEnabled(x=True, y=True)
         self.limits = [spec["x1"], spec["x2"], spec["y1"], spec["y2"]]
         self.series = []
-        self.overlays = []
         self.apply_limits()
-        plot.getViewBox().sigXRangeChanged.connect(self._x_changed)
+        self.vb.sigXRangeChanged.connect(self._x_changed)
 
     def _x_changed(self, vb, xrange):
         for series in self.series:
@@ -533,38 +555,36 @@ class XYPanelView:
         )
 
     def apply_limits(self, x=True, y=True):
+        """Shows the limits set by the program, in X and / or Y. Y limits in
+        decreasing order (magnitudes) invert the axis."""
         x1, x2, y1, y2 = self.limits
+        # (a zero range would be an error)
         if x1 == x2:
             x1, x2 = 0.0, 1.0
         if y1 == y2:
             y1, y2 = 0.0, 1.0
-        vb = self.plot.getViewBox()
         ranges = {}
         if x:
             ranges["xRange"] = sorted((x1, x2))
         if y:
-            vb.invertY(y1 > y2)
+            self.vb.invertY(y1 > y2)
             ranges["yRange"] = sorted((y1, y2))
         if ranges:
-            vb.setRange(padding=0, **ranges)
+            self.vb.setRange(padding=0, **ranges)
 
-    def contains(self, scene_pos):
-        return self.plot.getViewBox().sceneBoundingRect().contains(scene_pos)
+    reset_view = apply_limits
 
     def pan(self, dx):
         """Shifts the X range shown (whatever the zoom) and the X limits."""
         self.limits[0] += dx
         self.limits[1] += dx
-        (x1, x2), _ = self.plot.getViewBox().viewRange()
-        self.plot.getViewBox().setXRange(x1 + dx, x2 + dx, padding=0)
+        (x1, x2), _ = self.vb.viewRange()
+        self.vb.setXRange(x1 + dx, x2 + dx, padding=0)
 
     def draw(self, clear, prims):
         if clear:
-            for item in self.overlays:
-                self.plot.removeItem(item)
-            self.overlays = []
-        if prims:
-            self.overlays += draw_primitives(self.plot, prims, self.ch)
+            self.clear_overlays()
+        self.add_overlays(prims)
 
 
 class ZoomViewBox(pg.ViewBox):
@@ -586,6 +606,8 @@ class ZoomViewBox(pg.ViewBox):
         if not self._rect_drag:
             super().mouseDragEvent(ev, axis)
             return
+        # pyqtgraph draws and zooms to a rectangle in RectMode: switch to it
+        # for the length of this drag only
         mode = self.state["mouseMode"]
         self.state["mouseMode"] = pg.ViewBox.RectMode
         try:
@@ -621,7 +643,10 @@ class PlotWindow(pg.GraphicsView):
         self.active_cursor = None
         self.events = collections.deque(maxlen=MAX_EVENTS)
         self._mouse = None
+        # set while panels are being brought into line with one of them, so
+        # that the range changes this causes do not start more syncing
         self._syncing = False
+        # the layout's own margins, before fit_image_panels changed them
         self._margins = None
         # deferred re-fitting of image panels; owned by the window so it
         # cannot fire after the window has gone
@@ -684,7 +709,7 @@ class PlotWindow(pg.GraphicsView):
         width = height = 0.0
         for panel in self.image_panels:
             plot = panel.plot
-            vb = plot.getViewBox()
+            vb = panel.vb
             # space taken by axes and title
             ex = plot.width() - vb.width()
             ey = plot.height() - vb.height()
@@ -722,51 +747,49 @@ class PlotWindow(pg.GraphicsView):
         total = sum(spec["height"] for spec in specs)
         for n, spec in enumerate(specs):
             plot = self.grid.addPlot(row=n, col=0, viewBox=ZoomViewBox())
+            # the same width for all, so that the X axes line up
             plot.getAxis("left").setWidth(int(round(6 * ch)))
-            self.grid.layout.setRowStretchFactor(n, max(1, int(round(1000 * spec["height"] / total))))
+            # heights in proportion to spec["height"] (stretch factors are int)
+            stretch = max(1, int(round(1000 * spec["height"] / total)))
+            self.grid.layout.setRowStretchFactor(n, stretch)
             panel = XYPanelView(self, plot, spec, n == len(specs) - 1, xlabel, ch)
             self.xy_panels.append(panel)
 
-    def sync_images(self, source):
-        """Sets all image panels to the X and Y ranges of one of them (by
-        value: pyqtgraph's own view linking aligns views by screen position,
-        which is fragile)."""
+    def _sync(self, panels, source, set_range):
+        """Calls set_range(vb) on the view boxes of all 'panels' but 'source'.
+        Done by value: pyqtgraph's own view linking aligns views by screen
+        position, which is fragile."""
         if self._syncing:
             return
         self._syncing = True
         try:
-            xrange, yrange = source.plot.getViewBox().viewRange()
-            for panel in self.image_panels:
+            for panel in panels:
                 if panel is not source:
-                    panel.plot.getViewBox().setRange(
-                        xRange=xrange, yRange=yrange, padding=0
-                    )
+                    set_range(panel.vb)
         finally:
             self._syncing = False
 
+    def sync_images(self, source):
+        """Sets all image panels to the X and Y ranges of one of them."""
+        xrange, yrange = source.vb.viewRange()
+        self._sync(
+            self.image_panels,
+            source,
+            lambda vb: vb.setRange(xRange=xrange, yRange=yrange, padding=0),
+        )
+
     def sync_x(self, source, xrange):
         """Sets all XY panels to the X range of one of them."""
-        if self._syncing:
-            return
-        self._syncing = True
-        try:
-            for panel in self.xy_panels:
-                if panel is not source:
-                    panel.plot.getViewBox().setXRange(*xrange, padding=0)
-        finally:
-            self._syncing = False
+        self._sync(self.xy_panels, source, lambda vb: vb.setXRange(*xrange, padding=0))
 
     def reset_view(self, scene_pos):
         """Restores the limits set by the program to the panels of the kind
         (image or XY) under a scene position, undoing panning and zooming.
         Returns True if there was a panel there."""
-        for panels, contains, reset in (
-            (self.image_panels, ImagePanelView.contains, ImagePanelView.reset_range),
-            (self.xy_panels, XYPanelView.contains, XYPanelView.apply_limits),
-        ):
-            if any(contains(panel, scene_pos) for panel in panels):
+        for panels in (self.image_panels, self.xy_panels):
+            if any(panel.contains(scene_pos) for panel in panels):
                 for panel in panels:
-                    reset(panel)
+                    panel.reset_view()
                 return True
         return False
 
@@ -809,6 +832,7 @@ class PlotWindow(pg.GraphicsView):
         (x, y). Calls 'callback' with ("cursor", x, y, key, pid)."""
         self.finish_cursor("q")
         pids = list(range(len(self.image_panels))) if anywhere else [pid]
+        # dashed red (PGPLOT colour 2) cross-hair in each panel
         pen = pg.mkPen(qcolor(2), style=Qt.PenStyle.DashLine)
         cross = []
         for n in pids:
@@ -820,7 +844,7 @@ class PlotWindow(pg.GraphicsView):
                 self.image_panels[n].plot.addItem(line, ignoreBounds=True)
             cross.append((self.image_panels[n].plot, lines))
         self.active_cursor = dict(callback=callback, pids=pids, cross=cross, last=(pid, x, y))
-        if QtWidgets.QApplication.platformName() not in ("offscreen", "minimal"):
+        if not offscreen_platform():
             self.raise_()
         self.activateWindow()
         self.setFocus()
@@ -829,7 +853,7 @@ class PlotWindow(pg.GraphicsView):
         hit = self.panel_at(scene_pos, self.active_cursor["pids"])
         if hit is not None:
             self.active_cursor["last"] = hit
-            for plot, (xline, yline) in self.active_cursor["cross"]:
+            for _, (xline, yline) in self.active_cursor["cross"]:
                 xline.setPos(hit[1])
                 yline.setPos(hit[2])
 
@@ -858,6 +882,8 @@ class PlotWindow(pg.GraphicsView):
         event.accept()
 
     def keyPressEvent(self, event):
+        # a key ends an active cursor; otherwise printable keys pressed over
+        # an image panel are saved for Device.events
         text = event.text()
         if self.active_cursor is not None and text:
             self.finish_cursor(text)
@@ -883,6 +909,7 @@ class PlotWindow(pg.GraphicsView):
         pos = event.scenePos()
         if self.panel_at(pos, self.active_cursor["pids"]) is not None:
             self._track(pos)
+            # mouse buttons stand for keys, as in PGPLOT's pgcurs
             button = event.button()
             key = (
                 "A" if button == Qt.MouseButton.LeftButton

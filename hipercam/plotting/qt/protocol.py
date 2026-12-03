@@ -38,6 +38,7 @@ else is delivered in order.
 
 import collections
 import itertools
+import pickle
 import threading
 import time
 
@@ -50,6 +51,18 @@ COALESCED = ("frame", "xy_draw", "limits")
 #: socket buffer size. The small default buffers of Unix sockets (8 kB on
 #: macOS) make sending a full-frame image ~6 times slower.
 SOCKET_BUFFER = 4 * 1024 * 1024
+
+
+def send_msg(conn, msg):
+    """Sends a message over a multiprocessing Connection. (Connection.send
+    would pickle with the default protocol, which copies numpy arrays
+    less efficiently than the highest one.)"""
+    conn.send_bytes(pickle.dumps(msg, protocol=pickle.HIGHEST_PROTOCOL))
+
+
+def recv_msg(conn):
+    """Waits for and returns a message sent by send_msg."""
+    return pickle.loads(conn.recv_bytes())
 
 
 def tune_connection(conn):
@@ -73,28 +86,28 @@ def tune_connection(conn):
 
 def coalesce_key(msg):
     """Key under which a message may be merged with an earlier one, or None."""
-    op = msg[0]
-    if op in COALESCED:
-        return (op, msg[1], msg[2])
-    return None
+    # (op, token, pid): one queued message of each kind per panel
+    return msg[:3] if msg[0] in COALESCED else None
 
 
 def merge(old, new):
     """Merges two coalescable messages with the same key."""
     op = new[0]
     if op == "frame":
-        _, token, pid, image, vmin, vmax, clear, prims = new
+        image, clear, prims = new[3], new[6], new[7]
+        # a new image or a clear replaces the older message outright;
+        # otherwise its overlays are added to the older ones
         if image is not None or clear:
             return new
         return old[:7] + (list(old[7]) + list(prims),)
-    elif op == "xy_draw":
-        _, token, pid, clear, prims = new
+    if op == "xy_draw":
+        clear, prims = new[3], new[4]
         if clear:
             return new
         return old[:4] + (list(old[4]) + list(prims),)
-    elif op == "limits":
-        values = tuple(o if n is None else n for o, n in zip(old[3:], new[3:]))
-        return new[:3] + values
+    if op == "limits":
+        # None means "unchanged", so only the limits given replace the old
+        return new[:3] + tuple(o if n is None else n for o, n in zip(old[3:], new[3:]))
     raise ValueError(f"cannot merge {op}")
 
 
@@ -107,9 +120,14 @@ class Outbox:
 
     def __init__(self):
         self._cond = threading.Condition()
+        # keys in delivery order; the messages themselves are in _items so
+        # that a coalescable one can be found by key and merged in place
         self._order = collections.deque()
         self._items = {}
+        # unique keys for messages that are never merged
         self._count = itertools.count()
+        # messages taken by get() but not yet done(), so that wait_empty()
+        # also waits for the one being sent
         self._busy = 0
 
     def put(self, msg, tag=None):
@@ -131,9 +149,7 @@ class Outbox:
         """Waits for and returns (tag, msg), or None on timeout. The caller
         must call done() once it has dealt with the message."""
         with self._cond:
-            if not self._order and not self._cond.wait_for(
-                lambda: self._order, timeout
-            ):
+            if not self._cond.wait_for(lambda: self._order, timeout):
                 return None
             key = self._order.popleft()
             self._busy += 1
@@ -150,10 +166,6 @@ class Outbox:
         with self._cond:
             self._busy -= 1
             self._cond.notify_all()
-
-    def __len__(self):
-        with self._cond:
-            return len(self._order)
 
     def wait_empty(self, timeout=None):
         """Waits until all messages have been taken and dealt with. Returns

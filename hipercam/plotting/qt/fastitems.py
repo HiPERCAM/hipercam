@@ -9,15 +9,16 @@ pyqtgraph's ImageItem converts float data to an ARGB image with
 single-threaded numpy every time it renders (and, with autoDownsample,
 block-averages the full image first). For hipercam's purposes all that is
 needed is "linear levels -> colour table", so this item does exactly that
-in one pass, in multi-threaded C++ (the _display_cpp extension; numpy if it is not
-built):
+in one pass, in multi-threaded C++ (the _display_cpp extension; numpy if it
+is not built):
 
 * the image is sampled at (at most) the resolution of the screen: when a
   window holds more data pixels than device pixels, every n-th pixel is
   taken, as PGPLOT's pggray does (rather than averaging), so noise looks the
   same as it did, and only the sampled pixels are read;
 * levels and the colour table (by default greyscale, white = low, black =
-  high) are applied in the same pass, writing straight into a buffer that a QImage wraps without copying.
+  high) are applied in the same pass, writing straight into a buffer that a
+  QImage wraps without copying.
 
 The image is re-sampled when the view zooms or resizes.
 
@@ -26,9 +27,9 @@ DotsItem
 
 pyqtgraph's ScatterPlotItem keeps Python-level records for every point,
 which makes updating a light curve of tens of thousands of points cost
-tens of milliseconds. Filled-circle markers are drawn instead by
-QPainter.drawPoints with a round-capped pen, from a QPolygonF filled
-directly from numpy, after min/max decimation to the screen resolution.
+tens of milliseconds. Instead, the points (min/max decimated to the screen
+resolution by the caller) are held in a QPolygonF filled directly from
+numpy, and each is drawn by stamping one pre-rendered dot.
 """
 
 import math
@@ -92,37 +93,33 @@ class FastImageItem(pg.GraphicsObject):
 
     def _sample_strides(self):
         """Data pixels per device pixel, rounded down (>= 1), in x and y."""
-        ny, nx = self.data.shape
-        if not self.downsample:
-            return 1, 1
         vb = self.getViewBox()
-        if vb is None:
+        if not self.downsample or vb is None:
             return 1, 1
         # data units per screen pixel (the item has no transform of its own)
         ux, uy = vb.viewPixelSize()
         view = self.getViewWidget()
         dpr = view.devicePixelRatioF() if view is not None else 1.0
-        # device pixels per data unit along x and y
-        px = dpr / ux if ux > 0 else 0.0
-        py = dpr / uy if uy > 0 else 0.0
-        pw = self.rect.width() / nx
-        ph = self.rect.height() / ny
-        sx = max(1, int(1.0 / (px * pw))) if px * pw > 0 else 1
-        sy = max(1, int(1.0 / (py * ph))) if py * ph > 0 else 1
-        return sx, sy
+        ny, nx = self.data.shape
+
+        def stride(units, size):
+            # data pixels per device pixel = data units per device pixel /
+            # data units per data pixel ('size')
+            return max(1, int(units / (dpr * size))) if size > 0 else 1
+
+        return stride(ux, self.rect.width() / nx), stride(uy, self.rect.height() / ny)
 
     def _render(self):
         if self.data is None:
             return
-        sx, sy = self._sample_strides()
-        self.strides = (sx, sy)
+        self.strides = sx, sy = self._sample_strides()
         ny, nx = self.data.shape
+        # size of data[::sy, ::sx]; the buffer is re-used while that is fixed
         shape = ((ny + sy - 1) // sy, (nx + sx - 1) // sx)
         if self.buf is None or self.buf.shape != shape:
             self.buf = np.empty(shape, dtype=np.uint32)
-        data = self.data
-        if data.dtype != np.float32 or not data.flags.c_contiguous:
-            data = np.ascontiguousarray(data, dtype=np.float32)
+        # the C++ code needs C-ordered float32 (no copy if it is already)
+        data = np.ascontiguousarray(self.data, dtype=np.float32)
         _to_argb(
             data, sy, sx, np.float32(self.lo), np.float32(self.scale), self.lut, self.buf
         )

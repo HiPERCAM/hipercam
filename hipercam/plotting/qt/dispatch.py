@@ -7,25 +7,48 @@ that use them: opening a device on an existing window clears it and makes
 the new device its owner; messages from any previous owner are ignored.
 """
 
-from .app import use_opengl
+import functools
+
+from .app import offscreen_platform, use_opengl
 from .scene import DEFAULT_SIZE, PlotWindow, SeriesView
 
 #: resolution used to convert inches to pixels for hardcopy
 HARDCOPY_DPI = 85
+
+#: default size in pixels of a new hardcopy window
+HARDCOPY_SIZE = (850, 680)
+
+
+def _owned(handler):
+    """Decorates a message handler that just draws in the window of the
+    message's token: it is called as handler(self, win, *args) in place of
+    handler(self, reply, token, *args), and not at all if the device no
+    longer owns a window (a later device took it over, or it was closed)."""
+
+    @functools.wraps(handler)
+    def wrapper(self, reply, token, *args):
+        win = self._window(token)
+        if win is not None:
+            handler(self, win, *args)
+
+    return wrapper
 
 
 class Dispatcher:
     def __init__(self, hidden=False):
         self.hidden = hidden
         self.use_gl = use_opengl() and not hidden
+        # windows by name, and the window each device token owns (or last
+        # owned)
         self.windows = {}
         self.owners = {}
         # counters for diagnostics / benchmarks
         self.stats = {"messages": 0, "images": 0}
 
     def handle(self, msg, reply):
-        """Applies one message. 'reply' is called with the reply for messages
-        that expect one (possibly later, for 'cursor')."""
+        """Applies one message by calling the handler _<op>(reply, *args).
+        'reply' is called with the reply for messages that expect one
+        (possibly later, for 'cursor')."""
         self.stats["messages"] += 1
         method = getattr(self, "_" + msg[0], None)
         if method is None:
@@ -40,15 +63,16 @@ class Dispatcher:
 
     def visible_windows(self):
         """Windows a user can see (none on headless Qt platforms)."""
-        from pyqtgraph.Qt import QtWidgets
-
-        if QtWidgets.QApplication.platformName() in ("offscreen", "minimal"):
+        if offscreen_platform():
             return []
         return [
-            w for w in self.windows.values() if not (w.closed or w.hidden) and w.isVisible()
+            w
+            for w in self.windows.values()
+            if not (w.closed or w.hidden) and w.isVisible()
         ]
 
     def _window(self, token):
+        """The open window owned by a device, or None."""
         win = self.owners.get(token)
         if win is None or win.owner != token or win.closed:
             return None
@@ -62,7 +86,7 @@ class Dispatcher:
         screen = QtWidgets.QApplication.primaryScreen()
         return screen.logicalDotsPerInch() if screen is not None else 96
 
-    # message handlers
+    # message handlers (see protocol.py for the messages)
     def _open(self, reply, token, name, title, width, height, hidden, default_size):
         name = name or "1"
         win = self.windows.get(name)
@@ -71,79 +95,76 @@ class Dispatcher:
             win = PlotWindow(name, title, self.use_gl and not hidden, hidden or self.hidden)
             self.windows[name] = win
         else:
+            # re-use the window, keeping its size and position
             win.reset()
             win.set_title(title)
         win.owner = token
         self.owners[token] = win
+
+        # size: as asked (inches), else the program's default for a new
+        # window, else the window's current size or DEFAULT_SIZE if new
         if not (width > 0 and height > 0) and new and default_size is not None:
             width, height = default_size
         if width > 0 and height > 0:
             dpi = self._dpi()
             win.resize(int(round(width * dpi)), int(round(height * dpi)))
         elif new:
-            win.resize(*((850, 680) if win.hidden else DEFAULT_SIZE))
+            win.resize(*(HARDCOPY_SIZE if win.hidden else DEFAULT_SIZE))
         win.show()
         if self.visible_windows():
             win.raise_()
 
-    def _image_panels(self, reply, token, titles, nx, ny, limits, lut):
-        win = self._window(token)
-        if win is not None:
-            win.setup_image_panels(titles, nx, ny, limits, lut)
+    @_owned
+    def _image_panels(self, win, titles, nx, ny, limits, lut):
+        win.setup_image_panels(titles, nx, ny, limits, lut)
 
-    def _xy_panels(self, reply, token, specs, xlabel):
-        win = self._window(token)
-        if win is not None:
-            win.setup_xy_panels(specs, xlabel)
+    @_owned
+    def _xy_panels(self, win, specs, xlabel):
+        win.setup_xy_panels(specs, xlabel)
 
-    def _frame(self, reply, token, pid, image, vmin, vmax, clear, prims):
-        win = self._window(token)
-        if win is not None:
-            win.image_panels[pid].update(image, vmin, vmax, clear, prims)
-            if image is not None:
-                self.stats["images"] += 1
+    @_owned
+    def _frame(self, win, pid, image, vmin, vmax, clear, prims):
+        win.image_panels[pid].update(image, vmin, vmax, clear, prims)
+        if image is not None:
+            self.stats["images"] += 1
 
-    def _xy_draw(self, reply, token, pid, clear, prims):
-        win = self._window(token)
-        if win is not None:
-            win.xy_panels[pid].draw(clear, prims)
+    @_owned
+    def _xy_draw(self, win, pid, clear, prims):
+        win.xy_panels[pid].draw(clear, prims)
 
-    def _limits(self, reply, token, pid, x1, x2, y1, y2):
-        win = self._window(token)
-        if win is not None:
-            win.xy_panels[pid].set_limits(x1, x2, y1, y2)
+    @_owned
+    def _limits(self, win, pid, x1, x2, y1, y2):
+        win.xy_panels[pid].set_limits(x1, x2, y1, y2)
 
-    def _xpan(self, reply, token, pid, dx):
-        win = self._window(token)
-        if win is not None:
-            win.xy_panels[pid].pan(dx)
+    @_owned
+    def _xpan(self, win, pid, dx):
+        win.xy_panels[pid].pan(dx)
 
-    def _series(self, reply, token, pid, sid, dcol, ecol, ch):
-        win = self._window(token)
-        if win is not None:
-            panel = win.xy_panels[pid]
-            series = SeriesView(panel, dcol, ecol, ch)
-            panel.series.append(series)
-            win.series[sid] = series
+    @_owned
+    def _series(self, win, pid, sid, dcol, ecol, ch):
+        panel = win.xy_panels[pid]
+        series = SeriesView(panel, dcol, ecol, ch)
+        panel.series.append(series)
+        win.series[sid] = series
 
-    def _append(self, reply, token, sid, t, f, fe, symb):
-        win = self._window(token)
-        if win is not None:
-            win.series[sid].append(t, f, fe, symb)
+    @_owned
+    def _append(self, win, sid, t, f, fe, symb):
+        win.series[sid].append(t, f, fe, symb)
 
-    def _set_data(self, reply, token, sid, t, f, fe, symb):
-        win = self._window(token)
-        if win is not None:
-            win.series[sid].set_data(t, f, fe, symb)
+    @_owned
+    def _set_data(self, win, sid, t, f, fe, symb):
+        win.series[sid].set_data(t, f, fe, symb)
 
-    def _trim(self, reply, token, sid, tmin):
-        win = self._window(token)
-        if win is not None:
-            win.series[sid].trim(tmin)
+    @_owned
+    def _trim(self, win, sid, tmin):
+        win.series[sid].trim(tmin)
 
+    # handlers that reply (whether or not the device still owns a window, as
+    # the client waits for the reply)
     def _cursor(self, reply, token, pid, x, y, anywhere):
         win = self._window(token)
         if win is None or win.hidden:
+            # no one to press a key: as if 'q' had been pressed at once
             reply(("cursor", x, y, "q", pid))
         else:
             win.flush()
@@ -171,6 +192,8 @@ class Dispatcher:
     def _close(self, reply, token):
         win = self.owners.pop(token, None)
         if win is not None and win.owner == token:
+            # on-screen windows stay up for the user (and the next device);
+            # hidden (hardcopy) ones are no further use
             win.owner = None
             if win.hidden:
                 win.close()

@@ -20,7 +20,6 @@ its windows.
 import argparse
 import itertools
 import os
-import pickle
 import signal
 import sys
 import threading
@@ -28,7 +27,7 @@ import time
 import traceback
 from multiprocessing.connection import Listener
 
-from .protocol import PROTOCOL_VERSION, Outbox, tune_connection
+from .protocol import PROTOCOL_VERSION, Outbox, recv_msg, send_msg, tune_connection
 
 #: seconds to wait without clients or windows before exiting
 GRACE = 5.0
@@ -51,7 +50,11 @@ class Server:
         self.app = get_app()
         self.app.setQuitOnLastWindowClosed(False)
         self.dispatcher = Dispatcher()
+        # messages from all clients, tagged with their connection (for
+        # replies); drawn by the GUI thread in drain()
         self.inbox = Outbox()
+        # connections by client id; guarded by 'lock' as the client threads
+        # add and remove them
         self.clients = {}
         self.lock = threading.Lock()
         self.ids = itertools.count(1)
@@ -69,6 +72,7 @@ class Server:
         self.waker.wake.connect(self.drain, QtCore.Qt.ConnectionType.QueuedConnection)
         self.waker.quit.connect(self.app.quit, QtCore.Qt.ConnectionType.QueuedConnection)
 
+        # create the socket readable and writable by the user only
         old = os.umask(0o177)
         try:
             self.listener = Listener(address, family=family, authkey=authkey)
@@ -101,9 +105,12 @@ class Server:
             threading.Thread(target=self.client_loop, args=(cid, conn), daemon=True).start()
 
     def client_loop(self, cid, conn):
+        """Reads messages from one client (in its own thread). Messages that
+        do not draw are answered here; the rest are queued for the GUI
+        thread."""
         try:
             while True:
-                msg = pickle.loads(conn.recv_bytes())
+                msg = recv_msg(conn)
                 op = msg[0]
                 if op == "hello":
                     status = "ok" if msg[1] == PROTOCOL_VERSION else "mismatch"
@@ -131,7 +138,7 @@ class Server:
 
     def reply(self, conn, msg):
         try:
-            conn.send_bytes(pickle.dumps(msg, protocol=pickle.HIGHEST_PROTOCOL))
+            send_msg(conn, msg)
         except (OSError, EOFError):
             pass
 
@@ -153,6 +160,8 @@ class Server:
             traceback.print_exc()
 
     def check_exit(self):
+        """Quits once there have been no clients and no windows on screen for
+        GRACE seconds (run every second by a timer)."""
         with self.lock:
             nclients = len(self.clients)
         now = time.monotonic()
@@ -166,13 +175,13 @@ class Server:
             self.app.quit()
 
     def run(self):
-        from .client import _exec
+        from .app import exec_loop
 
         log(f"plot server started, pid {os.getpid()}, listening on {self.address}")
         signal.signal(signal.SIGTERM, lambda *args: self.app.quit())
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         try:
-            _exec(self.app)
+            exec_loop(self.app)
         finally:
             self.stopping = True
             try:
@@ -205,22 +214,21 @@ def main(argv=None):
     if not (args.address and args.keyfile):
         parser.error("--address and --keyfile are required")
 
+    with open(args.keyfile, "rb") as fin:
+        authkey = fin.read()
+
     family = "AF_PIPE" if sys.platform == "win32" else "AF_UNIX"
     if family == "AF_UNIX" and os.path.exists(args.address):
-        # is another server already there?
+        # another server already there, or the stale socket of a dead one?
         from multiprocessing.connection import Client
 
-        with open(args.keyfile, "rb") as fin:
-            key = fin.read()
         try:
-            Client(args.address, family=family, authkey=key).close()
+            Client(args.address, family=family, authkey=authkey).close()
             log("another plot server is already running; exiting")
             return
         except Exception:
             os.unlink(args.address)
 
-    with open(args.keyfile, "rb") as fin:
-        authkey = fin.read()
     Server(args.address, family, authkey).run()
 
 
