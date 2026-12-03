@@ -54,6 +54,8 @@ first command that needs it starts automatically. This has some advantages:
 
 You can pan and zoom any plot with the mouse; when a window shows several
 CCDs, they pan and zoom together, as do the stacked light curve panels.
+Dragging with Shift held zooms to the rectangle drawn, and a double-click
+restores the plot's original limits.
 Commands can also react to keys pressed over images while they run (e.g.
 the space bar in |rtplot| for a one-off profile fit).
 Right-click gives a menu which includes exporting the plot to a file. Closing a window just hides it until a

@@ -548,6 +548,9 @@ class XYPanelView:
         if ranges:
             vb.setRange(padding=0, **ranges)
 
+    def contains(self, scene_pos):
+        return self.plot.getViewBox().sceneBoundingRect().contains(scene_pos)
+
     def pan(self, dx):
         """Shifts the X range shown (whatever the zoom) and the X limits."""
         self.limits[0] += dx
@@ -564,10 +567,43 @@ class XYPanelView:
             self.overlays += draw_primitives(self.plot, prims, self.ch)
 
 
+class ZoomViewBox(pg.ViewBox):
+    """A ViewBox in which a left-button drag with Shift held draws a rectangle
+    and zooms to it when the button is released; other drags pan or zoom as
+    usual."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._rect_drag = False
+
+    def mouseDragEvent(self, ev, axis=None):
+        if ev.isStart():
+            self._rect_drag = (
+                axis is None
+                and ev.button() == Qt.MouseButton.LeftButton
+                and bool(ev.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+            )
+        if not self._rect_drag:
+            super().mouseDragEvent(ev, axis)
+            return
+        mode = self.state["mouseMode"]
+        self.state["mouseMode"] = pg.ViewBox.RectMode
+        try:
+            super().mouseDragEvent(ev, axis)
+        finally:
+            self.state["mouseMode"] = mode
+
+    def showAxRect(self, ax, **kwargs):
+        # no padding around the rectangle, as for all ranges set here
+        kwargs.setdefault("padding", 0)
+        super().showAxRect(ax, **kwargs)
+
+
 class PlotWindow(pg.GraphicsView):
     """A top-level plot window holding either a grid of image panels or a
     stack of XY panels. Closing it (close button or Cmd/Ctrl+W) only hides it
-    (marked 'closed')."""
+    (marked 'closed'). In any panel, Shift+drag zooms to a rectangle and a
+    double-click restores the program's limits."""
 
     def __init__(self, name, title, use_gl, hidden):
         super().__init__(useOpenGL=use_gl)
@@ -623,7 +659,7 @@ class PlotWindow(pg.GraphicsView):
         self.grid_shape = (nx, ny)
         ch = char_px(self.width() / nx, self.height() / ny)
         for n, title in enumerate(titles):
-            plot = self.grid.addPlot(row=n // nx, col=n % nx)
+            plot = self.grid.addPlot(row=n // nx, col=n % nx, viewBox=ZoomViewBox())
             self.image_panels.append(ImagePanelView(self, plot, title, limits, ch, lut))
         self._fit_timer.start(0)
 
@@ -685,7 +721,7 @@ class PlotWindow(pg.GraphicsView):
         self.grid.setSpacing(0)
         total = sum(spec["height"] for spec in specs)
         for n, spec in enumerate(specs):
-            plot = self.grid.addPlot(row=n, col=0)
+            plot = self.grid.addPlot(row=n, col=0, viewBox=ZoomViewBox())
             plot.getAxis("left").setWidth(int(round(6 * ch)))
             self.grid.layout.setRowStretchFactor(n, max(1, int(round(1000 * spec["height"] / total))))
             panel = XYPanelView(self, plot, spec, n == len(specs) - 1, xlabel, ch)
@@ -719,6 +755,20 @@ class PlotWindow(pg.GraphicsView):
                     panel.plot.getViewBox().setXRange(*xrange, padding=0)
         finally:
             self._syncing = False
+
+    def reset_view(self, scene_pos):
+        """Restores the limits set by the program to the panels of the kind
+        (image or XY) under a scene position, undoing panning and zooming.
+        Returns True if there was a panel there."""
+        for panels, contains, reset in (
+            (self.image_panels, ImagePanelView.contains, ImagePanelView.reset_range),
+            (self.xy_panels, XYPanelView.contains, XYPanelView.apply_limits),
+        ):
+            if any(contains(panel, scene_pos) for panel in panels):
+                for panel in panels:
+                    reset(panel)
+                return True
+        return False
 
     def flush(self):
         for series in self.series.values():
@@ -826,6 +876,9 @@ class PlotWindow(pg.GraphicsView):
 
     def _mouse_clicked(self, event):
         if self.active_cursor is None:
+            if event.double() and event.button() == Qt.MouseButton.LeftButton:
+                if self.reset_view(event.scenePos()):
+                    event.accept()
             return
         pos = event.scenePos()
         if self.panel_at(pos, self.active_cursor["pids"]) is not None:

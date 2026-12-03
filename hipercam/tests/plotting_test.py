@@ -659,6 +659,122 @@ class TestQtBackend(unittest.TestCase):
         self.assertIsNone(win.active_cursor)
         dev.close()
 
+    def _drag(self, vb, start, end, shift):
+        """Drags with the left button across ViewBox 'vb' from data position
+        'start' to 'end', with or without Shift held."""
+        import pyqtgraph as pg
+        from pyqtgraph.Qt import QtCore
+
+        Qt = QtCore.Qt
+        down = pg.Point(vb.mapFromView(QtCore.QPointF(*start)))
+        up = pg.Point(vb.mapFromView(QtCore.QPointF(*end)))
+
+        class Drag:
+            def __init__(self, stage, pos, last):
+                self.stage, self._pos, self._last = stage, pos, last
+
+            def isStart(self):
+                return self.stage == "start"
+
+            def isFinish(self):
+                return self.stage == "finish"
+
+            def button(self):
+                return Qt.MouseButton.LeftButton
+
+            def modifiers(self):
+                return (
+                    Qt.KeyboardModifier.ShiftModifier if shift
+                    else Qt.KeyboardModifier.NoModifier
+                )
+
+            def pos(self):
+                return self._pos
+
+            def lastPos(self):
+                return self._last
+
+            def buttonDownPos(self, button=None):
+                return down
+
+            def accept(self):
+                pass
+
+        vb.mouseDragEvent(Drag("start", down, down))
+        vb.mouseDragEvent(Drag("finish", up, down))
+
+    def _double_click(self, win, vb):
+        from pyqtgraph.Qt import QtCore
+
+        pos = vb.sceneBoundingRect().center()
+        event = mock.Mock()
+        event.double.return_value = True
+        event.button.return_value = QtCore.Qt.MouseButton.LeftButton
+        event.scenePos.return_value = pos
+        win._mouse_clicked(event)
+
+    def test_rect_zoom_images(self):
+        # Shift+drag zooms all image panels of a window to a rectangle (kept
+        # at equal X and Y scales); a plain drag pans; a double-click restores
+        # the limits
+        from pyqtgraph.Qt import QtWidgets
+
+        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+            dev = plotting.open_device("7/xs", 8, 4, backend="pyqtgraph")
+        dev.image_panels(["CCD 1", "CCD 2"], 2, 0.5, 512.5, 0.5, 384.5)
+        dev.refresh()
+        QtWidgets.QApplication.processEvents()
+        win = dev.transport.dispatcher.windows["7"]
+        vb1, vb2 = (panel.plot.getViewBox() for panel in win.image_panels)
+
+        self._drag(vb1, (100, 100), (200, 180), shift=True)
+        (x1, x2), (y1, y2) = vb1.viewRange()
+        # the rectangle is shown, one axis widened to keep the scales equal
+        self.assertTrue(x1 <= 100.5 and x2 >= 199.5 and y1 <= 100.5 and y2 >= 179.5)
+        self.assertLess(x2 - x1, 250)
+        self.assertLess(y2 - y1, 200)
+        self.assertEqual(vb2.viewRange(), vb1.viewRange())
+
+        # plain drag pans: same size, shifted
+        before = vb1.viewRange()
+        self._drag(vb1, (150, 150), (140, 150), shift=False)
+        (x1, x2), (y1, y2) = vb1.viewRange()
+        self.assertAlmostEqual(x2 - x1, before[0][1] - before[0][0])
+        self.assertAlmostEqual(x1, before[0][0] + 10)
+
+        self._double_click(win, vb2)
+        for vb in (vb1, vb2):
+            (x1, x2), (y1, y2) = vb.viewRange()
+            self.assertTrue(x1 <= 0.5 and x2 >= 512.5 and y1 <= 0.5 and y2 >= 384.5)
+        dev.close()
+
+    def test_rect_zoom_xy(self):
+        # Shift+drag zooms an XY panel to a rectangle, the other panels of
+        # the stack following in X; a double-click restores the limits
+        from pyqtgraph.Qt import QtWidgets
+
+        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+            dev = plotting.open_device("6/xs", 6, 6, backend="pyqtgraph")
+        dev.xy_panels(
+            [PanelSpec("Flux", 0, 10, 0, 1), PanelSpec("FWHM", 0, 10, 0, 5)], "Time"
+        )
+        dev.refresh()
+        QtWidgets.QApplication.processEvents()
+        win = dev.transport.dispatcher.windows["6"]
+        top, bottom = (panel.plot.getViewBox() for panel in win.xy_panels)
+
+        self._drag(top, (2, 0.2), (5, 0.6), shift=True)
+        (x1, x2), (y1, y2) = top.viewRange()
+        for got, want in zip((x1, x2, y1, y2), (2, 5, 0.2, 0.6)):
+            self.assertAlmostEqual(got, want, places=6)
+        self.assertEqual(bottom.viewRange()[0], [x1, x2])
+        self.assertEqual(bottom.viewRange()[1], [0.0, 5.0])
+
+        self._double_click(win, bottom)
+        self.assertEqual(top.viewRange(), [[0.0, 10.0], [0.0, 1.0]])
+        self.assertEqual(bottom.viewRange(), [[0.0, 10.0], [0.0, 5.0]])
+        dev.close()
+
     def test_close_shortcut(self):
         # Ctrl+W (Cmd+W on macOS) closes, i.e. hides, a window
         from pyqtgraph.Qt import QtCore, QtTest, QtWidgets
