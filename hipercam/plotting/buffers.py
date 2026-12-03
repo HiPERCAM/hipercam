@@ -12,7 +12,8 @@ class SeriesData:
     """Columns t, f, fe (float64) and symb (int16) that can be appended to
     efficiently, trimmed at the start, and viewed as numpy arrays. Also
     tracks whether t is monotonically non-decreasing, which allows faster
-    range look-ups."""
+    range look-ups, and how many points have been trimmed from the start
+    (ntrimmed: local index i is point ntrimmed + i of all appended)."""
 
     def __init__(self, capacity=1024):
         self._n = 0
@@ -21,6 +22,7 @@ class SeriesData:
         self._fe = np.empty(capacity)
         self._s = np.empty(capacity, dtype=np.int16)
         self.monotonic = True
+        self.ntrimmed = 0
 
     def __len__(self):
         return self._n
@@ -76,6 +78,7 @@ class SeriesData:
     def clear(self):
         self._n = 0
         self.monotonic = True
+        self.ntrimmed = 0
 
     def set(self, t, f, fe, symb):
         self.clear()
@@ -94,6 +97,7 @@ class SeriesData:
                 arr = getattr(self, name)
                 arr[:n] = arr[k : self._n]
             self._n = n
+            self.ntrimmed += k
         else:
             keep = self.t >= tmin
             if keep.all():
@@ -102,6 +106,7 @@ class SeriesData:
             for name in ("_t", "_f", "_fe", "_s"):
                 arr = getattr(self, name)
                 arr[:n] = arr[: self._n][keep]
+            self.ntrimmed += self._n - n
             self._n = n
             self.monotonic = bool(n < 2 or np.all(np.diff(self.t) >= 0))
 

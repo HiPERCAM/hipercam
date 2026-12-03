@@ -1,6 +1,7 @@
 """
 Fast plot items for pyqtgraph views: an image item and a "dots" item for
-light curve points, plus min/max decimation.
+light curve points, plus decimation of light curves (stride sampling for
+points, min/max for lines).
 
 FastImageItem
 -------------
@@ -27,8 +28,8 @@ DotsItem
 
 pyqtgraph's ScatterPlotItem keeps Python-level records for every point,
 which makes updating a light curve of tens of thousands of points cost
-tens of milliseconds. Instead, the points (min/max decimated to the screen
-resolution by the caller) are held in a QPolygonF filled directly from
+tens of milliseconds. Instead, the points (stride sampled to a few per
+device pixel column by the caller) are held in a QPolygonF filled directly from
 numpy, and each is drawn by stamping one pre-rendered dot.
 """
 
@@ -141,12 +142,32 @@ class FastImageItem(pg.GraphicsObject):
             painter.drawImage(self.rect, self.qimage)
 
 
+def stride_slice(n, start, nmax):
+    """Slice of n points that takes every step-th, step being the smallest
+    power of two leaving at most nmax. 'start' is the absolute index of the
+    first point: those chosen are the ones whose absolute index is a
+    multiple of step, so the same points stay chosen as the range scrolls or
+    grows (no shimmer), and when step doubles half of them remain.
+
+    Used for points rather than min/max decimation because it is an unbiased
+    sample: the scatter looks the same at any zoom, whereas the min/max of
+    each pixel column shows the envelope of the noise, which widens as the
+    view zooms out (and leaves a gap between upper and lower bands). The
+    cost is that isolated outliers can be skipped."""
+    step = 1
+    while n > step * nmax:
+        step *= 2
+    return slice((-start) % step, n, step)
+
+
 def minmax_decimate(t, f, nbucket):
     """Reduces points (t, f) to at most ~2*nbucket by keeping the minimum and
     maximum f of each of nbucket runs of consecutive points (the last
     incomplete run is kept whole). Extremes and outliers survive and the
     order of the points is preserved (so the result can be drawn as a
-    line)."""
+    line). With nbucket = the number of pixel columns, a line through the
+    result covers the same pixels as one through all the points; that is
+    not so for points (see stride_slice)."""
     n = len(t)
     if n <= 2 * nbucket:
         return t, f

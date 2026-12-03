@@ -20,7 +20,7 @@ from ..cmaps import GREY, to_argb32
 from ..primitives import Arrow, Circle, Markers, Polyline, Text
 from ..style import FSCALE, Params, Symbol, rgb
 from .app import offscreen_platform
-from .fastitems import DotsItem, FastImageItem, minmax_decimate
+from .fastitems import DotsItem, FastImageItem, minmax_decimate, stride_slice
 
 Qt = QtCore.Qt
 
@@ -433,10 +433,15 @@ class SeriesView:
     """Points of one series with optional error bars.
 
     All points are kept in one buffer. When drawn, only those in the visible
-    X range are used, min/max-decimated to the screen resolution. Filled
-    circles (nearly all points) are drawn as DotsItem dots, or as a line if
-    HIPERCAM_PLOT_LC=lines; other symbols (rare: saturated, non-linear) as
-    scatter points; error bars as one multi-segment curve."""
+    X range are used: as points, stride sampled to at most POINTS_PER_PIXEL
+    per device pixel column (see stride_slice); as a line, min/max decimated
+    to one bucket per column. Filled circles (nearly all points) are drawn
+    as DotsItem dots, or as a line if HIPERCAM_PLOT_LC=lines; other symbols
+    (rare: saturated, non-linear) as scatter points, all of them unless
+    there are more than the sampled points; error bars (of the sampled
+    points) as one multi-segment curve."""
+
+    POINTS_PER_PIXEL = 4
 
     def __init__(self, panel, dcol, ecol, ch):
         self.panel = panel
@@ -492,34 +497,37 @@ class SeriesView:
         (x1, x2), _ = vb.viewRange()
         sl = d.visible_slice(x1, x2)
         t, f, fe, symb = d.t[sl], d.f[sl], d.fe[sl], d.symb[sl]
-        # buckets: about one per device pixel column
-        nbucket = max(100, int(vb.width() * self.panel.window.devicePixelRatioF()))
+        ncol = max(100, int(vb.width() * self.panel.window.devicePixelRatioF()))
+
+        # sample of the points, anchored on their absolute index
+        nmax = self.POINTS_PER_PIXEL * ncol
+        sub = stride_slice(len(t), d.ntrimmed + sl.start, nmax)
+        ts, fs, fes, ss = t[sub], f[sub], fe[sub], symb[sub]
 
         if LC_STYLE == "lines":
             # the line goes through all points, whatever their symbol
-            tm, fm = minmax_decimate(t, f, nbucket)
+            tm, fm = minmax_decimate(t, f, ncol)
             self.main.setData(tm, fm, skipFiniteCheck=True)
         else:
-            main = symb == Symbol.FILLED_CIRCLE
-            self.main.set_points(*minmax_decimate(t[main], f[main], nbucket))
+            main = ss == Symbol.FILLED_CIRCLE
+            self.main.set_points(ts[main], fs[main])
 
         # other symbols (also emptied if no longer visible)
         for code in set(np.unique(symb).tolist()) | set(self.others):
             if code != Symbol.FILLED_CIRCLE:
                 ok = symb == code
-                ts, fs = minmax_decimate(t[ok], f[ok], nbucket)
-                self._scatter(int(code)).setData(x=ts, y=fs)
+                if ok.sum() <= nmax:
+                    self._scatter(int(code)).setData(x=t[ok], y=f[ok])
+                else:
+                    ok = ss == code
+                    self._scatter(int(code)).setData(x=ts[ok], y=fs[ok])
 
         if self.err_item is not None:
-            # no point drawing many more error bars than there are pixels
-            if len(t) > 2 * nbucket:
-                step = len(t) // nbucket
-                t, f, fe = t[::step], f[::step], fe[::step]
             # pairs of points (t, f - fe), (t, f + fe), drawn connect="pairs"
-            x = np.repeat(t, 2)
+            x = np.repeat(ts, 2)
             y = np.empty_like(x)
-            y[0::2] = f - fe
-            y[1::2] = f + fe
+            y[0::2] = fs - fes
+            y[1::2] = fs + fes
             self.err_item.setData(x, y, skipFiniteCheck=True)
 
 

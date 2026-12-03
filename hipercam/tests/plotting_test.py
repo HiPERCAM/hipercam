@@ -210,6 +210,9 @@ class TestSeriesData(unittest.TestCase):
         self.assertEqual(list(d.t), [3.0, 4.0, 5.0, 6.0])
         self.assertEqual(list(d.f), [6.0, 8.0, 10.0, 12.0])
         self.assertEqual(d.visible_slice(4.0, 4.5), slice(0, 3))
+        self.assertEqual(d.ntrimmed, 3)
+        d.set([1.0], [1.0], 0, 17)
+        self.assertEqual(d.ntrimmed, 0)
 
     def test_non_monotonic(self):
         d = SeriesData()
@@ -967,6 +970,20 @@ class TestQtBackend(unittest.TestCase):
         self.assertTrue(np.all(np.diff(td) > 0))  # order kept
         self.assertEqual(list(td[-5:]), [1000.0, 1001.0, 1002.0, 1003.0, 1004.0])
         self.assertEqual(minmax_decimate(t[:50], f[:50], 100)[0].size, 50)
+
+    def test_stride_slice(self):
+        from hipercam.plotting.qt.fastitems import stride_slice
+
+        self.assertEqual(stride_slice(50, 7, 100), slice(0, 50, 1))
+        # step: the smallest power of two leaving at most nmax
+        sl = stride_slice(1000, 0, 100)
+        self.assertEqual(sl.step, 16)
+        self.assertLessEqual(len(range(1000)[sl]), 100)
+        # anchored on the absolute index: the same points as the range moves
+        a = set(range(1000)[stride_slice(1000, 0, 100)])
+        b = {i + 37 for i in range(1000)[stride_slice(1000, 37, 100)]}
+        self.assertTrue(all(i % 16 == 0 for i in a | b))
+        self.assertEqual(a & set(range(37, 1000)), b & set(range(1000)))
 
     def test_argb_kernel(self):
         from hipercam.plotting.qt.fastitems import _to_argb
