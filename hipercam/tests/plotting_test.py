@@ -659,6 +659,26 @@ class TestQtBackend(unittest.TestCase):
         self.assertIsNone(win.active_cursor)
         dev.close()
 
+    def test_close_shortcut(self):
+        # Ctrl+W (Cmd+W on macOS) closes, i.e. hides, a window
+        from pyqtgraph.Qt import QtCore, QtTest, QtWidgets
+
+        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+            dev = plotting.open_device("8/xs", backend="pyqtgraph")
+        dev.image_panels(["CCD 1"], 1, 0.5, 512.5, 0.5, 384.5)
+        dev.refresh()
+        win = dev.transport.dispatcher.windows["8"]
+        win.activateWindow()
+        QtWidgets.QApplication.processEvents()
+        self.assertTrue(win.isVisible())
+        QtTest.QTest.keyClick(
+            win, QtCore.Qt.Key.Key_W, QtCore.Qt.KeyboardModifier.ControlModifier
+        )
+        QtWidgets.QApplication.processEvents()
+        self.assertTrue(win.closed)
+        self.assertFalse(win.isVisible())
+        dev.close()
+
     def _key(self, win, char):
         from pyqtgraph.Qt import QtCore, QtGui
 

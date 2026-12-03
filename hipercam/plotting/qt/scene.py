@@ -566,7 +566,8 @@ class XYPanelView:
 
 class PlotWindow(pg.GraphicsView):
     """A top-level plot window holding either a grid of image panels or a
-    stack of XY panels. Closing it only hides it (marked 'closed')."""
+    stack of XY panels. Closing it (close button or Cmd/Ctrl+W) only hides it
+    (marked 'closed')."""
 
     def __init__(self, name, title, use_gl, hidden):
         super().__init__(useOpenGL=use_gl)
@@ -596,6 +597,9 @@ class PlotWindow(pg.GraphicsView):
             self.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
         self.scene().sigMouseMoved.connect(self._mouse_moved)
         self.scene().sigMouseClicked.connect(self._mouse_clicked)
+        # Ctrl+W (Cmd+W on macOS, where Qt maps Ctrl to Cmd) closes the
+        # window, as its close button does
+        QtGui.QShortcut(QtGui.QKeySequence("Ctrl+W"), self, self.close)
 
     def set_title(self, title):
         self.setWindowTitle(
