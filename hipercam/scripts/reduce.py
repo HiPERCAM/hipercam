@@ -9,6 +9,7 @@ from trm.cline import Cline
 
 import hipercam as hcam
 from hipercam import spooler
+from hipercam.plotting import cmaps
 from hipercam.instruments import available_instruments
 from hipercam.reduction import (
     ccdproc,
@@ -43,7 +44,7 @@ NaN = float("NaN")
 ################################################
 def reduce(args=None):
     """``reduce [source] rfile (run first last [twait tmax]| flist) trim
-    ([ncol nrow]) log lplot implot (ccd nx msub xlo xhi ylo yhi iset
+    ([ncol nrow]) log lplot implot (ccd nx [cmap] msub xlo xhi ylo yhi iset
     (ilo ihi | plo phi))``
 
     Reduces a sequence of multi-CCD images, plotting lightcurves as
@@ -166,6 +167,12 @@ def reduce(args=None):
         nx : int [if implot]
            number of panels across to display.
 
+        cmap : str [if implot; hidden]
+           Colour map for the images: 'none' or 'Greys' for the usual
+           greyscale, or the name of any matplotlib colour map, e.g.
+           "viridis", "hot", "Oranges". An invalid name gives a list of the
+           possibilities. Not available with the PGPLOT backend.
+
         msub : bool [if implot]
            subtract the median from each window before scaling for the
            image display or not. This happens after any bias subtraction.
@@ -233,6 +240,7 @@ def reduce(args=None):
         cl.register("psfplot", Cline.LOCAL, Cline.PROMPT)
         cl.register("ccd", Cline.LOCAL, Cline.PROMPT)
         cl.register("nx", Cline.LOCAL, Cline.PROMPT)
+        cl.register("cmap", Cline.LOCAL, Cline.HIDE)
         cl.register("msub", Cline.GLOBAL, Cline.PROMPT)
         cl.register("iset", Cline.GLOBAL, Cline.PROMPT)
         cl.register("ilo", Cline.GLOBAL, Cline.PROMPT)
@@ -355,6 +363,15 @@ def reduce(args=None):
                 nx = 1
                 ccds = list(ccdinf.keys())
 
+            # colour map for the images
+            cmap = cl.get_value(
+                "cmap", "colour map to use ['none' or 'Greys' for greyscale]", "Greys"
+            )
+            try:
+                cmaps.lut(cmap)
+            except ValueError as err:
+                raise hcam.HipercamError(str(err))
+
             # define the display intensities
             msub = cl.get_value("msub", "subtract median from each window?", True)
 
@@ -400,7 +417,7 @@ def reduce(args=None):
             yhi = cl.get_value("yhi", "upper Y value", ymax, ymin, ymax, enforce=False)
 
         else:
-            ccds, nx, msub, iset = None, None, None, None
+            ccds, nx, cmap, msub, iset = None, None, None, None, None
             ilo, ihi, plo, phi = None, None, None, None
             xlo, xhi, ylo, yhi = None, None, None, None
 
@@ -430,6 +447,7 @@ def reduce(args=None):
         ilo,
         ihi,
         tkeep,
+        cmap=cmap,
     )
 
     # a couple of initialisations

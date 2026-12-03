@@ -641,12 +641,15 @@ class ReductionPlotter:
 
        backend : str | None
           plotting backend to use, None for the default
+
+       cmap : str | None
+          matplotlib colour map for the images, None for greyscale
     """
 
     def __init__(
         self, rfile, ccds, nx, plot_lims, implot=True, lplot=True, psfplot=False,
         msub=False, iset="p", plo=5.0, phi=95.0, ilo=0.0, ihi=1000.0, tkeep=0.0,
-        backend=None,
+        backend=None, cmap=None,
     ):
         self.rfile = rfile
         self.ccds = ccds
@@ -668,7 +671,7 @@ class ReductionPlotter:
                 gen["idevice"], gen["iwidth"], gen["iheight"], "reduce: images", backend
             )
             self.impanels = self.imdev.image_panels(
-                ["CCD {:s}".format(cnam) for cnam in ccds], nx, *plot_lims
+                ["CCD {:s}".format(cnam) for cnam in ccds], nx, *plot_lims, cmap
             )
 
         if psfplot:
@@ -677,7 +680,7 @@ class ReductionPlotter:
                 "reduce: PSF residuals", backend,
             )
             self.psfpanels = self.psfdev.image_panels(
-                ["CCD {:s}".format(cnam) for cnam in ccds], nx, *plot_lims
+                ["CCD {:s}".format(cnam) for cnam in ccds], nx, *plot_lims, cmap
             )
 
         if lplot:

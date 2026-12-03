@@ -7,9 +7,15 @@
 Plot windows and devices
 ************************
 
-|reduce|, |rtplot|, |ftargets|, aligntool and |hplot| draw their fast,
-updating plots through ``hipercam.plotting``. (The interactive tools such as
-|setaper| use matplotlib and are not affected by anything on this page.)
+|hiper| plots in two ways:
+
+* |reduce| and |rtplot|, which must keep up with data as it arrives, draw
+  through ``hipercam.plotting``, described on this page. Its default backend
+  is a fast plot server based on pyqtgraph.
+* The interactive and one-off plotting tools, such as |setaper|, |setdefect|,
+  |setfringe|, |psfaper|, |hplot|, |ftargets| and aligntool, use matplotlib,
+  so you get its usual pan, zoom and save tools. Nothing on this page affects
+  them.
 
 Plot devices
 ============

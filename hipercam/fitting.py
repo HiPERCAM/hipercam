@@ -1582,6 +1582,28 @@ class Fpar:
             self.y_cbox + self.shbox,
         )
 
+    def plot(self, ax, animated=False):
+        """Plots the Fpar on matplotlib axes 'ax' as its search box, a circle
+        of radius FWHM and a dot for the target. Returns the three artists,
+        (dot, circle, box), which can be animated if they are to be updated.
+        """
+        from matplotlib.patches import Circle
+
+        xlo, xhi, ylo, yhi = self.region()
+
+        (sbox,) = ax.plot(
+            [xlo, xhi, xhi, xlo, xlo],
+            [ylo, ylo, yhi, yhi, ylo],
+            color="b",
+            animated=animated,
+        )
+        circ = Circle(
+            (self.x, self.y), self.fwhm, fill=False, color="g", animated=animated
+        )
+        ax.add_patch(circ)
+        (dot,) = ax.plot(self.x, self.y, ".g", animated=animated)
+        return (dot, circ, sbox)
+
     def fit(self, ccd, method, smooth, fhbox, hmin, fwhm_min, read, gain, thresh):
         """Carries out a fit when passed a CCD. If successful,
         x, y, fwhm and beta will be altered but the centre
