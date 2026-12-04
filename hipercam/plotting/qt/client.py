@@ -408,7 +408,7 @@ def spawn_server(address, keyfile, logfile):
         kwargs["start_new_session"] = True
     fd = os.open(logfile, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     with os.fdopen(fd, "ab") as log:
-        subprocess.Popen(
+        return subprocess.Popen(
             cmd,
             stdin=subprocess.DEVNULL,
             stdout=log,
@@ -439,7 +439,7 @@ class SocketTransport:
 
         key = read_or_make_key(keyfile)
         conn = None
-        spawned = False
+        spawned = None
         deadline = time.monotonic() + timeout
         # connect, starting a server if there is none (or only an
         # incompatible one), and retrying while it starts up
@@ -454,8 +454,20 @@ class SocketTransport:
                             os.unlink(address)
                         except OSError:
                             pass
-                    spawn_server(address, keyfile, logfile)
-                    spawned = True
+                    logstart = (
+                        os.path.getsize(logfile) if os.path.exists(logfile) else 0
+                    )
+                    spawned = spawn_server(address, keyfile, logfile)
+                elif spawned.poll() is not None:
+                    # the server died on startup (e.g. Qt could not load
+                    # a platform plugin): say why at once
+                    with open(logfile, errors="replace") as fin:
+                        fin.seek(logstart)
+                        why = fin.read().strip()
+                    raise RuntimeError(
+                        "the hipercam plot server failed to start"
+                        + (f":\n{why}" if why else f"; see {logfile}")
+                    )
                 if time.monotonic() > deadline:
                     raise RuntimeError(
                         f"could not start the hipercam plot server; see {logfile}"
