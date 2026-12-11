@@ -927,7 +927,13 @@ def reduce(args=None):
     if ((implot and imanager.is_open) or (psfplot and psfmanager.is_open)):
         # At the end the plots will close automatically,
         # so block this by asking the user to confirm
-        input("\nHit carriage return to close the plot(s): ")
+        try:
+            input("\nHit carriage return to close the plot(s): ")
+        finally:
+            if implot and imanager.is_open:
+                plt.close(imanager.fig)
+            if psfplot and psfmanager.is_open:
+                plt.close(psfmanager.fig)
 
 
 class Panel:

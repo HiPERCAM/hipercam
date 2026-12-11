@@ -2,6 +2,7 @@ import os
 import time
 from contextlib import suppress
 
+import matplotlib.pyplot as plt
 import numpy as np
 from astropy.io import fits
 from astropy.table import Table
@@ -695,7 +696,11 @@ def ftargets(args=None):
     # At then end the plots will close automatically,
     # so block this by asking the user to confirm
     if imanager.is_open:
-        input("\nHit carriage return to close the plot(s): ")
+        try:
+            input("\nHit carriage return to close the plot(s): ")
+        finally:
+            if imanager.is_open:
+                plt.close(imanager.fig)
 
 
 def remove_field_names(a, names):

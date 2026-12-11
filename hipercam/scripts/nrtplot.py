@@ -1263,7 +1263,13 @@ def nrtplot(args=None):
         (imanager is not None and imanager.is_open)
         or (fwhmmanager is not None and fwhmmanager.is_open)
     ):
-        input("\nHit carriage return to close the plot(s): ")
+        try:
+            input("\nHit carriage return to close the plot(s): ")
+        finally:
+            if imanager is not None and imanager.is_open:
+                plt.close(imanager.fig)
+            if fwhmmanager is not None and fwhmmanager.is_open:
+                plt.close(fwhmmanager.fig)
 
 
 class ImageManager(hcam.mpl.AnimationManager):
