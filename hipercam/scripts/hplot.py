@@ -410,7 +410,9 @@ def hplot(args=None):
     )
 
     # disable 'r' key as shortcut for reset zoom
-    mpl.rcParams["keymap.home"].remove("r")
+    # (it may already be absent, e.g. if set in the user's matplotlibrc)
+    if "r" in mpl.rcParams["keymap.home"]:
+        mpl.rcParams["keymap.home"].remove("r")
 
     # create the picker class and connect it to the figure
     picker = PickProfit(
@@ -586,7 +588,8 @@ class PickProfit:
     def _buttonPressEvent(self, event):
         """Print statistics when the window is clicked."""
         # only when curser is within the axes and not in pan/zoom mode
-        if self.fig.canvas.manager.toolbar.mode == "pan/zoom":
+        toolbar = self.fig.canvas.manager.toolbar
+        if toolbar is not None and toolbar.mode == "pan/zoom":
             return
         if event.inaxes is None:
             return

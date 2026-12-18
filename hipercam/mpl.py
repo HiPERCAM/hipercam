@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Circle
 
 from . import defect, utils
-from .cline import Cline
+from .cline import Cline, ClineError
 from .core import CIS, HipercamError
 
 if TYPE_CHECKING:
@@ -935,7 +935,11 @@ def get_scale_limits(ccd, mode, limits, region=None):
 
 
 def get_window_position(fig):
-    """Extracts the position of an open figure window."""
+    """Extracts the position of an open figure window.
+
+    Returns [xpos, ypos] in screen pixels, or None if the backend is not one
+    we know how to query (e.g. the macOS backend).
+    """
     manager = fig.canvas.manager
     backend = plt.get_backend().lower()
 
@@ -958,10 +962,7 @@ def get_window_position(fig):
         return [xpos, ypos]
 
     else:
-        raise NotImplementedError(
-            f"Window position extraction not implemented for backend '{backend}', "
-            "set memory=False."
-        )
+        return None
 
 
 def set_window_position(fig, xpos, ypos):
@@ -1029,11 +1030,21 @@ def store_window(fig, command, args, prefix="im"):
         cl.set_default(height_param, height)
 
         # get and store the current screen position of the figure (in pixels)
-        xpos, ypos = get_window_position(fig)
         cl.register(xpos_param, Cline.LOCAL, Cline.HIDE)
         cl.register(ypos_param, Cline.LOCAL, Cline.HIDE)
-        cl.set_default(xpos_param, xpos)
-        cl.set_default(ypos_param, ypos)
+        position = get_window_position(fig)
+        if position is not None:
+            xpos, ypos = position
+            cl.set_default(xpos_param, xpos)
+            cl.set_default(ypos_param, ypos)
+        else:
+            # can't read the position with this backend, so leave the
+            # stored values unchanged (the size is still saved)
+            try:
+                xpos = cl.retrieve_value(xpos_param)
+                ypos = cl.retrieve_value(ypos_param)
+            except ClineError:
+                xpos, ypos = 0, 0
 
     return width, height, xpos, ypos
 
@@ -1348,8 +1359,11 @@ def setup_plot(fig, disable_shortcuts=True):
     # Start the interactive plot in pan mode, if not using the Tk backend
     # (commit 11a9b65 added the skip "to help target selection when using TkAgg",
     #  not sure why or if it's still necessary?)
-    if backend != "tkagg":
-        fig.canvas.manager.toolbar.pan()
+    # There also might not be a toolbar with non-interactive backends, or if the user
+    # has set the 'toolbar' rcParam to 'None'.
+    toolbar = fig.canvas.manager.toolbar
+    if backend != "tkagg" and toolbar is not None:
+        toolbar.pan()
 
     # Disable the default key shortcuts as we often use them for other things
     if disable_shortcuts:
