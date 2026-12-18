@@ -45,9 +45,6 @@ def nrtplot(args=None):
     fhbox hmin read gain thresh (fwnmax fwymax fwwidth fwheight fwxpos fwypos)]
     [fcosmic] (contrast crthresh nbthresh sathresh readout)``
 
-    This is 'nrtplot' "new" rtplot, a matplotlib-based replacement for
-    the current PGPLOT one. Under development.
-
     Plots a sequence of images as a movie in near 'real time', hence
     'rt'. Designed to be used to look at images coming in while at the
     telescope, 'nrtplot' comes with many options, a large number of

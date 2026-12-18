@@ -25,7 +25,7 @@ def setdefect(args=None):
 
     Interactive definition of CCD defects. This is a matplotlib-based routine
     allowing you to define defects using the cursor. Various routines allow
-    you to overplot defects, above all |rtplot| / |nrtplot|. Point-like and
+    you to overplot defects, above all |nrtplot|. Point-like and
     line-like defects of two different colours (orange for moderate, red for
     severe can be marked). Hot pixels can be marked by their count rate as
     measured in dark frames.
@@ -151,7 +151,7 @@ def setdefect(args=None):
 
     NB At the end of this routine, it re-orders the defects so that the severe
     ones follows the moderates. This helps emphasize the severe ones over the
-    moderates when running rtplot.
+    moderates when running nrtplot.
 
     """
 

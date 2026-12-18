@@ -55,8 +55,7 @@ Manual Installation
 
 hipercam is written in Python3; it does not support Python2.x It
 relies on multiple third-party packages, as described in the next
-section.  At minimum, you should ensure that trm.pgplot is installed.
-Once you have, get the hipercam pipeline software itself using::
+section.  Get the hipercam pipeline software itself using::
 
   git clone https://github.com/HiPERCAM/hipercam.git
 
@@ -116,9 +115,8 @@ available during the build process.
 Third-Party Modules
 ===================
 
-Apart from trm.pgplot, I hope that most of the extras will get
-automatically installed if necessary by pip. So, if you have PGPLOT ready,
-you might as well try ``pip install . --user`` here and now.
+These extras will get automatically installed if necessary by pip, for instance
+by using ``pip install . --user``.
 
 If something seems amiss, here are details of the third-party packages
 which you can either install via pip or by looking for the packages in
@@ -175,25 +173,6 @@ your O/S package manager.
 
   setuptools_scm :
          package to manage version numbers from the git repository
-
-  trm.pgplot :
-         Cython-ised wrapper for PGPLOT which I wrote specifically for
-         hipercam although it is entirely independent of it. PGPLOT is
-         needed for some of the faster plots as matplotlib is way too
-         slow (at least as standardly used; I am hoping to move
-         towards matplotlib-only). PGPLOT itself (F77/C library) must
-         be installed for this to work. Once you have PGPLOT, you can
-         get trm.pgplot from my github site with::
-
-             git clone https://github.com/trmrsh/trm-pgplot
-
-         trm.pgplot is not to be confused with "ppgplot" which,
-         although very similar, is a more hand-crafted version with
-         some differences in the calls. Once you have cloned it, you
-         can enter trm-pgplot and install with pip, but make sure to
-         set the enviroment variable PGPLOT_PNG inside setup.py to
-         "true" or "false" first, according to whether you installed
-         the PNG drivers with PGPLOT.
 
   trm.cline :
          handles command line parameters. Available on PyPi.

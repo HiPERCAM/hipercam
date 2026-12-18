@@ -73,9 +73,8 @@ FRNG = ".frng"
 # number of minutes in a day
 DMINS = 1440.0
 
-# For compatibility between PGPLOT and matplotlib, establish a uniform
-# set of colours. These are fed directly to matplotlib, and used to override
-# the colour indices used by PGPLOT.
+# For compatibility between the old PGPLOT plotting and matplotlib,
+# establish a uniform set of colours.
 CIS = (
     (1, 1, 1),  # 0 -- white
     (0, 0, 0),  # 1 -- black

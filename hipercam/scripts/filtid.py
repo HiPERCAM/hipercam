@@ -247,7 +247,7 @@ def filtid(args=None):
                 )
 
                 if give_up:
-                    print("rtplot stopped")
+                    print("filtid stopped")
                     break
                 elif try_again:
                     continue

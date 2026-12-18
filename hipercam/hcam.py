@@ -1011,7 +1011,7 @@ class Rdata(Rhead):
             # the one before (i.e. self.nframe > frameCount), we return None
             # to indicate that no progress is taking place. The calling
             # routine then needs to wait for a new frame to come in. See
-            # rtplot for an example of this.
+            # nrtplot for an example of this.
 
             # note that this should never be reached, since we should have returned
             # None above if the file was not ready yet.
