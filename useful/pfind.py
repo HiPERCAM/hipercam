@@ -26,7 +26,7 @@ Written by T.R.Marsh, Warwick.
 import argparse
 import re
 
-import matplotlib.pylab as plt
+import matplotlib.pyplot as plt
 import numpy as np
 from astropy import units as u
 from astropy.table import Table
@@ -218,5 +218,3 @@ if __name__ == '__main__':
     plt.ylabel('Power')
     plt.title(f'Lomb-Scargle periodogram of {args.ztf}')
     plt.show()
-
-

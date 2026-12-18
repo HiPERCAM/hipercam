@@ -1,14 +1,19 @@
 import multiprocessing
 import os
 import sys
+from collections import deque
+from contextlib import suppress
 from functools import partial
 
+import matplotlib.pyplot as plt
 import numpy as np
+from astropy.time import Time
+from matplotlib.collections import LineCollection
 from trm import cline
-from trm.cline import Cline
 
 import hipercam as hcam
 from hipercam import spooler
+from hipercam.cline import Cline
 from hipercam.instruments import available_instruments
 from hipercam.reduction import (
     LogWriter,
@@ -17,25 +22,17 @@ from hipercam.reduction import (
     ccdproc,
     extractFlux,
     initial_checks,
-    setup_plot_buffers,
-    setup_plots,
-    update_plots,
 )
 
-# get hipercam version to write into the reduce log file
-hipercam_version = hcam.version()
-
-has_psf_option = True
+HAS_PSF_OPTION = True
 try:
     from hipercam.psf_reduction import extractFluxPSF
 except (ModuleNotFoundError, ImportError):
-    has_psf_option = False
+    HAS_PSF_OPTION = False
 
 __all__ = [
     "reduce",
 ]
-
-NaN = float("NaN")
 
 
 ################################################
@@ -45,8 +42,9 @@ NaN = float("NaN")
 ################################################
 def reduce(args=None):
     """``reduce [source] rfile (run first last [twait tmax]| flist) trim
-    ([ncol nrow]) log lplot implot (ccd nx msub xlo xhi ylo yhi iset
-    (ilo ihi | plo phi))``
+    ([ncol nrow]) log lcplot implot [imwidth imheight imxpos imypos]
+    psfplot [psfwidth psfheight psfxpos psfypos] [memory tupdate plotall]
+    (ccd nx [cmap] msub xlo xhi ylo yhi iset (ilo ihi | plo phi))``
 
     Reduces a sequence of multi-CCD images, plotting lightcurves as
     images come in. It can extract with either simple aperture
@@ -151,40 +149,94 @@ def reduce(args=None):
            of "max_xrange" parameter in the ULTRACAM pipeline whereby just
            the last few minutes are shown.
 
-        lplot : bool
+        lcplot : bool
            flag to indicate you want to plot the light curve. Saves time not
            to especially in high-speed runs.
 
         implot : bool
            flag to indicate you want to plot images.
 
+        imwidth : float [hidden]
+            image display plot width in inches
+            (0 for default, and note that this will also set the height to its default)
+
+        imheight : float [hidden]
+            image display plot height in inches
+            (0 for default, and note that this will also set the height to its default)
+
+        imxpos : int [hidden]
+            image display plot X position in pixels
+
+        imypos : int [hidden]
+            image display plot Y position in pixels
+
         psfplot : bool
            flag to indicate you want to plot images after subtraction of PSF model.
-           inherits all other parameters from the image plot
+           only valid if 'use_psf' is set to 'yes' in the reduce file.
 
-        ccd : string [if implot]
+        psfwidth : float [hidden]
+            psf display plot width in inches
+            (0 for default, and note that this will also set the height to its default)
+
+        psfheight : float [hidden]
+            psf display plot height in inches
+            (0 for default, and note that this will also set the height to its default)
+
+        psfxpos : int [hidden]
+            psf display plot X position in pixels
+
+        psfypos : int [hidden]
+            psf display plot Y position in pixels
+
+        memory : bool [hidden]
+            stores the plot display dimensions (width, height) and position
+            (xpos, ypos) at the end as defaults for next time.
+            This helps if you are repeatedly re-starting the script.
+
+        tupdate : float [hidden]
+           target number of seconds between plot updates. This is to
+           make the plots more responsive and get round issues with
+           plots freezing until the next frame comes through which can
+           be especially annoying with virtual desktops. Experiments
+           with ULTRACAM@NTT indicated 0.2 to 0.6 secs or so works OK.
+           Main impact seems to be on drpc CPU.
+
+        plotall : bool [hidden]
+           plot all images frames regardless of status (i.e. including blank frames
+           when nskips are enabled). Defaults to False.
+           The reduction will still be disabled for bad frames.
+
+        ccd : string [if implot or psfplot]
            CCD(s) to plot, '0' for all, '1 3' to plot '1' and '3' only, etc.
 
-        nx : int [if implot]
+        nx : int [if implot or psfplot]
            number of panels across to display.
 
-        msub : bool [if implot]
+        cmap : str [hidden]
+           The matplotlib colour map to use. "Greys" gives the usual greyscale.
+           "none" will give whatever the current default is. Many other choices:
+           "viridis", "jet", "hot", "Oranges", etc. Enter an invalid one and
+           the program will fail but return a huge list of possibles in the
+           process. Note that some will not work well with the colours used
+           to plot annotations.
+
+        msub : bool [if implot or psfplot]
            subtract the median from each window before scaling for the
            image display or not. This happens after any bias subtraction.
 
-        xlo : float [if implot]
+        xlo : float [if implot or psfplot]
            left-hand X-limit for plot
 
-        xhi : float [if implot]
+        xhi : float [if implot or psfplot]
            right-hand X-limit for plot (can actually be < xlo)
 
-        ylo : float [if implot]
+        ylo : float [if implot or psfplot]
            lower Y-limit for plot
 
-        yhi : float [if implot]
+        yhi : float [if implot or psfplot]
            upper Y-limit for plot (can be < ylo)
 
-        iset : string [if implot]
+        iset : string [if implot or psfplot]
            determines how the intensities are determined. There are three
            options: 'a' for automatic simply scales from the minimum to the
            maximum value found on a per CCD basis. 'd' for direct just takes
@@ -192,16 +244,16 @@ def reduce(args=None):
            based upon percentiles determined from the entire CCD on a per CCD
            basis.
 
-        ilo : float [if implot and iset='d']
+        ilo : float [if implot or psfplot and iset='d']
            lower intensity level
 
-        ihi : float [if implot and iset='d']
+        ihi : float [if implot or psfplot and iset='d']
            upper intensity level
 
-        plo : float [if implot and iset='p']
+        plo : float [if implot or psfplot and iset='p']
            lower percentile level
 
-        phi : float [if implot and iset='p']
+        phi : float [if implot or psfplot and iset='p']
            upper percentile level
 
     .. Warning::
@@ -230,11 +282,27 @@ def reduce(args=None):
         cl.register("rfile", Cline.GLOBAL, Cline.PROMPT)
         cl.register("log", Cline.GLOBAL, Cline.PROMPT)
         cl.register("tkeep", Cline.GLOBAL, Cline.PROMPT)
-        cl.register("lplot", Cline.LOCAL, Cline.PROMPT)
+        cl.register("lcplot", Cline.LOCAL, Cline.PROMPT)
+        cl.register("lcwidth", Cline.LOCAL, Cline.HIDE)
+        cl.register("lcheight", Cline.LOCAL, Cline.HIDE)
+        cl.register("lcxpos", Cline.LOCAL, Cline.HIDE)
+        cl.register("lcypos", Cline.LOCAL, Cline.HIDE)
         cl.register("implot", Cline.LOCAL, Cline.PROMPT)
+        cl.register("imwidth", Cline.LOCAL, Cline.HIDE)
+        cl.register("imheight", Cline.LOCAL, Cline.HIDE)
+        cl.register("imxpos", Cline.LOCAL, Cline.HIDE)
+        cl.register("imypos", Cline.LOCAL, Cline.HIDE)
         cl.register("psfplot", Cline.LOCAL, Cline.PROMPT)
+        cl.register("psfwidth", Cline.LOCAL, Cline.HIDE)
+        cl.register("psfheight", Cline.LOCAL, Cline.HIDE)
+        cl.register("psfxpos", Cline.LOCAL, Cline.HIDE)
+        cl.register("psfypos", Cline.LOCAL, Cline.HIDE)
+        cl.register("memory", Cline.LOCAL, Cline.HIDE)
+        cl.register("tupdate", Cline.LOCAL, Cline.HIDE)
+        cl.register("plotall", Cline.LOCAL, Cline.HIDE)
         cl.register("ccd", Cline.LOCAL, Cline.PROMPT)
         cl.register("nx", Cline.LOCAL, Cline.PROMPT)
+        cl.register("cmap", Cline.LOCAL, Cline.HIDE)
         cl.register("msub", Cline.GLOBAL, Cline.PROMPT)
         cl.register("iset", Cline.GLOBAL, Cline.PROMPT)
         cl.register("ilo", Cline.GLOBAL, Cline.PROMPT)
@@ -276,7 +344,7 @@ def reduce(args=None):
             twait = cl.get_value(
                 "twait", "time to wait for a new frame [secs]", 1.0, 0.0
             )
-            tmx = cl.get_value(
+            tmax = cl.get_value(
                 "tmax", "maximum time to wait for a new frame [secs]", 10.0, 0.0
             )
 
@@ -323,15 +391,84 @@ def reduce(args=None):
             0.0,
         )
 
-        lplot = cl.get_value("lplot", "do you want to plot light curves?", True)
+        lcplot = cl.get_value("lcplot", "do you want to plot light curves?", True)
+
+        lcwidth = cl.get_value(
+            "lcwidth", "light curve plot width [inches, 0 for default]", 0.0, 0.0
+        )
+
+        lcheight = cl.get_value(
+            "lcheight", "light curve plot height [inches, 0 for default]", 0.0, 0.0
+        )
+
+        lcxpos = cl.get_value(
+            "lcxpos", "light curve plot X position [screen pixels]", 0,
+        )
+
+        lcypos = cl.get_value(
+            "lcypos", "light curve plot Y position [screen pixels]", 0,
+        )
 
         implot = cl.get_value("implot", "do you want to plot images?", True)
-        if rfile["psf_photom"].get("use_psf", "no").lower().strip() != "no":
+
+        imwidth = cl.get_value(
+            "imwidth", "image plot width [inches, 0 for default]", 0.0, 0.0
+        )
+
+        imheight = cl.get_value(
+            "imheight", "image plot height [inches, 0 for default]", 0.0, 0.0
+        )
+
+        imxpos = cl.get_value(
+            "imxpos", "image plot X position [screen pixels]", 0,
+        )
+
+        imypos = cl.get_value(
+            "imypos", "image plot Y position [screen pixels]", 0,
+        )
+
+        use_psf = rfile["psf_photom"].get("use_psf", "no").lower().strip() != "no"
+        if use_psf:
+            if not HAS_PSF_OPTION:
+                raise ValueError(
+                    "'use_psf' is set to 'yes', but photutils not installed"
+                )
+
             psfplot = cl.get_value(
                 "psfplot", "do you want to plot residual of PSF model?", True
             )
+
+            psfwidth = cl.get_value(
+                "psfwidth", "PSF plot width [inches, 0 for default]", 0.0, 0.0
+            )
+
+            psfheight = cl.get_value(
+                "psfheight", "PSF plot height [inches, 0 for default]", 0.0, 0.0
+            )
+
+            psfxpos = cl.get_value(
+                "psfxpos", "PSF plot X position [screen pixels]", 0,
+            )
+
+            psfypos = cl.get_value(
+                "psfypos", "PSF plot Y position [screen pixels]", 0,
+            )
+
         else:
             psfplot = False
+
+        memory = cl.get_value(
+            "memory", "remember final plot geometry for next time?", True
+        )
+
+        tupdate = cl.get_value(
+            "tupdate", "target time between plot updates [secs]", 0.2, 0.01
+        )
+
+        cl.set_default("plotall", False)
+        plotall = cl.get_value(
+            "plotall", "plot all frames, regardless of status?", False
+        )
 
         if implot or psfplot:
             # define the panel grid. first get the labels and maximum
@@ -356,6 +493,12 @@ def reduce(args=None):
             else:
                 nx = 1
                 ccds = list(ccdinf.keys())
+
+            # Some settings for the image plots
+            cmap = cl.get_value(
+                "cmap", "colour map to use ['none' for mpl default]", "Greys"
+            )
+            cmap = None if cmap == "none" else cmap
 
             # define the display intensities
             msub = cl.get_value("msub", "subtract median from each window?", True)
@@ -412,403 +555,1017 @@ def reduce(args=None):
     ################################################################
     #
     # all the inputs have now been obtained. Get on with doing stuff
-    if implot or psfplot:
-        plot_lims = (xlo, xhi, ylo, yhi)
+
+    # Set up the multiprocessing pool if requested
+    ncpu = rfile["general"]["ncpu"]
+    if ncpu > 1:
+        pool = multiprocessing.Pool(processes=ncpu)
     else:
-        plot_lims = None
+        pool = None
 
-    imdev, lcdev, psfdev, spanel, tpanel, xpanel, ypanel, lpanel = setup_plots(
-        rfile, ccds, nx, plot_lims, implot, lplot, psfplot
-    )
+    # Containers for the processed, debiassed and raw MCCD groups
+    # and their frame numbers
+    pccds, bccds, mccds, nframes = [], [], [], []
+    # get hipercam version to write into the reduce log file
+    hipercam_version = hcam.version()
 
-    # a couple of initialisations
-    total_time = 0  # time waiting for new frame
+    # Initialise the plot managers
+    # Both image plots use the exact same base class, aside from `plot_psf_residuals`
+    if lcplot:
+        lcmanager = LightCurveManager(
+            rfile, tkeep,
+            figsize=(lcwidth, lcheight),
+            position=(lcxpos, lcypos),
+            memory_args=(command, args) if memory else None,
+        )
+    if implot:
+        imanager = ImageManager(
+            plot_psf_residuals=False,
+            cnams=ccds,
+            plotall=plotall,
+            ncols=nx,
+            iset=iset,
+            ilim=(plo, phi) if iset == "p" else (ilo, ihi),
+            region=(xlo, xhi, ylo, yhi),
+            msub=msub,
+            cmap=cmap,
+            figsize=(imwidth, imheight),
+            position=(imxpos, imypos),
+            memory_args=(command, args) if memory else None,
+        )
+    if psfplot:
+        psfmanager = ImageManager(
+            plot_psf_residuals=True,
+            cnams=ccds,
+            plotall=plotall,
+            ncols=nx,
+            iset=iset,
+            ilim=(plo, phi) if iset == "p" else (ilo, ihi),
+            region=(xlo, xhi, ylo, yhi),
+            msub=msub,
+            cmap=cmap,
+            figsize=(psfwidth, psfheight),
+            position=(psfxpos, psfypos),
+            memory_args=(command, args) if memory else None,
+        )
 
-    if lplot:
-        lbuffer, xbuffer, ybuffer, tbuffer, sbuffer = setup_plot_buffers(rfile)
-    else:
-        lbuffer, xbuffer, ybuffer, tbuffer, sbuffer = None, None, None, None, None
+    # Start the main loop
+    total_time = 0.0
+    with (
+        suppress(KeyboardInterrupt),  # catch Ctrl-C to exit the loop cleanly
+        spooler.data_source(source, resource, first, full=False) as spool,
+        LogWriter(log, rfile, hipercam_version, plist) as logfile
+    ):
+        for n, mccd in enumerate(spool):
+            if server_or_local:
+                # Handle the waiting game ...
+                # Includes some awkward stuff involving updating on a cycle
+                # faster than twait to make the plots more responsive,
+                # if twait is long.
+                updaters = []
+                if lcplot and lcmanager.is_open:
+                    updaters.append(lcmanager.refresh)
+                if implot:
+                    updaters.append(imanager.refresh)
+                if psfplot:
+                    updaters.append(psfmanager.refresh)
 
-    ############################################
-    #
-    # open the log file and write headers
-    #
-    with LogWriter(log, rfile, hipercam_version, plist) as logfile:
-        ncpu = rfile["general"]["ncpu"]
-        if ncpu > 1:
-            pool = multiprocessing.Pool(processes=ncpu)
-        else:
-            pool = None
-
-        # whether some parameters have been initialised
-        initialised = False
-
-        # containers for the processed, debiassed and raw MCCD groups
-        # and their frame numbers
-        pccds, bccds, mccds, nframes = [], [], [], []
-
-        ##############################################
-        #
-        # Finally, start winding through the frames
-        #
-
-        with spooler.data_source(source, resource, first, full=False) as spool:
-            # 'spool' is an iterable source of MCCDs
-            for nf, mccd in enumerate(spool):
-                if server_or_local:
-                    # Handle the waiting game ...
-                    give_up, try_again, total_time = spooler.hang_about(
-                        mccd, twait, tmx, total_time
-                    )
-
-                    if give_up:
-                        # Giving up, but need to handle any partially filled
-                        # frame group
-
-                        if len(mccds):
-                            # finish processing remaining frames. This step
-                            # will only occur if we have at least once passed
-                            # to later stages during which read and gain will
-                            # be set up
-                            results = processor(pccds, mccds, nframes)
-
-                            # write out results to the log file
-                            alerts = logfile.write_results(results)
-
-                            # print out any accumulated alert messages
-                            if len(alerts):
-                                print("\n".join(alerts))
-
-                            update_plots(
-                                results,
-                                rfile,
-                                implot,
-                                lplot,
-                                psfplot,
-                                imdev,
-                                lcdev,
-                                psfdev,
-                                pccd,
-                                ccds,
-                                msub,
-                                nx,
-                                iset,
-                                plo,
-                                phi,
-                                ilo,
-                                ihi,
-                                xlo,
-                                xhi,
-                                ylo,
-                                yhi,
-                                lpanel,
-                                xpanel,
-                                ypanel,
-                                tpanel,
-                                spanel,
-                                tkeep,
-                                lbuffer,
-                                xbuffer,
-                                ybuffer,
-                                tbuffer,
-                                sbuffer,
-                            )
-                            mccds = []
-
-                        print("reduce finished")
-                        break
-
-                    elif try_again:
-                        continue
-
-                # Trim the frames: ULTRACAM windowed data has bad
-                # columns and rows on the sides of windows closest to
-                # the readout which can badly affect reduction. This
-                # option strips them.
-                if trim:
-                    hcam.ccd.trim_ultracam(mccd, ncol, nrow)
-
-                # indicate progress
-                if "NFRAME" in mccd.head:
-                    nframe = mccd.head["NFRAME"]
-                else:
-                    nframe = nf + 1
-
-                if source != "hf" and last and nframe > last:
-                    # finite last frame number
-
-                    if len(mccds):
-                        # finish processing remaining frames
-                        results = processor(pccds, bccds, mccds, nframes)
-
-                        # write out results to the log file
-                        alerts = logfile.write_results(results)
-
-                        # print out any accumulated alert messages
-                        if len(alerts):
-                            print("\n".join(alerts))
-
-                        update_plots(
-                            results,
-                            rfile,
-                            implot,
-                            lplot,
-                            psfplot,
-                            imdev,
-                            lcdev,
-                            psfdev,
-                            pccd,
-                            ccds,
-                            msub,
-                            nx,
-                            iset,
-                            plo,
-                            phi,
-                            ilo,
-                            ihi,
-                            xlo,
-                            xhi,
-                            ylo,
-                            yhi,
-                            lpanel,
-                            xpanel,
-                            ypanel,
-                            tpanel,
-                            spanel,
-                            tkeep,
-                            lbuffer,
-                            xbuffer,
-                            ybuffer,
-                            tbuffer,
-                            sbuffer,
-                        )
-                        mccds = []
-
-                    print("\nHave reduced up to the last frame set.")
-                    print("reduce finished")
-                    break
-
-                print(
-                    "Frame {:d}: {:s} ({:s})".format(
-                        nframe,
-                        mccd.head["TIMSTAMP"],
-                        "ok" if mccd.head.get("GOODTIME", True) else "nok",
-                    ),
-                    end="" if implot else "\n",
+                give_up, try_again, total_time = spooler.hang_about(
+                    mccd, twait, tmax, total_time, updaters, tupdate
                 )
 
-                if not initialised:
-                    # This is the first frame  which allows us to make
-                    # some checks and initialisations.
-                    read, gain, ok = initial_checks(mccd, rfile)
+                if give_up:
+                    break
+                elif try_again:
+                    continue
 
-                    # choose between PSF and normal photometry
-                    use_psf = rfile["psf_photom"].get("use_psf", "no")
-                    if use_psf.lower().strip() != "no":
-                        if not has_psf_option:
-                            raise ValueError(
-                                "'psf_photom' is set to 'yes', but photutils not installed"
-                            )
-                        # create a process function by wrapping ccdproc
-                        # in a partial whose first argument is the PSF extraction
-                        # function
-                        process_func = partial(ccdproc, extractFluxPSF)
-                    else:
-                        # use a partial to encapsulate the normal extraction
-                        process_func = partial(ccdproc, extractFlux)
+            # We have a frame!
+            nframe = mccd.head.get("NFRAME", n + 1)
 
-                    # Define the CCD processor function object
-                    processor = ProcessCCDs(rfile, read, gain, process_func, pool)
+            if source != "hf" and last and nframe > last:
+                # finite last frame number
+                print("\nHave reduced up to the last frame set.")
+                break
 
-                    # set flag to show we are set
-                    if not ok:
-                        break
-                    initialised = True
+            # Print progress indicators
+            tstamp = Time(mccd.head["TIMSTAMP"], format="isot", precision=3)
+            tok = "ok" if mccd.head.get("GOODTIME", True) else "nok"
+            print(
+                f"Frame {nframe}: utc= {tstamp.iso} ({tok}), ",
+                end="" if implot else "\n",
+            )
 
-                # De-bias the data. Retain a copy of the raw data as 'mccd'
-                # in order to judge saturation. Plain debiassed data called
-                # bccd. Data for full processing called 'pccd'
+            # Trim the frames: ULTRACAM windowed data has bad columns
+            # and rows on the sides of windows closest to the readout
+            # which can badly affect reduction. This option strips
+            # them.
+            if trim:
+                hcam.ccd.trim_ultracam(mccd, ncol, nrow)
+
+            # First time setup
+            if n == 0:
+                # This is the first frame, which allows us to make
+                # some checks and initialisations.
+                read, gain, ok = initial_checks(mccd, rfile)
+                if not ok:
+                    break
+
+                # Choose between PSF and normal photometry
+                if use_psf:
+                    # create a process function by wrapping ccdproc
+                    # in a partial whose first argument is the PSF extraction
+                    # function
+                    process_func = partial(ccdproc, extractFluxPSF)
+                else:
+                    # use a partial to encapsulate the normal extraction
+                    process_func = partial(ccdproc, extractFlux)
+
+                # Define the CCD processor function object
+                processor = ProcessCCDs(rfile, read, gain, process_func, pool)
+
+            # Lots of frame processing and calibration to do
+            # From now on, we will be storing three copies of the MCCD:
+            #   - 'pccd' is the fully processed data (debiassed, flat-fielded etc.)
+            #   - 'bccd' is the debiassed data, used for variance computation
+            #   - 'mccd' is the raw data, used to determine saturation
+
+            # subtract the bias
+            if rfile.bias is not None:
+                bccd = mccd - rfile.bias
+                bexpose = rfile.bias.head.get("EXPTIME", 0.0)
+            else:
+                bccd = mccd.copy()
+                bexpose = 0.0
+            pccd = bccd.copy()
+
+            # subtract the dark, scaling by exposure time
+            if rfile.dark is not None:
+                dexpose = rfile.dark.head["EXPTIME"]
                 if rfile.bias is not None:
-                    # subtract bias
-                    bccd = mccd - rfile.bias
-                    pccd = bccd.copy()
                     bexpose = rfile.bias.head.get("EXPTIME", 0.0)
                 else:
-                    # no bias subtraction
-                    bccd = mccd.copy()
-                    pccd = mccd.copy()
                     bexpose = 0.0
+                for cnam in pccd:
+                    ccd = pccd[cnam]
+                    cexpose = ccd.head["EXPTIME"]
+                    scale = (cexpose - bexpose) / dexpose
+                    ccd -= scale * rfile.dark[cnam]
 
-                if rfile.dark is not None:
-                    # subtract dark, CCD by CCD
-                    dexpose = rfile.dark.head["EXPTIME"]
-                    for cnam in pccd:
+            # divide out the flat
+            if rfile.flat is not None:
+                pccd /= rfile.flat
+
+            # attempt to correct for poorly placed frame transfer mask,
+            # causing a step illumination in the y-direction
+            # also includes a stage where we average in
+            # the Y direction to try to eliminate high pixels
+            if rfile["focal_mask"]["demask"]:
+                # loop through all windows of all CCDs
+                dthresh = rfile["focal_mask"]["dthresh"]
+                for ccd in pccd.values():
+                    for wind in ccd.values():
+                        # form mean in Y direction, then try to
+                        # mask out high pixels
+                        ymean = np.mean(wind.data, 0)
+                        xmask = ymean == ymean
+                        while 1:
+                            # rejection cycle, rejecting
+                            # overly positive pixels
+                            ave = ymean[xmask].mean()
+                            rms = ymean[xmask].std()
+                            diff = ymean - ave
+                            diff[~xmask] = 0
+                            imax = np.argmax(diff)
+                            if diff[imax] > dthresh * rms:
+                                xmask[imax] = False
+                            else:
+                                break
+
+                        # form median in X direction
+                        xmedian = np.median(wind.data[:, xmask], 1)
+
+                        # subtract it's median to avoid removing
+                        # general background
+                        xmedian -= np.median(xmedian)
+
+                        # now subtract from 2D image using
+                        # broadcasting rules
+                        wind.data -= xmedian.reshape((len(xmedian), 1))
+
+            # remove fringes
+            if rfile.fmap is not None:
+                # apply only to CCDs present in both fmap and fpair
+                for cnam in rfile.fmap:
+                    if cnam in rfile.fpair:
                         ccd = pccd[cnam]
-                        cexpose = ccd.head["EXPTIME"]
-                        scale = (cexpose - bexpose) / dexpose
-                        ccd -= scale * rfile.dark[cnam]
+                        fscale = rfile.fpair[cnam].scale(
+                            ccd,
+                            rfile.fmap[cnam],
+                            rfile["calibration"]["nhalf"],
+                            rfile["calibration"]["rmin"],
+                            rfile["calibration"]["rmax"],
+                        )
+                        ccd -= fscale * rfile.fmap[cnam]
 
-                if rfile.flat is not None:
-                    # apply flat field to processed frame
-                    pccd /= rfile.flat
+            # Now we're ready to do the photometry.
+            # Accumulate frames into processing groups for faster parallelisation
+            pccds.append(pccd)
+            bccds.append(bccd)
+            mccds.append(mccd)
+            nframes.append(nframe)
 
-                if rfile["focal_mask"]["demask"]:
-                    # attempt to correct for poorly placed frame
-                    # transfer mask causing a step illumination in the
-                    # y-direction. Loop through all windows of all
-                    # CCDs. Also include a stage where we average in
-                    # the Y direction to try to eliminate high pixels.
-                    dthresh = rfile["focal_mask"]["dthresh"]
+            # If we have enough frames, process them in parallel.
+            # Otherwise we keep spooling for more until the group is full
+            # (or we run out of frames and break out early).
+            if len(pccds) < rfile["general"]["ngroup"]:
+                # keep spooling for more frames
+                continue
 
-                    for cnam, ccd in pccd.items():
-                        for wnam, wind in ccd.items():
-                            # form mean in Y direction, then try to
-                            # mask out high pixels
-                            ymean = np.mean(wind.data, 0)
-                            xmask = ymean == ymean
-                            while 1:
-                                # rejection cycle, rejecting
-                                # overly positive pixels
-                                ave = ymean[xmask].mean()
-                                rms = ymean[xmask].std()
-                                diff = ymean - ave
-                                diff[~xmask] = 0
-                                imax = np.argmax(diff)
-                                if diff[imax] > dthresh * rms:
-                                    xmask[imax] = False
-                                else:
-                                    break
+            # Carry out parallel processing (where all the fun stuff happens)
+            results = processor(pccds, bccds, mccds, nframes)
 
-                            # form median in X direction
-                            xmedian = np.median(wind.data[:, xmask], 1)
+            # Finally we're ready to start plotting
+            # First the main image plot
+            if implot:
+                # Update the image plot
+                # (note plotting the processed data)
+                imanager.update(pccd, results)
+                if not imanager.is_open:
+                    # user has closed the image plot window, exit the loop
+                    break
 
-                            # subtract it's median to avoid removing
-                            # general background
-                            xmedian -= np.median(xmedian)
+                # Get statistics to print out
+                message = f"exp= {mccd.head['EXPTIME']:.4f}"
+                for cnam in ccds:
+                    message += f", CCD {cnam}: "
 
-                            # now subtract from 2D image using
-                            # broadcasting rules
-                            wind.data -= xmedian.reshape((len(xmedian), 1))
+                    if not mccd[cnam].is_data():
+                        # skipped due to nskip > 0, no data in this frame
+                        message += "none"
+                        continue
 
-                if rfile.fmap is not None:
-                    # fringe correction
-                    calsec = rfile["calibration"]
+                    # add the image limits
+                    vmin, vmax = imanager.get_ilim(cnam)
+                    message += f"{vmin:.1f} to {vmax:.1f}"
 
-                    # apply only to CCDs present in both fmap and fpair
-                    for cnam in rfile.fmap:
-                        if cnam in rfile.fpair:
-                            ccd = pccd[cnam]
-                            fscale = rfile.fpair[cnam].scale(
-                                ccd,
-                                rfile.fmap[cnam],
-                                calsec["nhalf"],
-                                calsec["rmin"],
-                                calsec["rmax"],
-                            )
-                            ccd -= fscale * rfile.fmap[cnam]
+                # Print messages
+                print(message)
 
-                # Accumulate frames into processing groups for faster
-                # parallelisation
-                pccds.append(pccd)
-                mccds.append(mccd)
-                bccds.append(bccd)
-                nframes.append(nframe)
+            # The PSF plot
+            if use_psf and psfplot:
+                psfmanager.update(pccd, results)
 
-                if len(pccds) == rfile["general"]["ngroup"]:
-                    # parallel processing. This should usually be the first
-                    # points at which it takes place
-                    results = processor(pccds, bccds, mccds, nframes)
+            # The Lightcurve plot
+            if lcplot:
+                lcmanager.update(results)
 
-                    # write out results to the log file
-                    alerts = logfile.write_results(results)
+            # Write out results to the log file
+            messages = logfile.write_results(results)
 
-                    # print out any accumulated alert messages
-                    if len(alerts):
-                        print("\n".join(alerts))
+            # Print out any accumulated alert messages
+            if len(messages):
+                print("\n".join(messages))
 
-                    update_plots(
-                        results,
-                        rfile,
-                        implot,
-                        lplot,
-                        psfplot,
-                        imdev,
-                        lcdev,
-                        psfdev,
-                        pccds[-1],
-                        ccds,
-                        msub,
-                        nx,
-                        iset,
-                        plo,
-                        phi,
-                        ilo,
-                        ihi,
-                        xlo,
-                        xhi,
-                        ylo,
-                        yhi,
-                        lpanel,
-                        xpanel,
-                        ypanel,
-                        tpanel,
-                        spanel,
-                        tkeep,
-                        lbuffer,
-                        xbuffer,
-                        ybuffer,
-                        tbuffer,
-                        sbuffer,
-                    )
+            # Reset the frame buffers
+            pccds, bccds, mccds, nframes = [], [], [], []
 
-                    # Reset the frame buffers
-                    pccds, bccds, mccds, nframes = [], [], [], []
-
+        # Out of the loop now.
+        # If ngroup > 1, we might have some frames left over that haven't been
+        # processed yet. If so, process them now.
         if len(mccds):
-            # out of loop now. Finish processing any remaining
-            # frames.
+            # carry out parallel processing
             results = processor(pccds, bccds, mccds, nframes)
 
             # write out results to the log file
-            alerts = logfile.write_results(results)
+            messages = logfile.write_results(results)
 
             # print out any accumulated alert messages
-            if len(alerts):
-                print("\n".join(alerts))
+            if len(messages):
+                print("\n".join(messages))
 
-            update_plots(
-                results,
-                rfile,
-                implot,
-                lplot,
-                psfplot,
-                imdev,
-                lcdev,
-                psfdev,
-                pccd,
-                ccds,
-                msub,
-                nx,
-                iset,
-                plo,
-                phi,
-                ilo,
-                ihi,
-                xlo,
-                xhi,
-                ylo,
-                yhi,
-                lpanel,
-                xpanel,
-                ypanel,
-                tpanel,
-                spanel,
-                tkeep,
-                lbuffer,
-                xbuffer,
-                ybuffer,
-                tbuffer,
-                sbuffer,
+            # update the plots with the new results
+            if implot:
+                imanager.update(pccd, results)
+                # TODO: we don't print the image limits here (could be in update?)
+            if use_psf and psfplot:
+                psfmanager.update(pccd, results)
+            if lcplot:
+                lcmanager.update(results)
+
+    if (
+        (implot and imanager.is_open)
+        or (psfplot and psfmanager.is_open)
+        or (lcplot and lcmanager.is_open)
+    ):
+        # At the end the plots will close automatically,
+        # so block this by asking the user to confirm
+        try:
+            input("\nHit carriage return to close the plot(s): ")
+        finally:
+            if implot and imanager.is_open:
+                plt.close(imanager.fig)
+            if psfplot and psfmanager.is_open:
+                plt.close(psfmanager.fig)
+            if lcplot and lcmanager.is_open:
+                plt.close(lcmanager.fig)
+
+
+
+class LightCurveSeries:
+    """Class to contain measurements for one series on the light curve plot."""
+
+    def __init__(self, name, config, linear=True, scale=1.0, transmission_limit=100):
+        """Initialises the series.
+
+        Arguments:
+            name : str
+                The name of the series, e.g. "light", "x", "y", "transmission", "seeing".
+
+            config : dict
+                The configuration for the series from the reduce file.
+
+            linear : bool
+                Whether the light curve is linear (True) or logarithmic (False).
+                Only relevant if name=="light".
+
+            scale : float
+                The scale factor to apply to the FWHM measurements.
+                Only relevant if name=="seeing".
+
+            transmission_limit : float
+                The upper percentage limit for the transmission plot.
+                Only relevant if name=="transmission".
+
+        """
+        self.name = name
+        self.config = config
+        self.linear = linear
+        self.scale = scale
+        self.transmission_limit = transmission_limit
+
+        self.zero = None
+        self.maximum = None
+        self.points = deque()
+
+    def add(self, time, measurements):
+        """Add a new measurement to the series."""
+        target = measurements[self.config["targ"]]
+        flag = target["flag"]
+
+        if self.name == "light":
+            value, error = target["counts"], target["countse"]
+            if self.config["comp"] != "!":
+                comparison = measurements[self.config["comp"]]
+                comp, comp_error = comparison["counts"], comparison["countse"]
+                if not np.isfinite(comp) or not np.isfinite(comp_error) or comp == 0:
+                    return
+                error = np.hypot(error / comp, value * comp_error / comp**2)
+                value /= comp
+                flag |= comparison["flag"]
+            if not self.linear:
+                if value <= 0:
+                    return
+                error = 2.5 / np.log(10) * error / value
+                value = -2.5 * np.log10(value)
+            value = value * self.config["fac"] + self.config["off"]
+            error *= abs(self.config["fac"])
+
+        elif self.name in ("x", "y"):
+            value, error = target[self.name], target[self.name + "e"]
+            if not np.isfinite(value) or not np.isfinite(error):
+                return
+            if self.zero is None:
+                self.zero = value
+            value -= self.zero
+
+        elif self.name == "transmission":
+            value, error = target["counts"], target["countse"]
+            if not np.isfinite(value) or not np.isfinite(error) or value <= 0:
+                return
+            if self.maximum is None or value > self.maximum * self.transmission_limit / 100:
+                self.maximum = value
+
+        else:
+            value, error = target["fwhm"] * self.scale, target["fwhme"] * self.scale
+            if value <= 0:
+                return
+
+        if np.isfinite(time) and np.isfinite(value) and np.isfinite(error):
+            self.points.append((time, value, abs(error), flag))
+
+    def trim(self, cutoff):
+        self.points = deque(point for point in self.points if point[0] >= cutoff)
+
+
+class LightCurveManager(hcam.mpl.AnimationManager):
+    """Class to control the lightcurve animation.
+
+    Initialising it creates and opens the empty figure.
+
+    After that, call ``update`` once per frame to update the artists,
+    and ``refresh`` as often as needed to keep the window responsive.
+
+    """
+    def __init__(
+        self,
+        rfile,
+        tkeep,
+        figsize,
+        position,
+        memory_args,
+    ):
+        """Initialises and manages the plot.
+
+        Arguments:
+
+            rfile : Rfile
+                The reduction file.
+
+            tkeep :
+                Maximum number of minutes of data to store in internal buffers.
+                0 means keep all data.
+
+            figsize : tuple[float, float] | None
+                The width and height of the figure, in inches.
+                If None, the default size is used.
+
+            position : tuple[int, int] | None
+                The position of the figure window on the screen, in pixels.
+                If None, the default position is used.
+
+            memory_args : tuple[str, list] | None
+                If not None, the first element is the command name and the second
+                is the list of arguments. The window geometry will be saved to the
+                command's Cline file on close, and restored on next run.
+
+        """
+        self.rfile = rfile
+        self.tkeep = tkeep
+        self.tzero = None
+        self.latest = None
+
+        # define what panels to plot and their relative heights
+        panels = [("light", 1.0)]
+        if rfile.position:
+            panels.append(("x", rfile["position"]["height"] / 2))
+            panels.append(("y", rfile["position"]["height"] / 2))
+        if rfile.transmission:
+            panels.append(("transmission", rfile["transmission"]["height"]))
+        if rfile.seeing:
+            panels.append(("seeing", rfile["seeing"]["height"]))
+
+        # create empty figure and axes
+        self.fig, axs = plt.subplots(
+            nrows=len(panels),
+            ncols=1,
+            sharex=True,
+            gridspec_kw={
+                "height_ratios": [height for _, height in panels], "hspace": 0
+            },
+        )
+        if figsize is not None and figsize[0] > 0 and figsize[1] > 0:
+            self.fig.set_size_inches(figsize)
+        if position is not None:
+            hcam.mpl.set_window_position(self.fig, position[0], position[1])
+
+        self.fig.canvas.manager.set_window_title("Light curves")
+        self.fig.subplots_adjust(left=0.13, right=0.98, bottom=0.1, top=0.98)
+        self.axs = dict(zip((panel for panel, _ in panels), axs))
+
+        # initialise the animation manager with the figure
+        super().__init__(self.fig)
+
+        # set the labels and limits for each axis
+        ylabels = {
+            "light": "Flux" if rfile["light"]["linear"] else "Magnitudes",
+            "x": "X",
+            "y": "Y",
+            "transmission": "% trans",
+            "seeing": 'FWHM (\")'
+        }
+        for axname, ax in self.axs.items():
+            # make sure the axes are animated so they are redrawn on each frame
+            ax.set_animated(True)
+
+            # set the y-axis label for each panel
+            ax.set_ylabel(ylabels[axname])
+
+            # set the y-axis limits based on the reduce file
+            if axname == "light":
+                lower, upper = sorted((rfile["light"]["y1"], rfile["light"]["y2"]))
+                if lower == upper:
+                    lower, upper = lower - 0.001, upper + 0.001
+                if rfile["light"]["linear"]:
+                    ax.set_ylim((lower, upper))
+                else:
+                    ax.set_ylim((upper, lower))
+            elif axname == "x":
+                ax.set_ylim(rfile["position"]["x_min"], rfile["position"]["x_max"])
+            elif axname == "y":
+                ax.set_ylim(rfile["position"]["y_min"], rfile["position"]["y_max"])
+            elif axname == "transmission":
+                ax.set_ylim(0, rfile["transmission"]["ymax"])
+            elif axname == "seeing":
+                ax.set_ylim(0, rfile["seeing"]["ymax"])
+
+
+        # create the series and plot artists for each CCD/section on each panel
+        self.series = {}
+        for axname, ax in self.axs.items():
+            self.series[axname] = []
+            sect = rfile["position" if axname in ("x", "y") else axname]
+            for config in sect["plot"]:
+                # create a series to store the measurements for this CCD
+                series = LightCurveSeries(
+                    axname,
+                    config,
+                    rfile["light"]["linear"],
+                    rfile["general"]["scale"],
+                    sect["ymax"] if axname == "transmission" else 100
+                )
+
+                # create the scatter plot artists for the series
+                # three markers are used for OK, nonlinear and saturated points
+                color = hcam.mpl.rgb(config["dcol"] if config["dcol"] is not None else "black")
+                artists = [
+                    ax.plot(
+                        [],
+                        [],
+                        linestyle="none",
+                        marker=marker,
+                        markersize=3,
+                        color=color
+                    )[0]
+                    for marker in (".", "^", "x")
+                ]
+
+                # create a LineCollection for the error bars if a colour is given
+                errors = None
+                if config["ecol"] is not None:
+                    errors = LineCollection(
+                        [],
+                        colors=[hcam.mpl.rgb(config["ecol"])],
+                        linewidths=0.6,
+                    )
+                    ax.add_collection(errors)
+
+                self.series[axname].append((series, artists, errors))
+
+        # set the x-axis label and limits for the bottom panel
+        axs[-1].set_xlabel("Time [mins]")
+        axs[-1].set_xlim(0, rfile["lcplot"]["extend_x"])
+
+        # save window geometry on close
+        if memory_args:
+            def save_geometry(event):
+                lcwidth, lcheight, lcxpos, lcypos = hcam.mpl.store_window(
+                    self.fig, memory_args[0], memory_args[1], prefix="lc"
+                )
+                print(
+                    f"Light curve display memory updated [memory=True]:",
+                    f"lcwidth={lcwidth:.1f}, lcheight={lcheight:.1f}, "
+                    f"lcxpos={lcxpos}, lcypos={lcypos}"
+                )
+            self.fig.canvas.mpl_connect("close_event", save_geometry)
+
+        # open the plot
+        self.show()
+
+    def draw_artists(self):
+        """Draw all of the animated artists."""
+        for ax in self.axs.values():
+            self.fig.draw_artist(ax)
+
+    def update(self, results):
+        """Create or update the artists with new data.
+
+        Arguments :
+
+        results : list
+            The results for the frame, as returned by ProcessCCDs.
+        """
+        if not self.is_open:
+            return
+
+        # update the series with the new data
+        skipbadt = self.rfile["general"]["skipbadt"]
+        for cnam, records in results:
+            for _, _, _, measurements, mjdint, mjdfrac, mjdok, _ in records:
+                if skipbadt and not mjdok:
+                    continue
+
+                mjd = mjdint + mjdfrac
+                if not np.isfinite(mjd):
+                    continue
+
+                if self.tzero is None:
+                    self.tzero = mjd
+
+                time = hcam.DMINS * (mjd - self.tzero)
+
+                for entries in self.series.values():
+                    for series, _, _ in entries:
+                        if series.config["ccd"] == cnam:
+                            count = len(series.points)
+                            series.add(time, measurements)
+                            if len(series.points) != count:
+                                self.latest = (
+                                    time
+                                    if self.latest is None
+                                    else max(self.latest, time)
+                                )
+
+        if self.latest is None:
+            # no new data was added, so just refresh the figure to keep it responsive
+            self.refresh()
+            return
+
+        for axname, entries in self.series.items():
+            # update the artists with the new data
+            values = []
+            for series, artists, errors in entries:
+                # trim the series to only keep the last tkeep minutes of data
+                if self.tkeep > 0:
+                    series.trim(self.latest - self.tkeep)
+
+                # if the series is empty, clear the artists
+                if not series.points:
+                    for artist in artists:
+                        artist.set_data([], [])
+                    if errors is not None:
+                        errors.set_segments([])
+                    continue
+
+                # convert the series points into numpy arrays for plotting
+                times, fluxes, uncertainties, flags = map(np.asarray, zip(*series.points))
+
+                # for the transmission panel, scale the fluxes to a percentage of max
+                if axname == "transmission":
+                    fluxes = fluxes * (100 / series.maximum)
+                    uncertainties = uncertainties * (100 / series.maximum)
+
+                # mask saturated and nonlinear points
+                saturated = (flags & hcam.TARGET_SATURATED) != 0
+                nonlinear = ((flags & hcam.TARGET_NONLINEAR) != 0) & ~saturated
+                normal = ~saturated & ~nonlinear
+
+                # update the artists with the new data
+                artists[0].set_data(times[normal], fluxes[normal])
+                artists[1].set_data(times[nonlinear], fluxes[nonlinear])
+                artists[2].set_data(times[saturated], fluxes[saturated])
+
+                # update the error bar segments if an error artist is present
+                if errors is not None:
+                    segments = np.stack(
+                        (
+                            np.column_stack((times, fluxes - uncertainties)),
+                            np.column_stack((times, fluxes + uncertainties))
+                        ),
+                        axis=1,
+                    )
+                    errors.set_segments(segments)
+
+                # collect the flux values for updating the y-axis limits
+                values.extend(fluxes)
+
+            # update the y-axis limits for this panel based on data from every CCD
+            if axname == "transmission":
+                # transmission is always scaled to 0-100%, so no need to update limits
+                continue
+
+            sect = self.rfile["position" if axname in ("x", "y") else axname]
+            fixed = sect[axname + "_fixed"] if axname in ("x", "y") else sect["y_fixed"]
+            if fixed:
+                # the axis limits are fixed, so no need to update them
+                continue
+
+            ax = self.axs[axname]
+            lower, upper = sorted(ax.get_ylim())
+            minimum, maximum = min(values), max(values)
+            if (axname == "light"
+                and sect["y1"] == sect["y2"]
+                and not getattr(self, "_light_scaled", False)
+            ):
+                # for the light panel, if the y1 and y2 limits are equal,
+                # we need to scale the limits based on the data
+                margin = sect["extend_y"] * (maximum - minimum) or max(abs(maximum) * 0.001, 0.001)
+                lower, upper = minimum - margin, maximum + margin
+                self._light_scaled = True
+            elif minimum < lower or maximum > upper:
+                # the new data is outside the current limits, so we need to expand
+                margin = sect["extend_y"] * (upper - lower)
+                lower = min(lower, minimum - margin) if axname != "seeing" else 0
+                upper = max(upper, maximum + margin)
+            else:
+                # the new data is within the current limits, so no need to update
+                continue
+
+            # set the new limits
+            if axname == "light" and not sect["linear"]:
+                # invert the y-axis for magnitudes
+                lower, upper = upper, lower
+            ax.set_ylim(lower, upper)
+
+
+        # adjust the overall x-axis limits
+        # (only on the light panel, since all other panels share the x-axis)
+        right = self.axs["light"].get_xlim()[1]
+        increment = self.rfile["lcplot"]["extend_x"]
+        ranges = [
+            value
+            for value in (self.tkeep, self.rfile["lcplot"]["xrange"])
+            if value > 0
+        ]
+        if ranges:
+            window = min(ranges)
+            right = max(self.latest, min(right, window))
+            left = max(0, right - window)
+        else:
+            if self.latest > right:
+                right += np.ceil((self.latest - right) / increment) * increment
+            left = 0
+        self.axs["light"].set_xlim(left, right)
+
+        # redraw the figure
+        self.refresh(redraw=True)
+
+
+class ImageManager(hcam.mpl.AnimationManager):
+    """Class to control the image animation.
+
+    The same class is used for the Image and PSF residual plots, using the
+    `plot_psf_residuals` flag to control which is displayed.
+
+    Initialising it creates and opens the empty figure.
+
+    After that, call ``update`` once per frame to update the artists,
+    and ``refresh`` as often as needed to keep the window responsive.
+
+    """
+
+    def __init__(
+        self,
+        plot_psf_residuals,
+        cnams,
+        plotall,
+        ncols,
+        iset,
+        ilim,
+        region,
+        msub,
+        cmap,
+        figsize,
+        position,
+        memory_args,
+    ):
+        """Initialises and manages the plot.
+
+        Arguments:
+
+        plot_psf_residuals : bool
+            If True, plot the residuals of the PSF fit instead of the CCD data.
+            Requires there to be PSF fit results in the `results` argument
+            passed to `update()`, meaining ProcessCCDs must have been called
+            using `extractFluxPSF` as the process function.
+
+        cnams : list of str
+            The names of the CCDs to plot.
+
+        plotall : bool
+            If True, plot all frames, even if they contain no data.
+
+        ncols : int
+            The number of columns in the grid of subplots
+
+        iset : str
+            How to set the intensity scale for the images:
+                'a' for automatic min/max range
+                'p' for percentiles (set using `ilim`)
+                'd' for direct values (set using `ilim`)
+
+        ilim : tuple[float, float] | None
+            Lower and upper limits for the intensity scaling.
+
+        region : tuple[int, int, int, int] | None
+            The region to plot, values are (xmin, xmax, ymin, ymax)
+            If None, the entire CCD is displayed.
+            If iset='p', only this region is used to compute the percentiles for
+            intensity scaling.
+
+        msub : bool
+            If True, subtract the median value from each window before plotting.
+            Is ignored if `plot_psf_residuals` is True.
+
+        cmap : str  | None
+            Matplotlib colour map. None gives default
+
+        figsize : tuple[float, float] | None
+            The width and height of the figure, in inches.
+            If None, the default size is used.
+
+        position : tuple[int, int] | None
+            The position of the figure window on the screen, in pixels.
+            If None, the default position is used.
+
+        memory_args : tuple[str, list] | None
+            If not None, the first element is the command name and the second
+            is the list of arguments. The window geometry will be saved to the
+            command's Cline file on close, and restored on next run.
+
+        """
+        # create empty figure and axes
+        self.fig, self.axs = hcam.mpl.create_figure(
+            cnams=cnams,
+            ncols=ncols,
+            region=region,
+            title="CCD display" if not plot_psf_residuals else "PSF residuals",
+            figsize=figsize,
+            position=position,
+        )
+
+        # initialise the animation manager with the figure
+        super().__init__(self.fig)
+
+        # inputs for the image plots
+        self.plot_psf_residuals = plot_psf_residuals
+        self.cnams = cnams
+        self.plotall = plotall
+        self.iset = iset
+        self.ilim = ilim
+        self.region = region
+        self.msub = msub
+        self.cmap = cmap
+
+        # holding dict for aperture artists
+        self.aper_artists = {}
+
+        # save window geometry on close
+        if memory_args:
+            def save_geometry(event):
+                prefix = "psf" if self.plot_psf_residuals else "im"
+                imwidth, imheight, imxpos, imypos = hcam.mpl.store_window(
+                    self.fig, memory_args[0], memory_args[1], prefix=prefix
+                )
+                print(
+                    f"{'Image' if not self.plot_psf_residuals else 'PSF residuals'}"
+                    " display memory updated [memory=True]:",
+                    f"{prefix}width={imwidth:.1f}, {prefix}height={imheight:.1f}, "
+                    f"{prefix}xpos={imxpos}, {prefix}ypos={imypos}"
+                )
+            self.fig.canvas.mpl_connect("close_event", save_geometry)
+
+        # open the plot
+        self.show()
+
+    def draw_artists(self):
+        """Draw all of the animated artists."""
+        # Draw the CCD artists
+        for cnam in self.artists:
+            # each CCD has a dictionary of artists (returned by pCcd)
+            for artists in self.artists[cnam].values():
+                for artist in artists:
+                    self.fig.draw_artist(artist)
+
+        # Draw the aperture artists
+        for cnam in self.aper_artists:
+            # each CCD has a dictionary of artists (returned by pCcdAper)
+            for artists in self.aper_artists[cnam].values():
+                for artist in artists:
+                    self.fig.draw_artist(artist)
+
+    def update(self, mccd, results):
+        """Create or update the artists with new data.
+
+        Arguments :
+
+        mccd : :class:`MCCD`
+            The frame to display.
+
+        results : list
+            The results for the frame, as returned by ProcessCCDs.
+            If `plot_psf_residuals` is True, the results must contain PSF fit results
+            for each CCD, otherwise the residuals cannot be computed.
+
+        """
+        if not self.is_open:
+            return
+
+        # TODO: results should just be a dict, or some nicer data structure?
+        results = dict(results)
+
+        # Update the artists for the CCDs
+        self._update_images(mccd, results)
+
+        # Update the artists for the apertures
+        self._update_apertures(results)
+
+        # Refresh the display
+        self.refresh(redraw=True)
+
+    def _update_images(self, mccd, results):
+        """Create or update the CCD artists."""
+        # Keep track of if new artists are created
+        new_artists = False
+
+        for cnam in self.cnams:
+            if not mccd[cnam].is_data() and not self.plotall:
+                # no new frame, just keep any existing artists (unless plotall is True)
+                continue
+
+            if not self.plot_psf_residuals:
+                # Normal case, plot the CCD data
+                ccd = mccd[cnam].copy()
+
+                # subtract median from each window
+                if self.msub:
+                    for wind in ccd.values():
+                        wind -= wind.median()
+
+            else:
+                # PSFplot case, plot the residuals of the PSF fit
+                if cnam not in results:
+                    # no new result, just keep any existing artists
+                    continue
+
+                # we always use the last result in the parallel group
+                last_res = results[cnam][-1]
+                psf_store = last_res[1]
+                psf_model, box_wnam, box_limits = psf_store.get(
+                    f"psf_model_{cnam}", None
+                )
+
+                if psf_model is None:
+                    # no PSF model in the results, just keep any existing artists
+                    continue
+
+                ccd = mccd[cnam].copy()
+
+                # find the indices of the stamp used for PSF photometry
+                window = ccd[box_wnam]
+                x1, x2, y1, y2 = box_limits
+                # code copied from window class
+                winh = super(hcam.Window, window).window(x1, x2, y1, y2)
+                ix1 = (winh.llx - window.llx) // window.xbin
+                iy1 = (winh.lly - window.lly) // window.ybin
+                iy2 = iy1 + winh.ny
+                ix2 = ix1 + winh.nx
+
+                # extract a view of the data array
+                data = window.data[iy1:iy2, ix1:ix2]
+                resid = psf_model.make_residual_image(data)
+                ccd[box_wnam].data[iy1:iy2, ix1:ix2] = resid
+
+            # get scale limits
+            vmin, vmax = hcam.mpl.get_scale_limits(
+                ccd,
+                mode=self.iset,
+                limits=self.ilim,
+                region=self.region,
             )
 
-            print("reduce finished")
+            # plot the CCD residuals
+            if cnam not in self.artists:
+                new_artists = True
+            self.artists[cnam] = hcam.mpl.pCcd(
+                ax=self.axs[cnam],
+                ccd=ccd,
+                vmin=vmin,
+                vmax=vmax,
+                cmap=self.cmap,
+                tlabel=f"CCD {cnam}",
+                animated=True,
+                artists=self.artists[cnam] if cnam in self.artists else None,
+                )
+
+        if new_artists:
+            # In this case we are setting up for the first time
+            # We need to set the layout and re-draw to avoid irritating distorted images
+            self.fig.tight_layout()
+            self.fig.canvas.draw()
+
+    def _update_apertures(self, results):
+        """Create or update the aperture artists."""
+        # TODO: Don't plot apertures if ccd.is_data() is False (for plotall=True)?
+        for cnam in self.cnams:
+            if cnam not in results:
+                # no new result, just keep any existing artists
+                continue
+
+            # we always use the last result in the parallel group
+            last_res = results[cnam][-1]
+            ccd_aper = last_res[2]
+
+            # plot all the apertures for this CCD
+            self.aper_artists[cnam] = hcam.mpl.pCcdAper(
+                ax=self.axs[cnam],
+                ccdAper=ccd_aper,
+                animated=True,
+                artists=self.aper_artists[cnam] if cnam in self.aper_artists else None,
+            )
+
+    def get_ilim(self, cnam):
+        """Returns the current intensity limits for the specified CCD."""
+        if self.artists[cnam] is None:
+            return None
+        imgs = self.axs[cnam].get_images()
+        return imgs[0].get_clim()  # for the first window, but should be the same

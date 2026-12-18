@@ -4,10 +4,10 @@ import warnings
 from time import gmtime, strftime
 
 from trm import cline
-from trm.cline import Cline
 
 import hipercam as hcam
 from hipercam import reduction
+from hipercam.cline import Cline
 
 # get hipercam version to write into the reduce file
 hipercam_version = hcam.version()
@@ -417,14 +417,7 @@ warn = 1 60000 64000
         gsec = tvals["general"] = {}
         gsec["instrument"] = instrument
         gsec["scale"] = scale
-        gsec["ldevice"] = "1/xs"
-        gsec["lwidth"] = 0.0
-        gsec["lheight"] = 0.0
-        gsec["idevice"] = "2/xs"
-        gsec["iwidth"] = 0.0
-        gsec["iheight"] = 0.0
         gsec["toffset"] = 0
-        gsec["psfdevice"] = "3/xs"
         gsec["skipbadt"] = "yes"
         gsec["ncpu"] = 1
         gsec["ngroup"] = 1
@@ -644,7 +637,9 @@ warn = 1 60000 64000
         plots = tvals["light"]["plot"]
         for pl in plots:
             cnam, targ, comp = pl["ccd"], pl["targ"], pl["comp"]
-            off, fac, dcol, ecol = pl["off"], pl["fac"], ct(pl["dcol"]), ct(pl["ecol"])
+            off, fac = pl["off"], pl["fac"]
+            dcol = pl["dcol"] if pl["dcol"] is not None else "!"
+            ecol = pl["ecol"] if pl["ecol"] is not None else "!"
 
             if (
                 cnam in aper
@@ -691,12 +686,9 @@ warn = 1 60000 64000
     elif psec is not None:
         plots = psec["plot"]
         for pl in plots:
-            cnam, targ, dcol, ecol = (
-                pl["ccd"],
-                pl["targ"],
-                ct(pl["dcol"]),
-                ct(pl["ecol"]),
-            )
+            cnam, targ = pl["ccd"], pl["targ"]
+            dcol = pl["dcol"] if pl["dcol"] is not None else "!"
+            ecol = pl["ecol"] if pl["ecol"] is not None else "!"
             if cnam in aper and targ in aper[cnam]:
                 position_plot += (
                     f"plot = {cnam} {targ} {dcol} {ecol} # ccd, targ, dcol, ecol\n"
@@ -735,12 +727,9 @@ warn = 1 60000 64000
     elif tsec is not None:
         plots = tsec["plot"]
         for pl in plots:
-            cnam, targ, dcol, ecol = (
-                pl["ccd"],
-                pl["targ"],
-                ct(pl["dcol"]),
-                ct(pl["ecol"]),
-            )
+            cnam, targ = pl["ccd"], pl["targ"]
+            dcol = pl["dcol"] if pl["dcol"] is not None else "!"
+            ecol = pl["ecol"] if pl["ecol"] is not None else "!"
             if cnam in aper and targ in aper[cnam]:
                 transmission_plot += (
                     f"plot = {cnam} {targ} {dcol} {ecol} # ccd, targ, dcol, ecol\n"
@@ -779,12 +768,9 @@ warn = 1 60000 64000
     elif ssec is not None:
         plots = tsec["plot"]
         for pl in plots:
-            cnam, targ, dcol, ecol = (
-                pl["ccd"],
-                pl["targ"],
-                ct(pl["dcol"]),
-                ct(pl["ecol"]),
-            )
+            cnam, targ = pl["ccd"], pl["targ"]
+            dcol = pl["dcol"] if pl["dcol"] is not None else "!"
+            ecol = pl["ecol"] if pl["ecol"] is not None else "!"
             if cnam in aper and targ in aper[cnam] and not aper[cnam][targ].linked:
                 seeing_plot += (
                     f"plot = {cnam} {targ} {dcol} {ecol} # ccd, targ, dcol, ecol\n"
@@ -859,15 +845,6 @@ version = {hcam.REDUCE_FILE_VERSION} # must be compatible with the version in re
 instrument = {gsec["instrument"]} # instrument
 scale = {gsec["scale"]} # pixel scale, arcsec/pixel
 
-ldevice = {gsec["ldevice"]} # PGPLOT plot device for light curve plots
-lwidth = {gsec["lwidth"]} # light curve plot width, inches, 0 to let program choose
-lheight = {gsec["lheight"]} # light curve plot height, inches
-
-idevice = {gsec["idevice"]} # PGPLOT plot device for image plots [if implot True]
-iwidth = {gsec["iwidth"]} # image curve plot width, inches, 0 to let program choose
-iheight = {gsec["iheight"]} # image curve plot height, inches
-
-psfdevice = {gsec["psfdevice"]} # PGPLOT plot device for PSF residual plots [if psfplot True]
 toffset = {gsec["toffset"]} # integer offset to subtract from the MJD
 
 # skip points with bad times in plots. HiPERCAM has a problem in not
@@ -1046,7 +1023,7 @@ fit_diff = {asec["fit_diff"]:.2f} # Maximum differential shift of multiple refer
 [extraction]
 {extraction}
 
-# The next lines are specific to the PSF photometry option. 
+# The next lines are specific to the PSF photometry option.
 # In PSF photometry, the PSF model is fit to the reference stars and
 # then the shape of the PSF is held fixed and only the scaling of the PSF
 # [and optionally the position] is fit for other sources.
@@ -1124,7 +1101,11 @@ extend_x = {lcsec["extend_x"]} # amount by which to extend xrange, minutes.
 # series of lines, each starting 'plot' which specify one light curve
 # to be plotted giving CCD, target, comparison ('!' if you don't want
 # a comparison), an additive offset, a multiplicative scaling factor
-# and then a colour for the data and a colour for the error bar There
+# and then a colour for the data and a colour for the error bar ('!'
+# for no error bars). Preset PGPLOT-style colours are white, black, red, green,
+# blue, pink, purple, turquoise, orange, mustard, magenta, mauve,
+# vomit, darkred, mud or yellow, or any named matplotlib colour such
+# as 'tab:blue' (hex codes can't be used as '#' starts a comment). There
 # will always be a light curve plot, whereas later elements are
 # optional, therefore the light curve panel is defined to have unit
 # height and all others are scaled relative to this.
@@ -1291,19 +1272,3 @@ dthresh = {fsec["dthresh"]}
         )
 
     print("Reduce file written to {:s}".format(rfile))
-
-
-# swap keys and values in colour name dict from core.py
-# used in 'ct' below
-ITOCNAM = {v: k for k, v in hcam.CNAMS.items()}
-
-
-def ct(col):
-    """
-    Wrapper to translate colours from Rfile versions to versions suited
-    for output to a reduce file
-    """
-    if col is None:
-        return "!"
-    else:
-        return ITOCNAM[col]

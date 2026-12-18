@@ -110,18 +110,6 @@ def sub_extension(fname, ext):
         return fname
 
 
-def rgb(cname):
-    """Returns the RGB tuple associated with colour name 'cname', following
-    the colour definitions used by 'reduce'.
-
-    Returns a ValueError if cname is not recognised.
-    """
-    if cname not in CNAMS:
-        raise ValueError("colour = {:s} not recognised".format(cname))
-    else:
-        return CIS[CNAMS[cname]]
-
-
 def script_args(args):
     """
     This is a small helper method that is used at the start of most

@@ -58,7 +58,6 @@
 .. |redanal| replace:: :func:`redanal <hipercam.scripts.redanal>`
 .. |redplt| replace:: :func:`redplt <hipercam.scripts.redplt>`
 .. |reduce| replace:: :func:`reduce <hipercam.scripts.reduce>`
-.. |rtplot| replace:: :func:`rtplot <hipercam.scripts.rtplot>`
 .. |rupdate| replace:: :func:`rupdate <hipercam.scripts.rupdate>`
 .. |setaper| replace:: :func:`setaper <hipercam.scripts.setaper>`
 .. |setdefect| replace:: :func:`setdefect <hipercam.scripts.setdefect>`

@@ -58,11 +58,36 @@ with the ULTRACAM server.
 Matplotlib-based plots
 ----------------------
 
-I have sometimes found matplotlib plots simply do not appear, e.g. the mean
-level plot in |makebias|. If you encounter this problem, have a look at your
-matplotlibrc file, probably located in .config/matplotlib in your home
-directory. Mine say ``backend : Qt4Agg`` at the top, and you may need
-something similar, depending on your matplotlib distribution.
+All |hiper| plots are made with matplotlib. The interactive commands (e.g.
+|setaper|, |nrtplot|, |hplot| and |reduce|) need an interactive matplotlib
+backend:
+
+* **Qt** (``QtAgg``) is recommended. It needs one of the Qt Python bindings,
+  e.g. ``pip install PyQt6`` (``PyQt5``, ``PySide6`` or ``PySide2`` also
+  work), or a package from your system's package manager.
+* **Tk** (``TkAgg``) works too, and is often the default as it comes with
+  most Python installations.
+* Other backends, such as the native macOS one (``macosx``), should work,
+  but have had less testing.
+
+If plots do not appear (e.g. the mean level plot in |makebias|), you are
+probably using a non-interactive backend. Choose one with the line
+``backend: QtAgg`` in your matplotlibrc file, usually
+``~/.config/matplotlib/matplotlibrc``, or by setting the environment variable
+``MPLBACKEND=QtAgg``. You can check which backend is in use with::
+
+  python -c "import matplotlib; print(matplotlib.get_backend())"
+
+Commands that display an image (e.g. |setaper|, |nrtplot|) remember the size
+and position of their window from one run to the next, unless you set the
+hidden parameter ``memory=no``. The size is remembered with any backend, but
+the position only with Qt, Tk and wx.
+
+Commands that make a single summary plot (e.g. |hist|, |makebias|, |pbands|)
+display it by default. To save it to a file instead, set the hidden parameter
+``plotfile`` (e.g. ``plotfile=plot.png``), with ``dpi``, ``width`` and
+``height`` to control the resolution and size. This works without any
+display, e.g. on a remote machine.
 
 
 Environment variables associated with |hiper|
@@ -83,5 +108,6 @@ HIPERCAM_ENV             Directory for storage of default parameter files
                          sub-drectory of this called "tmp". Although attempts are made
                          to delete such files, it is worth checking every now an again
                          that it does not contain too much junk.
+HIPERCAM_MPL_FSCALE      Scale factor for the font sizes in |hiper| plots (default 1).
 ULTRACAM_DEFAULT_URL     URL of the ULTRACAM FileServer on the rack PC to access data
 =======================  ==============================================================
