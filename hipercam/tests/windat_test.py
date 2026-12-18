@@ -1,219 +1,147 @@
-import unittest
+"""Tests of almost every Window method and attribute. If any of these fail,
+something is badly wrong."""
+
 import copy
-from astropy.io import fits
+import operator
 
 import numpy as np
-from hipercam import Winhead, Window, HipercamError
+import pytest
+from astropy.io import fits
 
-class TestWindow(unittest.TestCase):
-    """Provides simple tests of almost every Window method and attribute. If any
-    of these fail, something is badly wrong.
+from hipercam import Window, Winhead
 
-    """
 
-    def setUp(self):
+@pytest.fixture
+def win1():
+    return Winhead(31, 41, 3, 4, 1, 2)
 
-        # build some (small) Windows
-        self.win1 = Winhead(31,41,3,4,1,2)
-        self.data1 = np.ones((self.win1.ny,self.win1.nx))
-        self.wind1 = Window(self.win1, self.data1)
 
-        # should be compatible with win1
-        self.wind2 = copy.deepcopy(self.wind1)
+@pytest.fixture
+def wind1(win1):
+    return Window(win1, np.ones((win1.ny, win1.nx)))
 
-        # designed to be incompatible with win1
-        self.wind3 = copy.deepcopy(self.wind1)
-        self.wind3.llx += 1
 
-    def test_windat_size(self):
-        self.assertEqual(self.wind1.size, self.win1.nx*self.win1.ny,
-                         'incorrect number of pixels returned')
+@pytest.fixture
+def wind3(wind1):
+    """A Window deliberately incompatible with wind1."""
+    wind = copy.deepcopy(wind1)
+    wind.llx += 1
+    return wind
 
-    def test_windat_win(self):
-        self.assertIsInstance(self.wind1, Winhead)
-        self.assertEqual(self.wind1, self.win1,
-                         'Window does not match its Winhead')
 
-    def test_windat_set_const(self):
-        self.wind3.set_const(10.)
-        self.assertEqual(self.wind3.data[0,0],10.,
-                         'incorrect value returned')
+def test_windat_size(win1, wind1):
+    assert wind1.size == win1.nx * win1.ny
 
-    def test_windat_copy(self):
-        wind = self.wind1.copy()
-        wind.data[0,0] += 10
-        self.assertEqual(wind.data[0,0],self.wind1.data[0,0]+10,
-                         'data not correctly copied')
 
-    def test_windat_nx_ny(self):
-        self.wind1.data = np.ones((self.win1.ny+1,self.win1.nx+1))
-        self.assertEqual(self.wind1.nx,self.win1.nx + 1,
-                         'nx not working')
-        self.assertEqual(self.wind1.ny,self.win1.ny + 1,
-                         'ny not working')
- 
-    def test_windat_add_noise(self):
-        """Rather crude test this, but it should pick up disasters"""
-        win = Winhead(1,1,100,100,1,1)
-        data = np.zeros((win.ny,win.nx))
-        wind = Window(win, data)
+def test_windat_win(win1, wind1):
+    assert isinstance(wind1, Winhead)
+    assert wind1 == win1
 
-        wind.add_noise(1.,1.)
-        mean = wind.mean()
-        std = wind.std()
-        npix = wind.size
 
-        self.assertTrue(abs(mean) < 7./np.sqrt(npix),
-                        'mean out of expected range')
-        self.assertTrue(abs(std - 1.) < 7./np.sqrt(2*np.sqrt(npix)),
-                        'standard deviation out of expected range')
+def test_windat_set_const(wind3):
+    wind3.set_const(10.0)
+    assert wind3.data[0, 0] == 10.0
 
-    def test_windat_whdu(self):
-        hdu = self.wind1.whdu()
-        self.assertIsInstance(hdu,fits.ImageHDU)
-        head = hdu.header
-        self.assertTrue('LLX' in head, 'LLX not found in HDU')
-        self.assertTrue('LLY' in head, 'LLX not found in HDU')
-        self.assertTrue('XBIN' in head, 'LLX not found in HDU')
-        self.assertTrue('YBIN' in head, 'LLX not found in HDU')
 
-    def test_windat_rhdu(self):
-        # writes to and then reads from an HDU
-        hdu = self.wind1.whdu()
-        wind = Window.rhdu(hdu)
-        self.assertEqual(wind, self.wind1,
-                         'recovered Window differs from original format')
-        self.assertTrue((wind.data == self.wind1.data).all(),
-                         'recovered Window differs from original data')
+def test_windat_copy(wind1):
+    wind = wind1.copy()
+    wind.data[0, 0] += 10
+    assert wind.data[0, 0] == wind1.data[0, 0] + 10
 
-    def test_windat_min(self):
-        self.wind3.set_const(0.)
-        self.wind3.data[0,0] = -1.
-        self.assertEqual(self.wind3.min(), -1.,
-                         'incorrect minimum returned')
 
-    def test_windat_max(self):
-        self.wind3.set_const(0.)
-        self.wind3.data[0,0] = 1.
-        self.assertEqual(self.wind3.max(), 1.,
-                         'incorrect maxiumum returned')
+def test_windat_nx_ny(win1, wind1):
+    wind1.data = np.ones((win1.ny + 1, win1.nx + 1))
+    assert wind1.nx == win1.nx + 1
+    assert wind1.ny == win1.ny + 1
 
-    def test_windat_mean(self):
-        self.wind3.set_const(0.)
-        self.wind3.data[0,0] = 1.
-        self.wind3.data[0,1] = -1.
-        self.assertEqual(self.wind3.mean(), 0.,
-                         'incorrect mean returned')
 
-    def test_windat_std(self):
-        win = Winhead(1,1,2,2,1,1)
-        data = np.array([[-1.,-1.],[1.,1.]])
-        wind = Window(win, data)
-        self.assertEqual(wind.std(), 1.,
-                         'incorrect standard deviation returned')
+def test_windat_add_noise():
+    """Rather crude test this, but it should pick up disasters"""
+    win = Winhead(1, 1, 100, 100, 1, 1)
+    wind = Window(win, np.zeros((win.ny, win.nx)))
+    wind.add_noise(1.0, 1.0)
+    npix = wind.size
+    assert abs(wind.mean()) < 7.0 / np.sqrt(npix)
+    assert abs(wind.std() - 1.0) < 7.0 / np.sqrt(2 * np.sqrt(npix))
 
-    def test_windat_percentile(self):
-        win = Winhead(1,1,3,3,1,1)
-        data = np.array([[-1.,-1.,-1.],[-1.,0.,1.],[1.,1.,1.]])
-        wind = Window(win, data)
-        self.assertEqual(wind.percentile(50.), 0.,
-                         'incorrect percentile value returned')
 
-    def test_windat_iadd(self):
-        self.wind3.set_const(1.)
-        self.wind3 += 1.
-        self.assertEqual(self.wind3.data[0,0],2.,
-                         'in place addition of constant failed')
-        self.wind3 += self.wind3
-        self.assertEqual(self.wind3.data[0,0],4.,
-                         'in place addition of Window failed')
+def test_windat_whdu(wind1):
+    hdu = wind1.whdu()
+    assert isinstance(hdu, fits.ImageHDU)
+    for key in ("LLX", "LLY", "XBIN", "YBIN"):
+        assert key in hdu.header
 
-    def test_windat_isub(self):
-        self.wind3.set_const(10.)
-        self.wind3 -= 1.
-        self.assertEqual(self.wind3.data[0,0],9.,
-                         'in place subtraction of constant failed')
-        self.wind3 -= self.wind3
-        self.assertEqual(self.wind3.data[0,0],0.,
-                         'in place subtraction of Window failed')
 
-    def test_windat_imul(self):
-        self.wind3.set_const(10.)
-        self.wind3 *= 2.
-        self.assertEqual(self.wind3.data[0,0],20.,
-                         'in place multiplcation by constant failed')
-        self.wind3 *= self.wind3
-        self.assertEqual(self.wind3.data[0,0],400.,
-                         'in place multiplcation by Window failed')
+def test_windat_rhdu(wind1):
+    wind = Window.rhdu(wind1.whdu())
+    assert wind == wind1
+    np.testing.assert_array_equal(wind.data, wind1.data)
 
-    def test_windat_itruediv(self):
-        self.wind3.set_const(21.)
-        self.wind3 /= 2.
-        self.assertEqual(self.wind3.data[0,0],10.5,
-                         'in place division by constant failed')
-        self.wind3 /= self.wind3
-        self.assertEqual(self.wind3.data[0,0],1.,
-                         'in place division by Window failed')
 
-    def test_windat_add(self):
-        self.wind3.set_const(1.)
-        self.wind3 = self.wind3 + 1.
-        self.assertEqual(self.wind3.data[0,0],2.,
-                         'addition of constant failed')
-        self.wind3 = self.wind3 + self.wind3
-        self.assertEqual(self.wind3.data[0,0],4.,
-                         'addition of Window failed')
+def test_windat_min(wind3):
+    wind3.set_const(0.0)
+    wind3.data[0, 0] = -1.0
+    assert wind3.min() == -1.0
 
-    def test_windat_sub(self):
-        self.wind3.set_const(10.)
-        self.wind3 = self.wind3 -  1.
-        self.assertEqual(self.wind3.data[0,0],9.,
-                         'subtraction of constant failed')
-        self.wind3 = self.wind3 - self.wind3
-        self.assertEqual(self.wind3.data[0,0],0.,
-                         'subtraction of Window failed')
 
-    def test_windat_mul(self):
-        self.wind3.set_const(2.)
-        self.wind3 = self.wind3 *  2.
-        self.assertEqual(self.wind3.data[0,0],4.,
-                         'multiplication by constant failed')
-        self.wind3 = self.wind3 * self.wind3
-        self.assertEqual(self.wind3.data[0,0],16.,
-                         'multiplication by Window failed')
+def test_windat_max(wind3):
+    wind3.set_const(0.0)
+    wind3.data[0, 0] = 1.0
+    assert wind3.max() == 1.0
 
-    def test_windat_truediv(self):
-        self.wind3.set_const(6.)
-        self.wind3 = self.wind3 /  2.
-        self.assertEqual(self.wind3.data[0,0],3.,
-                         'division by constant failed')
-        self.wind3 = self.wind3 / self.wind3
-        self.assertEqual(self.wind3.data[0,0],1.,
-                         'division by Window failed')
 
-    def test_windat_radd(self):
-        self.wind3.set_const(1.)
-        self.wind3 = 1. + self.wind3
-        self.assertEqual(self.wind3.data[0,0],2.,
-                         'addition to a constant failed')
+def test_windat_mean(wind3):
+    wind3.set_const(0.0)
+    wind3.data[0, 0] = 1.0
+    wind3.data[0, 1] = -1.0
+    assert wind3.mean() == 0.0
 
-    def test_windat_rsub(self):
-        self.wind3.set_const(1.)
-        self.wind3 = 10. - self.wind3
-        self.assertEqual(self.wind3.data[0,0],9.,
-                         'subtraction from a constant failed')
 
-    def test_windat_rmul(self):
-        self.wind3.set_const(2.)
-        self.wind3 = 10. * self.wind3
-        self.assertEqual(self.wind3.data[0,0],20.,
-                         'multiplication of a constant failed')
+def test_windat_std():
+    wind = Window(Winhead(1, 1, 2, 2, 1, 1), np.array([[-1.0, -1.0], [1.0, 1.0]]))
+    assert wind.std() == 1.0
 
-    def test_windat_rtruediv(self):
-        self.wind3.set_const(2.)
-        self.wind3 = 10. / self.wind3
-        self.assertEqual(self.wind3.data[0,0],5.,
-                         'division of a constant failed')
 
-if __name__ == '__main__':
-    unittest.main()
+def test_windat_percentile():
+    data = np.array([[-1.0, -1.0, -1.0], [-1.0, 0.0, 1.0], [1.0, 1.0, 1.0]])
+    wind = Window(Winhead(1, 1, 3, 3, 1, 1), data)
+    assert wind.percentile(50.0) == 0.0
+
+
+@pytest.mark.parametrize(
+    "op,start,const,with_const,with_self",
+    [
+        (operator.iadd, 1.0, 1.0, 2.0, 4.0),
+        (operator.isub, 10.0, 1.0, 9.0, 0.0),
+        (operator.imul, 10.0, 2.0, 20.0, 400.0),
+        (operator.itruediv, 21.0, 2.0, 10.5, 1.0),
+        (operator.add, 1.0, 1.0, 2.0, 4.0),
+        (operator.sub, 10.0, 1.0, 9.0, 0.0),
+        (operator.mul, 2.0, 2.0, 4.0, 16.0),
+        (operator.truediv, 6.0, 2.0, 3.0, 1.0),
+    ],
+    ids=lambda v: v.__name__ if callable(v) else None,
+)
+def test_windat_arithmetic(wind3, op, start, const, with_const, with_self):
+    """Window op constant, then Window op Window."""
+    wind3.set_const(start)
+    wind3 = op(wind3, const)
+    assert wind3.data[0, 0] == with_const
+    wind3 = op(wind3, wind3)
+    assert wind3.data[0, 0] == with_self
+
+
+@pytest.mark.parametrize(
+    "op,start,const,expected",
+    [
+        (operator.add, 1.0, 1.0, 2.0),
+        (operator.sub, 1.0, 10.0, 9.0),
+        (operator.mul, 2.0, 10.0, 20.0),
+        (operator.truediv, 2.0, 10.0, 5.0),
+    ],
+    ids=lambda v: f"r{v.__name__}" if callable(v) else None,
+)
+def test_windat_reflected(wind3, op, start, const, expected):
+    """constant op Window."""
+    wind3.set_const(start)
+    assert op(const, wind3).data[0, 0] == expected
