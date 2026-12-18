@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="../../../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>hipercam.mpl &#8212; HiPERCAM pipeline 1.7.2.dev110+gda61486e2 documentation</title>
+    <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/graphviz.css?v=4ae1632d" />
+    
+    <script src="../../../_static/documentation_options.js?v=e1d7d748"></script>
+    <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script type="text/javascript" src="../../../_static/sidebar.js"></script>
+    <script type="text/javascript" src="../../../_static/copybutton.js"></script>
+    <link rel="index" title="Index" href="../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../search.html" />
+    <link rel="next" title="hipercam.psf_reduction" href="../psf_reduction/index.html" />
+    <link rel="prev" title="hipercam.instruments" href="../instruments/index.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="../../../index.html"><span id="logotext1">astro</span><span id="logotext2"></span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="../../../genindex.html">Index</a></li>
+    <li><a title="Module Index" href="../../../py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="../../../search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li class="right">
+	<a href="../psf_reduction/index.html" title="hipercam.psf_reduction">
+	  next &raquo;
+	</a>
+      </li>
+      <li class="right">
+	<a href="../instruments/index.html" title="hipercam.instruments">
+	  &laquo; previous
+	</a>
+	 |
+      </li>
+      <li>
+	<a href="../../../index.html">HiPERCAM pipeline 1.7.2.dev110+gda61486e2 documentation</a>
+	 &#187;
+      </li>
+      <li><a href="../../index.html" >API Reference</a> &#187;</li>
+      <li><a href="../index.html" accesskey="U">hipercam</a> &#187;</li>
+      
+      <li>hipercam.mpl</li> 
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <section id="module-hipercam.mpl">
+<span id="hipercam-mpl"></span><h1>hipercam.mpl<a class="headerlink" href="#module-hipercam.mpl" title="Link to this heading">¶</a></h1>
+<p>matplotlib plotting functions.</p>
+<section id="attributes">
+<h2>Attributes<a class="headerlink" href="#attributes" title="Link to this heading">¶</a></h2>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hipercam.mpl.PGPLOT_COLOURS" title="hipercam.mpl.PGPLOT_COLOURS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PGPLOT_COLOURS</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hipercam.mpl.SCALE_FACTOR" title="hipercam.mpl.SCALE_FACTOR"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SCALE_FACTOR</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hipercam.mpl.Params" title="hipercam.mpl.Params"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Params</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="classes">
+<h2>Classes<a class="headerlink" href="#classes" title="Link to this heading">¶</a></h2>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hipercam.mpl.AnimationManager" title="hipercam.mpl.AnimationManager"><code class="xref py py-obj docutils literal notranslate"><span class="pre">AnimationManager</span></code></a></p></td>
+<td><p>Abstract class to manage an animated matplotlib plot.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="functions">
+<h2>Functions<a class="headerlink" href="#functions" title="Link to this heading">¶</a></h2>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hipercam.mpl.rgb" title="hipercam.mpl.rgb"><code class="xref py py-obj docutils literal notranslate"><span class="pre">rgb</span></code></a>(cname)</p></td>
+<td><p>Returns the RGB tuple for the colour 'cname'.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hipercam.mpl.ctrans" title="hipercam.mpl.ctrans"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ctrans</span></code></a>(cname)</p></td>
+<td><p>Checks a colour name read from a reduce file.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hipercam.mpl.pWin" title="hipercam.mpl.pWin"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pWin</span></code></a>(ax, win[, label, animated, artists])</p></td>
+<td><p>Plots boundary of a <code class="xref py py-class docutils literal notranslate"><span class="pre">Winhead</span></code> as a line and optionally</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hipercam.mpl.pWind" title="hipercam.mpl.pWind"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pWind</span></code></a>(ax, wind, vmin, vmax[, label, cmap, animated, ...])</p></td>
+<td><p>Plots <code class="xref py py-class docutils literal notranslate"><span class="pre">Window</span></code> as an image with a line border.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hipercam.mpl.pCcd" title="hipercam.mpl.pCcd"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pCcd</span></code></a>(ax, ccd[, vmin, vmax, cmap, tlabel, xlabel, ...])</p></td>
+<td><p>Plots <code class="xref py py-class docutils literal notranslate"><span class="pre">CCD</span></code> as a set of <code class="xref py py-class docutils literal notranslate"><span class="pre">Window</span></code> objects correctly</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hipercam.mpl.pAper" title="hipercam.mpl.pAper"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pAper</span></code></a>(ax, aper[, label, ccdAper, animated, artists])</p></td>
+<td><p>Plots an <code class="xref py py-class docutils literal notranslate"><span class="pre">Aperture</span></code> object, returning a list of the artists</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hipercam.mpl.pCcdAper" title="hipercam.mpl.pCcdAper"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pCcdAper</span></code></a>(ax, ccdAper[, animated, artists])</p></td>
+<td><p>Plots a <code class="xref py py-class docutils literal notranslate"><span class="pre">CcdAper</span></code> object, returning references to the plot</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hipercam.mpl.pDefect" title="hipercam.mpl.pDefect"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pDefect</span></code></a>(ax, dfct[, animated, artists])</p></td>
+<td><p>Plots a <code class="xref py py-class docutils literal notranslate"><span class="pre">Defect</span></code> object, returning a list of</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hipercam.mpl.pCcdDefect" title="hipercam.mpl.pCcdDefect"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pCcdDefect</span></code></a>(ax, ccdDefect[, animated, artists])</p></td>
+<td><p>Plots a <code class="xref py py-class docutils literal notranslate"><span class="pre">CcdDefect</span></code> object, returning references to the</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hipercam.mpl.pFringePair" title="hipercam.mpl.pFringePair"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pFringePair</span></code></a>(ax, fpair)</p></td>
+<td><p>Plots a <code class="xref py py-class docutils literal notranslate"><span class="pre">FringePair</span></code> object, returning</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hipercam.mpl.pCcdFringePair" title="hipercam.mpl.pCcdFringePair"><code class="xref py py-obj docutils literal notranslate"><span class="pre">pCcdFringePair</span></code></a>(ax, ccdFringePair)</p></td>
+<td><p>Plots a <code class="xref py py-class docutils literal notranslate"><span class="pre">CcdFringePair</span></code> object, returning references to the plot</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hipercam.mpl.get_scale_limits" title="hipercam.mpl.get_scale_limits"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_scale_limits</span></code></a>(ccd, mode, limits[, region])</p></td>
+<td><p>Returns the intensity limits for a CCD based on the given mode.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hipercam.mpl.get_window_position" title="hipercam.mpl.get_window_position"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_window_position</span></code></a>(fig)</p></td>
+<td><p>Extracts the position of an open figure window.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hipercam.mpl.set_window_position" title="hipercam.mpl.set_window_position"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_window_position</span></code></a>(fig, xpos, ypos)</p></td>
+<td><p>Sets the position of the figure window.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hipercam.mpl.store_window" title="hipercam.mpl.store_window"><code class="xref py py-obj docutils literal notranslate"><span class="pre">store_window</span></code></a>(fig, command, args[, prefix])</p></td>
+<td><p>Store the figure size and position in the Cline file for a script.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hipercam.mpl.create_figure" title="hipercam.mpl.create_figure"><code class="xref py py-obj docutils literal notranslate"><span class="pre">create_figure</span></code></a>(cnams, ncols[, region, title, figsize, ...])</p></td>
+<td><p>Sets up the figure and axes for plotting an MCCD.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hipercam.mpl.plot_frame" title="hipercam.mpl.plot_frame"><code class="xref py py-obj docutils literal notranslate"><span class="pre">plot_frame</span></code></a>(mccd[, cnams, ncols, defects, msub, cmap, ...]) → tuple[matplotlib.pyplot.Figure, dict[str, matplotlib.pyplot.Axes]]</p></td>
+<td><p>Creates a plot of an <code class="xref py py-class docutils literal notranslate"><span class="pre">Mccd</span></code> object.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hipercam.mpl.setup_plot" title="hipercam.mpl.setup_plot"><code class="xref py py-obj docutils literal notranslate"><span class="pre">setup_plot</span></code></a>(fig[, disable_shortcuts])</p></td>
+<td><p>Set up the plot for interactive use.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hipercam.mpl.show_or_save" title="hipercam.mpl.show_or_save"><code class="xref py py-obj docutils literal notranslate"><span class="pre">show_or_save</span></code></a>(fig[, plotfile])</p></td>
+<td><p>Display a figure interactively, or save it to a file.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="module-contents">
+<h2>Module Contents<a class="headerlink" href="#module-contents" title="Link to this heading">¶</a></h2>
+<dl class="py data">
+<dt class="sig sig-object py" id="hipercam.mpl.PGPLOT_COLOURS">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">PGPLOT_COLOURS</span></span><a class="headerlink" href="#hipercam.mpl.PGPLOT_COLOURS" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.mpl.rgb">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">rgb</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cname</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.rgb" title="Link to this definition">¶</a></dt>
+<dd><p>Returns the RGB tuple for the colour ‘cname’.</p>
+<p>‘cname’ can be one of the names in PGPLOT_COLOURS, which take precedence,
+or any colour that matplotlib understands, e.g. ‘tab:blue’ or ‘#ff8800’.</p>
+<p>Raises a ValueError if cname is not recognised.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.mpl.ctrans">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">ctrans</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cname</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.ctrans" title="Link to this definition">¶</a></dt>
+<dd><p>Checks a colour name read from a reduce file.</p>
+<p>Returns None if cname is ‘!’ (meaning no colour), cname itself if it is
+a valid colour (see <cite>rgb</cite>), and otherwise warns and returns ‘black’.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="hipercam.mpl.SCALE_FACTOR">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">SCALE_FACTOR</span></span><a class="headerlink" href="#hipercam.mpl.SCALE_FACTOR" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="hipercam.mpl.Params">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">Params</span></span><a class="headerlink" href="#hipercam.mpl.Params" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.mpl.pWin">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">pWin</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ax</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">win</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">label</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">animated</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">artists</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.pWin" title="Link to this definition">¶</a></dt>
+<dd><p>Plots boundary of a <code class="xref py py-class docutils literal notranslate"><span class="pre">Winhead</span></code> as a line and optionally
+labels it.</p>
+<p>Arguments:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>ax : :class:`matplotlib.axes.Axes`
+    the Axes to plot to.
+
+win : :class:`Winhead`
+    the :class:`Winhead` to plot
+
+label : str
+    label to attach to the Winhead.
+
+animated : bool
+    whether any artists created or updated are animated (had
+    better be in the update case)
+
+artists : None | list(Artist)
+    If not None, should be a saved version of a list of
+    returned from a previous call to this routine with
+    animated=True. In this case they are updated rather
+    than re-created.
+</pre></div>
+</div>
+<p>Returns with a list of created / updated artists.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.mpl.pWind">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">pWind</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ax</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wind</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vmin</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vmax</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">label</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cmap</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'Greys'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">animated</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">artists</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.pWind" title="Link to this definition">¶</a></dt>
+<dd><p>Plots <code class="xref py py-class docutils literal notranslate"><span class="pre">Window</span></code> as an image with a line border.</p>
+<p>Arguments:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>ax : :class:`matplotlib.axes.Axes`
+    the Axes to plot to.
+
+wind : Window
+    the :class:`Window` to plot
+
+vmin : float
+    image value at minimum intensity
+
+vmax : float
+    image value at maximum intensity
+
+label : str
+    label to attach to the Window
+
+animated : bool
+    whether any artists created or updated are animated (had
+    better be in the update case)
+
+artists : None | list(Artist)
+    If not None, should be a saved version of a list of
+    returned from a previous call to this routine with
+    animated=True. In this case they are updated rather
+    than re-created. NB the border is assumed fixed and
+    not updated, i.e. only the image is updated for new
+    data and scaling.
+</pre></div>
+</div>
+<p>Returns with a list of created / updated artists.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.mpl.pCcd">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">pCcd</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ax</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ccd</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vmin</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">vmax</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cmap</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'Greys'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tlabel</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">xlabel</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'X'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ylabel</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'Y'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">animated</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">artists</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.pCcd" title="Link to this definition">¶</a></dt>
+<dd><p>Plots <code class="xref py py-class docutils literal notranslate"><span class="pre">CCD</span></code> as a set of <code class="xref py py-class docutils literal notranslate"><span class="pre">Window</span></code> objects correctly
+positioned with respect to each other.</p>
+<p>Arguments:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>ax : :class:`matplotlib.axes.Axes`
+    the Axes to plot to.
+
+ccd : CCD
+    the :class:`CCD` to plot
+
+vmin : float | None
+    image value at minimum intensity
+
+vmax : float | None
+    image value at maximum intensity
+
+cmap : str
+    the name of the matplotlib colormap to use
+
+tlabel : str
+    label to use for top of plot
+
+xlabel : str
+    label for X axis
+
+ylabel : str
+    label for Y axis
+
+animated : bool
+    whether any artists created or updated are animated (had
+    better be in the update case)
+
+artists : None | dict
+    If not None, should be a saved version of the dict of
+    returned from a previous call to this routine with
+    animated=True. In this case they are updated rather
+    than re-created.
+</pre></div>
+</div>
+<p>Returns: a dictionary, the values of which are all artists or lists of artists:
+- &lt;wnam&gt;:  the artists for Windows with name &lt;wnam&gt;, returned from pWind
+- “border” : the artist for the CCD border
+- “labels” : list of artists for the title and axis labels</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.mpl.pAper">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">pAper</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ax</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">aper</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">label</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ccdAper</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">animated</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">artists</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.pAper" title="Link to this definition">¶</a></dt>
+<dd><p>Plots an <code class="xref py py-class docutils literal notranslate"><span class="pre">Aperture</span></code> object, returning a list of the artists
+created or updated.</p>
+<p>Arguments:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>ax : :class:`matplotlib.axes.Axes`
+    the Axes to plot to.
+
+aper : Aperture
+    the :class:`Aperture` to plot
+
+label : str
+    a string label to add
+
+ccdAper : CcdAper
+    needed if plotting multiple apertures with links
+
+animated : bool
+    whether to animate the artist (when creating). This allows later updating
+    on the fly using the next argument.
+
+artists : None | list(artist)
+    If not None, this should be the artists returned from a
+    previous call to this routine with animated=True. Then the
+    objects will be updated rather than created from scratch.
+    NB This assumes that the basic structure, i.e. masks, extra
+    apertures and links is unchanged, and only updates sizes and
+    positions
+</pre></div>
+</div>
+<p>Returns a list containing references to all the artists created
+when plotting the Aperture in case of a later need to delete them,
+or to update them by passing back into this routine. Since an Aperture
+can feature masks, extras and links, the list can be quite a long one.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.mpl.pCcdAper">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">pCcdAper</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ax</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ccdAper</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">animated</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">artists</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.pCcdAper" title="Link to this definition">¶</a></dt>
+<dd><p>Plots a <code class="xref py py-class docutils literal notranslate"><span class="pre">CcdAper</span></code> object, returning references to the plot
+objects.</p>
+<p>Arguments:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>ax : :class:`matplotlib.axes.Axes`
+    the Axes to plot to.
+
+ccdAper : CcdAper
+    the :class:`CcdAper` to plot
+
+animated : bool
+    whether any artists created or updated are animated (had
+    better be in the update case)
+
+artists : None | dict
+    If not None, should be a saved version of the dict of
+    returned from a previous call to this routine with
+    animated=True. In this case they are updated rather
+    than re-created.
+</pre></div>
+</div>
+<p>Returns a dict keyed on the same keys as ccdAper but containing
+the artists used to plot each Aperture. This can be used to delete
+or update them if need be.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.mpl.pDefect">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">pDefect</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ax</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">dfct</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">animated</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">artists</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.pDefect" title="Link to this definition">¶</a></dt>
+<dd><p>Plots a <code class="xref py py-class docutils literal notranslate"><span class="pre">Defect</span></code> object, returning a list of
+the artists created.</p>
+<p>Arguments:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>ax : :class:`matplotlib.axes.Axes`
+    the Axes to plot to.
+
+dfct : Defect
+    the :class:`Defect` to plot
+
+animated : bool
+    whether to animate the artist (when creating). This allows later updating
+    on the fly using the next argument.
+
+artists : None | list(artist)
+    If not None, this should be the artists returned from a
+    previous call to this routine with animated=True. Then the
+    objects will be updated rather than created from scratch.
+</pre></div>
+</div>
+<p>Returns a reference to the list of artists created in case of a
+later need to delete or update them.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.mpl.pCcdDefect">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">pCcdDefect</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ax</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ccdDefect</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">animated</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">artists</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.pCcdDefect" title="Link to this definition">¶</a></dt>
+<dd><p>Plots a <code class="xref py py-class docutils literal notranslate"><span class="pre">CcdDefect</span></code> object, returning references to the
+artists.</p>
+<p>Arguments:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>ax : :class:`matplotlib.axes.Axes`
+    the Axes to plot to.
+
+ccdDefect : CcdDefect
+    the :class:`CcdDefect` to plot
+
+animated : bool
+    whether any artists created or updated are animated (had
+    better be in the update case)
+
+artists : None | dict
+    If not None, should be a saved version of the dict of
+    returned from a previous call to this routine with
+    animated=True. In this case they are updated rather
+    than re-created.
+</pre></div>
+</div>
+<p>Returns a dict keyed on the same keys as ccdDefect with values
+storing the artists for each Defect. This can be used to delete
+or update them (if animated) if need be.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.mpl.pFringePair">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">pFringePair</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ax</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fpair</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.pFringePair" title="Link to this definition">¶</a></dt>
+<dd><p>Plots a <code class="xref py py-class docutils literal notranslate"><span class="pre">FringePair</span></code> object, returning
+a list of artists created.</p>
+<p>Arguments:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>ax : :class:`matplotlib.axes.Axes`
+    the Axes to plot to.
+
+fpair : FringePair
+    the :class:`FringePair` to plot
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.mpl.pCcdFringePair">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">pCcdFringePair</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ax</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ccdFringePair</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.pCcdFringePair" title="Link to this definition">¶</a></dt>
+<dd><p>Plots a <code class="xref py py-class docutils literal notranslate"><span class="pre">CcdFringePair</span></code> object, returning references to the plot
+objects.</p>
+<p>Arguments:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>ax : :class:`matplotlib.axes.Axes`
+    the Axes to plot to.
+
+ccdFringePair : CcdFringePair
+    the :class:`CcdFringePair` to plot
+</pre></div>
+</div>
+<p>Returns a Group keyed on the same keys as ccdFringePair but
+containing tuples of the plot objects used to plot each
+Defect. This can be used to delete them if need be.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.mpl.get_scale_limits">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">get_scale_limits</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">ccd</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mode</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">limits</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">region</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.get_scale_limits" title="Link to this definition">¶</a></dt>
+<dd><p>Returns the intensity limits for a CCD based on the given mode.</p>
+<dl>
+<dt>Arguments::</dt><dd><dl>
+<dt>ccd<span class="classifier"><code class="xref py py-class docutils literal notranslate"><span class="pre">CCD</span></code></span></dt><dd><p>The CCD to compute intensity limits for.</p>
+</dd>
+<dt>mode<span class="classifier">str</span></dt><dd><dl class="simple">
+<dt>How to set the intensity scale for the images:</dt><dd><p>‘a’ for automatic min/max range
+‘d’ for direct values (set using <cite>limits</cite>)
+‘p’ for percentiles (set using <cite>limits</cite>)</p>
+</dd>
+</dl>
+</dd>
+<dt>limits<span class="classifier">tuple[float, float] | None</span></dt><dd><dl class="simple">
+<dt>Lower and upper limits for the intensity scaling:</dt><dd><p>If mode=’d’ these are the lower and upper intensity limits
+If mode=’p’ these are the lower and upper percentiles
+If mode=’a’ this argument is ignored</p>
+</dd>
+<dt>If None, default values are used:</dt><dd><p>(0.0, 1000.0) if mode=’d’
+(5.0, 95.0) if mode=’p’</p>
+</dd>
+</dl>
+</dd>
+<dt>region<span class="classifier">tuple[int, int, int, int] | None</span></dt><dd><p>The region to consider for computing intensity limits,
+values are (xmin, xmax, ymin, ymax).
+Only used if mode is ‘p’. If None, the entire CCD is considered.</p>
+</dd>
+</dl>
+</dd>
+<dt>Returns::</dt><dd><dl class="simple">
+<dt>vmin, vmax<span class="classifier">tuple[float, float]</span></dt><dd><p>The computed minimum and maximum intensity limits.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.mpl.get_window_position">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">get_window_position</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fig</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.get_window_position" title="Link to this definition">¶</a></dt>
+<dd><p>Extracts the position of an open figure window.</p>
+<p>Returns [xpos, ypos] in screen pixels, or None if the backend is not one
+we know how to query (e.g. the macOS backend).</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.mpl.set_window_position">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">set_window_position</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fig</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">xpos</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ypos</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.set_window_position" title="Link to this definition">¶</a></dt>
+<dd><p>Sets the position of the figure window.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.mpl.store_window">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">store_window</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fig</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">command</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">prefix</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'im'</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.store_window" title="Link to this definition">¶</a></dt>
+<dd><p>Store the figure size and position in the Cline file for a script.</p>
+<p>This is to replicate the PGPLOT behaviour of keeping the windows open
+after a script has finished. We can’t do that without a long-lasting server,
+but this allows you to position the window and have it reopen in the same
+position when the script is restarted.</p>
+<p>Arguments:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>fig : matplotlib.figure.Figure
+    The figure to store the size and position for.
+
+command : str
+    The command to store the window size and position for.
+    This is sent directly to Cline, so should be the name of the script
+    that is calling this function.
+
+args : list[str]
+    The arguments to the script command, which will be stored in the Cline file.
+    See `trm.cline.script_args()` for details.
+
+prefix : str
+    The prefix to use for the parameter names in the Cline file.
+    Parameters will be stored as:
+        {prefix}width, {prefix}height, {prefix}xpos, {prefix}ypos
+    Default is "im", so the parameters will be:
+        "imwidth", "imheight", "imxpos", "imypos"
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.mpl.create_figure">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">create_figure</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cnams</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ncols</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">region</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">figsize</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">float</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">float</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">position</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.create_figure" title="Link to this definition">¶</a></dt>
+<dd><p>Sets up the figure and axes for plotting an MCCD.</p>
+<p>This is separate from plot_frame because for an animation,
+the figure and axes are set up once and then reused.</p>
+<p>Arguments:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">cnams</span> <span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
+    <span class="n">The</span> <span class="n">names</span> <span class="n">of</span> <span class="n">the</span> <span class="n">CCDs</span> <span class="n">to</span> <span class="n">create</span> <span class="n">axes</span> <span class="k">for</span><span class="o">.</span>
+
+<span class="n">ncols</span> <span class="p">:</span> <span class="nb">int</span>
+    <span class="n">The</span> <span class="n">number</span> <span class="n">of</span> <span class="n">columns</span> <span class="ow">in</span> <span class="n">the</span> <span class="n">grid</span> <span class="n">of</span> <span class="n">subplots</span>
+
+<span class="n">region</span> <span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">The</span> <span class="n">region</span> <span class="n">to</span> <span class="n">plot</span><span class="p">,</span> <span class="n">values</span> <span class="n">are</span> <span class="p">(</span><span class="n">xmin</span><span class="p">,</span> <span class="n">xmax</span><span class="p">,</span> <span class="n">ymin</span><span class="p">,</span> <span class="n">ymax</span><span class="p">)</span>
+    <span class="n">If</span> <span class="kc">None</span><span class="p">,</span> <span class="n">the</span> <span class="n">entire</span> <span class="n">CCD</span> <span class="ow">is</span> <span class="n">displayed</span><span class="o">.</span>
+
+<span class="n">title</span> <span class="p">:</span> <span class="nb">str</span>
+    <span class="n">The</span> <span class="n">title</span> <span class="n">of</span> <span class="n">the</span> <span class="n">figure</span><span class="p">,</span> <span class="n">used</span> <span class="k">for</span> <span class="n">the</span> <span class="n">window</span> <span class="n">title</span><span class="o">.</span>
+
+<span class="n">figsize</span> <span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">The</span> <span class="n">width</span> <span class="ow">and</span> <span class="n">height</span> <span class="n">of</span> <span class="n">the</span> <span class="n">figure</span><span class="p">,</span> <span class="ow">in</span> <span class="n">inches</span><span class="o">.</span>
+    <span class="n">If</span> <span class="kc">None</span><span class="p">,</span> <span class="n">the</span> <span class="n">default</span> <span class="n">size</span> <span class="ow">is</span> <span class="n">used</span><span class="o">.</span>
+
+<span class="n">position</span> <span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="nb">int</span><span class="p">]</span> <span class="o">|</span> <span class="kc">None</span>
+    <span class="n">The</span> <span class="n">position</span> <span class="n">of</span> <span class="n">the</span> <span class="n">figure</span> <span class="n">window</span> <span class="n">on</span> <span class="n">the</span> <span class="n">screen</span><span class="p">,</span> <span class="ow">in</span> <span class="n">pixels</span><span class="o">.</span>
+    <span class="n">If</span> <span class="kc">None</span><span class="p">,</span> <span class="n">the</span> <span class="n">default</span> <span class="n">position</span> <span class="ow">is</span> <span class="n">used</span><span class="o">.</span>
+</pre></div>
+</div>
+<dl class="simple">
+<dt>Returns::</dt><dd><dl class="simple">
+<dt>fig: matplotlib.figure.Figure</dt><dd><p>The figure object.</p>
+</dd>
+<dt>axs: dict[str, matplotlib.axes.Axes]</dt><dd><p>A dictionary of the Axes objects, one per CCD, labeled by their names.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.mpl.plot_frame">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">plot_frame</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">mccd</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="../ccd/index.html#hipercam.ccd.MCCD" title="hipercam.ccd.MCCD"><span class="pre">hipercam.ccd.MCCD</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">cnams</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'0'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ncols</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">3</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">defects</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">hipercam.defect.CcdDefect</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">msub</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cmap</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'Greys'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">iset</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">'p'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ilim</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">float</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">float</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">region</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">title</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">figsize</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">float</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">float</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">position</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">tuple</span><span class="p"><span class="pre">[</span></span><span class="pre">matplotlib.pyplot.Figure</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">matplotlib.pyplot.Axes</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#hipercam.mpl.plot_frame" title="Link to this definition">¶</a></dt>
+<dd><p>Creates a plot of an <code class="xref py py-class docutils literal notranslate"><span class="pre">Mccd</span></code> object.</p>
+<p>Each CCD is added to a subplot in a grid.</p>
+<p>Arguments:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>mccd : :class:`MCCD`
+    The MCCD to plot
+
+cnams : str | list[str]
+    The name(s) of the CCDs to plot.
+    If "0" then all CCDs in the MCCD are plotted.
+
+ncols : int
+    The number of columns in the grid of subplots
+
+defects: dict[str, :class:`CcdDefect`] or None
+    groups of defects to plot on each CCD
+    keys should be cnams
+
+msub : bool
+    Whether to subtract the median from each window before plotting
+
+cmap : str
+    The name of the colormap to use for the images
+
+iset : str
+    How to set the intensity scale for the images:
+        'a' for automatic min/max range
+        'd' for direct values (set using `ilim`)
+        'p' for percentiles (set using `ilim`)
+    See :func:`get_scale_limits` for details.
+
+ilim : tuple[float, float] | None
+    Lower and upper limits for the intensity scaling:
+        If iset='d' these are the lower and upper intensity limits
+        If iset='p' these are the lower and upper percentiles
+        If iset='a' this argument is ignored
+    See :func:`get_scale_limits` for details.
+
+region : tuple[int, int, int, int] | None
+    The region to plot, values are (xmin, xmax, ymin, ymax)
+    If None, the entire CCD is displayed.
+    If iset='p', only this region is used to compute the percentiles for
+    intensity scaling.
+
+title : str | None
+    The title of the figure, used for the window title.
+
+figsize : tuple[float, float] | None
+    The width and height of the figure, in inches.
+    If None, the default size is used.
+
+position : tuple[int, int] | None
+    The position of the figure window on the screen, in pixels.
+    If None, the default position is used.
+</pre></div>
+</div>
+<dl>
+<dt>Returns:</dt><dd><dl>
+<dt>fig<span class="classifier"><code class="xref py py-class docutils literal notranslate"><span class="pre">matplotlib.figure.Figure</span></code></span></dt><dd><p>The Figure object.</p>
+</dd>
+<dt>axs<span class="classifier">dict[str, <code class="xref py py-class docutils literal notranslate"><span class="pre">matplotlib.axes.Axes</span></code>]</span></dt><dd><p>A dictionary mapping CCD names to their corresponding Axes objects.</p>
+</dd>
+</dl>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="hipercam.mpl.AnimationManager">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">AnimationManager</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fig</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.AnimationManager" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <code class="xref py py-obj docutils literal notranslate"><span class="pre">abc.ABC</span></code></p>
+<p>Abstract class to manage an animated matplotlib plot.</p>
+<p>Basic design comes from the example in the matplotlib documentation:
+<a class="reference external" href="https://matplotlib.org/stable/users/explain/animations/blitting.html">https://matplotlib.org/stable/users/explain/animations/blitting.html</a></p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hipercam.mpl.AnimationManager.fig">
+<span class="sig-name descname"><span class="pre">fig</span></span><a class="headerlink" href="#hipercam.mpl.AnimationManager.fig" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hipercam.mpl.AnimationManager.artists">
+<span class="sig-name descname"><span class="pre">artists</span></span><a class="headerlink" href="#hipercam.mpl.AnimationManager.artists" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hipercam.mpl.AnimationManager._bg">
+<span class="sig-name descname"><span class="pre">_bg</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#hipercam.mpl.AnimationManager._bg" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hipercam.mpl.AnimationManager.draw_artists">
+<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">draw_artists</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.AnimationManager.draw_artists" title="Link to this definition">¶</a></dt>
+<dd><p>Draw all of the animated axes and artists.</p>
+<p>Must be implemented by subclasses to draw the specific artists
+using <cite>self.fig.draw_artist()</cite>.</p>
+<p>Note that includes the axes themselves, which are not automatically updated
+when created with <cite>animated=True</cite>.
+So you need to call <cite>self.fig.draw_artist(ax)</cite> for each axes you want to draw,
+in addition to any other artists.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hipercam.mpl.AnimationManager.on_draw">
+<span class="sig-name descname"><span class="pre">on_draw</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">event</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.AnimationManager.on_draw" title="Link to this definition">¶</a></dt>
+<dd><p>Callback to register with ‘draw_event’.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hipercam.mpl.AnimationManager.refresh">
+<span class="sig-name descname"><span class="pre">refresh</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">redraw</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.AnimationManager.refresh" title="Link to this definition">¶</a></dt>
+<dd><p>Redraws the animated artists.</p>
+<p>Safe to call repeatedly to keep the window responsive even if the data has
+not changed (with <cite>redraw=False</cite>).
+If the data has changed (i.e. in <cite>update()</cite>), then call with <cite>redraw=True</cite>.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hipercam.mpl.AnimationManager.update">
+<span class="property"><span class="k"><span class="pre">abstractmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">update</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.AnimationManager.update" title="Link to this definition">¶</a></dt>
+<dd><p>Create or update the animated artists.</p>
+<p>Must be implemented by subclasses to update the data of the artists.</p>
+<p>Normal usage is to create the artists if they do not exist yet,
+and store references to them in the instance (e.g. in a dict or list called
+<cite>self.artists</cite>), and then on subsequent calls update the data of the artists
+using <cite>set_data()</cite> or similar methods.</p>
+<p>After updating the data, you should call <cite>self.refresh(redraw=True)</cite>
+to redraw the image artists.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hipercam.mpl.AnimationManager.show">
+<span class="sig-name descname"><span class="pre">show</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.AnimationManager.show" title="Link to this definition">¶</a></dt>
+<dd><p>Show the figure.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="hipercam.mpl.AnimationManager.is_open">
+<span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">is_open</span></span><a class="headerlink" href="#hipercam.mpl.AnimationManager.is_open" title="Link to this definition">¶</a></dt>
+<dd><p>Check if the figure is still open.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.mpl.setup_plot">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">setup_plot</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fig</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">disable_shortcuts</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.setup_plot" title="Link to this definition">¶</a></dt>
+<dd><p>Set up the plot for interactive use.</p>
+<p>These are various tweaks to make interactive plotting more user-friendly.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.mpl.show_or_save">
+<span class="sig-prename descclassname"><span class="pre">hipercam.mpl.</span></span><span class="sig-name descname"><span class="pre">show_or_save</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">fig</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">plotfile</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.mpl.show_or_save" title="Link to this definition">¶</a></dt>
+<dd><p>Display a figure interactively, or save it to a file.</p>
+<p>This used by scripts with a <code class="docutils literal notranslate"><span class="pre">plotfile</span></code> parameter.</p>
+<p>Arguments:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>fig : matplotlib.figure.Figure
+    The figure to display or save.
+
+plotfile : str | None
+    Name of the file to save the plot to, e.g. 'plot.pdf' or 'plot.png';
+    the format is set by the extension. None to display the plot
+    interactively instead.
+
+kwargs :
+    Passed to :meth:`matplotlib.figure.Figure.savefig` when saving,
+    e.g. ``dpi``.
+</pre></div>
+</div>
+</dd></dl>
+
+</section>
+</section>
+
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Table of Contents</h3>
+<p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../../news.html">HiPERCAM pipeline news</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../observers.html">Observer’s guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../commands.html">HiPERCAM commands</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../api/api.html">The API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../installation.html">Getting the software</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../files.html">Useful files</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../plugins.html">Writing an instrument plugin</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../api/bugs.html">Reporting problems</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../makingmovies.html">Making HiPERCAM movies</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../phaseII.html">HiPERCAM Phase II</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../../index.html">API Reference</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="../index.html">hipercam</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="../aperture/index.html">hipercam.aperture</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../ccd/index.html">hipercam.ccd</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../cline/index.html">hipercam.cline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../core/index.html">hipercam.core</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../defect/index.html">hipercam.defect</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../extraction/index.html">hipercam.extraction</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../fitting/index.html">hipercam.fitting</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../fringe/index.html">hipercam.fringe</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../group/index.html">hipercam.group</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../hcam/index.html">hipercam.hcam</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../header/index.html">hipercam.header</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../hlog/index.html">hipercam.hlog</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../instruments/index.html">hipercam.instruments</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">hipercam.mpl</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../psf_reduction/index.html">hipercam.psf_reduction</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../reduction/index.html">hipercam.reduction</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../scripts/index.html">hipercam.scripts</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../spooler/index.html">hipercam.spooler</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../support/index.html">hipercam.support</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../target/index.html">hipercam.target</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../tests/index.html">hipercam.tests</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../ucam/index.html">hipercam.ucam</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../utils/index.html">hipercam.utils</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../window/index.html">hipercam.window</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+  <div>
+    <h4>Previous topic</h4>
+    <p class="topless"><a href="../instruments/index.html"
+                          title="previous chapter">hipercam.instruments</a></p>
+  </div>
+  <div>
+    <h4>Next topic</h4>
+    <p class="topless"><a href="../psf_reduction/index.html"
+                          title="next chapter">hipercam.psf_reduction</a></p>
+  </div>
+  <div role="note" aria-label="source link">
+    <h3>This Page</h3>
+    <ul class="this-page-menu">
+      <li><a href="../../../_sources/autoapi/hipercam/mpl/index.rst.txt"
+            rel="nofollow">Show Source</a></li>
+    </ul>
+   </div>
+<form action="../../../search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right">
+    <a href="../../../_sources/autoapi/hipercam/mpl/index.rst.txt"
+       rel="nofollow">Page Source</a> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2017, T.R. Marsh.<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+  </p>
+</footer>
+  </body>
+</html>

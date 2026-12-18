@@ -1,0 +1,391 @@
+hipercam.tests.reduce_test
+==========================
+
+.. py:module:: hipercam.tests.reduce_test
+
+.. autoapi-nested-parse::
+
+   End-to-end smoke tests of the ``reduce`` script.
+
+   Fake multi-CCD data and calibrations are written to a temporary
+   directory, together with an aperture file and a reduce file. ``reduce``
+   is then run on the files and the log it writes is compared with
+   benchmark values stored in ``benchmarks/reduce_benchmarks.json``. These
+   benchmarks are the output of the program at the time they were
+   generated, so the tests guard against unintended changes in behaviour
+   rather than proving scientific correctness.
+
+   To regenerate the benchmarks after an intentional change run::
+
+       python -m hipercam.tests.reduce_test
+
+   This runs every photometry mode on the same fake data and rewrites the whole
+   file, recording the UTC generation time and HiPERCAM version, so the
+   benchmarks for different modes cannot get out of step. It needs the ``psf``
+   extra installed.
+
+   ..
+       !! processed by numpydoc !!
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   hipercam.tests.reduce_test.BENCHMARK_FILE
+   hipercam.tests.reduce_test.CCDS
+   hipercam.tests.reduce_test.NFRAME
+   hipercam.tests.reduce_test.EXPTIME
+   hipercam.tests.reduce_test.READOUT
+   hipercam.tests.reduce_test.GAIN
+   hipercam.tests.reduce_test.SKY
+   hipercam.tests.reduce_test.FWHM
+   hipercam.tests.reduce_test.BETA
+   hipercam.tests.reduce_test.APERTURE_SCALE
+   hipercam.tests.reduce_test.PROFILES
+   hipercam.tests.reduce_test.STARS
+   hipercam.tests.reduce_test.BAND_SCALE
+   hipercam.tests.reduce_test.DRIFT
+   hipercam.tests.reduce_test.MODES
+   hipercam.tests.reduce_test.CASES
+   hipercam.tests.reduce_test.QUANTITIES
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   hipercam.tests.reduce_test._star
+   hipercam.tests.reduce_test._fake_ccd_frame
+   hipercam.tests.reduce_test._make_calibrations
+   hipercam.tests.reduce_test._make_frames
+   hipercam.tests.reduce_test._make_aperfile
+   hipercam.tests.reduce_test._make_rfile
+   hipercam.tests.reduce_test._make_fake_data
+   hipercam.tests.reduce_test._make_all_fake_data
+   hipercam.tests.reduce_test.fake_data
+   hipercam.tests.reduce_test._run_reduce
+   hipercam.tests.reduce_test._summarise
+   hipercam.tests.reduce_test._enclosed_fraction
+   hipercam.tests.reduce_test._check_constant_stars
+   hipercam.tests.reduce_test._check_flux_ratio
+   hipercam.tests.reduce_test._reduce_summary
+   hipercam.tests.reduce_test.regenerate_benchmarks
+   hipercam.tests.reduce_test.benchmarks
+   hipercam.tests.reduce_test.test_benchmark_file
+   hipercam.tests.reduce_test.test_reduce
+
+
+Module Contents
+---------------
+
+.. py:data:: BENCHMARK_FILE
+
+.. py:data:: CCDS
+   :value: ('1', '2', '3')
+
+
+.. py:data:: NFRAME
+   :value: 6
+
+
+.. py:data:: EXPTIME
+   :value: 10.0
+
+
+.. py:data:: READOUT
+   :value: 4.0
+
+
+.. py:data:: GAIN
+   :value: 1.5
+
+
+.. py:data:: SKY
+
+.. py:data:: FWHM
+
+.. py:data:: BETA
+   :value: 3.0
+
+
+.. py:data:: APERTURE_SCALE
+   :value: 1.8
+
+
+.. py:data:: PROFILES
+   :value: ('gaussian', 'moffat')
+
+
+.. py:data:: STARS
+
+.. py:data:: BAND_SCALE
+
+.. py:data:: DRIFT
+
+.. py:function:: _star(r2, fwhm, profile)
+
+   
+   Star of unit total flux, given the squared distance from its centre.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: _fake_ccd_frame(cnam, nframe, profile)
+
+   
+   Returns the noiseless (sky + stars) image of a CCD, in electrons.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: _make_calibrations(directory)
+
+   
+   Writes bias, dark and flat. Returns the arrays for use in building
+   raw frames.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: _make_frames(directory, bias, dark, flat, profile)
+
+.. py:function:: _make_aperfile(directory)
+
+.. py:function:: _make_rfile(directory, apfile, cals, extype, use_psf, profile)
+
+.. py:function:: _make_fake_data(directory, profile)
+
+.. py:function:: _make_all_fake_data(directory)
+
+.. py:function:: fake_data(tmp_path_factory)
+
+.. py:data:: MODES
+
+.. py:data:: CASES
+
+.. py:function:: _run_reduce(fake_data, case)
+
+.. py:data:: QUANTITIES
+   :value: ('x', 'y', 'fwhm', 'counts', 'countse', 'sky')
+
+
+.. py:function:: _summarise(hlog)
+
+   
+   Output a dictionary of time series for each CCD, aperture and quantity in the log.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: _enclosed_fraction(profile)
+
+   
+   Fraction of a star's flux inside the target aperture.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: _check_constant_stars(summary, mode, profile)
+
+   
+   Independent of the benchmarks, the fluxes of the non-variable stars
+   should be close to their known values for simple aperture and PSF
+   photometry. Aperture photometry only measures the flux inside the
+   aperture, which matters for the extended wings of Moffat profiles.
+
+   Tolerances are set to 5% to allow for random photon noise.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: _check_flux_ratio(summary)
+
+   
+   The flux ratio of the two constant stars is known whatever the
+   extraction method, including optimal extraction whose absolute fluxes
+   are currently scaled down by a constant factor (see _reduce_summary).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: _reduce_summary(fake_data, case)
+
+   
+   Runs reduce for one case and returns its sanity-checked summary.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: regenerate_benchmarks()
+
+   
+   Runs reduce for every case on fresh fake data and rewrites the
+   benchmark file, so that all cases always come from the same run.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: benchmarks()
+
+.. py:function:: test_benchmark_file(benchmarks)
+
+   
+   The benchmark file covers every case and records where it came from.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: test_reduce(fake_data, benchmarks, case)
+

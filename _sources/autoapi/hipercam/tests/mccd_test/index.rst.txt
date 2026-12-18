@@ -1,0 +1,46 @@
+hipercam.tests.mccd_test
+========================
+
+.. py:module:: hipercam.tests.mccd_test
+
+.. autoapi-nested-parse::
+
+   Tests of MCCD methods and attributes.
+
+   ..
+       !! processed by numpydoc !!
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   hipercam.tests.mccd_test.LEVEL1
+   hipercam.tests.mccd_test.LEVEL3
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   hipercam.tests.mccd_test.mccd
+   hipercam.tests.mccd_test.test_mccd_copy
+
+
+Module Contents
+---------------
+
+.. py:data:: LEVEL1
+   :value: 10.0
+
+
+.. py:data:: LEVEL3
+   :value: 20.0
+
+
+.. py:function:: mccd()
+
+.. py:function:: test_mccd_copy(mccd, copier)
+

@@ -1,0 +1,76 @@
+hipercam.scripts.pfolder
+========================
+
+.. py:module:: hipercam.scripts.pfolder
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   hipercam.scripts.pfolder.pfolder
+
+
+Module Contents
+---------------
+
+.. py:function:: pfolder(args=None)
+
+   
+   ``pfolder log [plotfile (dpi) width height] ccd aper``
+
+   Folds data from reduce logs on user specified ephemeris (in MJD)
+   and plots the results. Rather specific routine to help with timing
+   tests where the LED switches on on the second and off on the half second.
+
+   Parameters:
+
+     log     : string
+         name of reduce log file (text file with loads of columns)
+
+     plotfile : string [hidden, defaults to 'none']
+        File to save the plot to, e.g. 'plot.pdf' or 'plot.png' (the
+        format is set by the extension), or 'none' to display it
+        interactively.
+
+     dpi : int [hidden, if plotfile is not 'none']
+        dots per inch for the saved plot. Matters for bitmap formats such
+        as png.
+
+     width   : float [hidden]
+        plot width (inches). Set = 0 to let the program choose.
+
+     height  : float [hidden]
+        plot height (inches). Set = 0 to let the program choose. BOTH
+        width AND height must be non-zero to have any effect
+
+     ccd     : string
+        the CCD to consider, e.g. '1'
+
+     aper    : string
+        the aperture to consider
+
+     t0      : float
+        zero point of the ephemeris in MJD (i.e. no light travel correction)
+
+     period  : float
+        period to fold on [seconds]
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+

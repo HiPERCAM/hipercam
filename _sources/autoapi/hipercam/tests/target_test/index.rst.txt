@@ -1,0 +1,42 @@
+hipercam.tests.target_test
+==========================
+
+.. py:module:: hipercam.tests.target_test
+
+.. autoapi-nested-parse::
+
+   Tests of the Target class.
+
+   ..
+       !! processed by numpydoc !!
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   hipercam.tests.target_test.PARAMS
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   hipercam.tests.target_test.targ
+   hipercam.tests.target_test.test_target_attribute
+   hipercam.tests.target_test.test_target_copy
+
+
+Module Contents
+---------------
+
+.. py:data:: PARAMS
+
+.. py:function:: targ()
+
+.. py:function:: test_target_attribute(targ, attr)
+
+.. py:function:: test_target_copy(targ)
+

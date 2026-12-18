@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+
+<html lang="en" data-content_root="../../../">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+    <title>hipercam.reduction &#8212; HiPERCAM pipeline 1.7.2.dev110+gda61486e2 documentation</title>
+    <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=03e43079" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/bootstrap-astropy.css?v=f8405dd2" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/graphviz.css?v=4ae1632d" />
+    
+    <script src="../../../_static/documentation_options.js?v=e1d7d748"></script>
+    <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
+    <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script type="text/javascript" src="../../../_static/sidebar.js"></script>
+    <script type="text/javascript" src="../../../_static/copybutton.js"></script>
+    <link rel="index" title="Index" href="../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../search.html" />
+    <link rel="next" title="hipercam.scripts" href="../scripts/index.html" />
+    <link rel="prev" title="hipercam.psf_reduction" href="../psf_reduction/index.html" />
+    <link href='https://fonts.googleapis.com/css?family=Source+Sans+Pro:200,600' rel='stylesheet' type='text/css'/>
+
+  </head><body>
+<div class="topbar">
+  <a class="brand" title="Documentation Home" href="../../../index.html"><span id="logotext1">astro</span><span id="logotext2"></span><span id="logotext3">:docs</span></a>
+  <ul>
+    
+    <li><a class="homelink" title="Astropy Homepage" href="http://www.astropy.org"></a></li>
+    <li><a title="General Index" href="../../../genindex.html">Index</a></li>
+    <li><a title="Module Index" href="../../../py-modindex.html">Modules</a></li>
+    <li>
+      
+      
+<form action="../../../search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+      
+    </li>
+  </ul>
+</div>
+
+<div class="related">
+    <h3>Navigation</h3>
+    <ul>
+      <li class="right">
+	<a href="../scripts/index.html" title="hipercam.scripts">
+	  next &raquo;
+	</a>
+      </li>
+      <li class="right">
+	<a href="../psf_reduction/index.html" title="hipercam.psf_reduction">
+	  &laquo; previous
+	</a>
+	 |
+      </li>
+      <li>
+	<a href="../../../index.html">HiPERCAM pipeline 1.7.2.dev110+gda61486e2 documentation</a>
+	 &#187;
+      </li>
+      <li><a href="../../index.html" >API Reference</a> &#187;</li>
+      <li><a href="../index.html" accesskey="U">hipercam</a> &#187;</li>
+      
+      <li>hipercam.reduction</li> 
+    </ul>
+</div>
+  
+
+    <div class="document">
+      <div class="documentwrapper">
+        <div class="bodywrapper">
+          <div class="body" role="main">
+            
+  <section id="module-hipercam.reduction">
+<span id="hipercam-reduction"></span><h1>hipercam.reduction<a class="headerlink" href="#module-hipercam.reduction" title="Link to this heading">¶</a></h1>
+<p>This contains code used in common by the script reduce.py</p>
+<section id="attributes">
+<h2>Attributes<a class="headerlink" href="#attributes" title="Link to this heading">¶</a></h2>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hipercam.reduction.NaN" title="hipercam.reduction.NaN"><code class="xref py py-obj docutils literal notranslate"><span class="pre">NaN</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hipercam.reduction.LEGACY_GENERAL_KEYS" title="hipercam.reduction.LEGACY_GENERAL_KEYS"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LEGACY_GENERAL_KEYS</span></code></a></p></td>
+<td><p></p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="classes">
+<h2>Classes<a class="headerlink" href="#classes" title="Link to this heading">¶</a></h2>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hipercam.reduction.Rfile" title="hipercam.reduction.Rfile"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Rfile</span></code></a></p></td>
+<td><p>Class to read and interpret reduce setup files. Similar to</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hipercam.reduction.ProcessCCDs" title="hipercam.reduction.ProcessCCDs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ProcessCCDs</span></code></a></p></td>
+<td><p>Function object replacing old &quot;process_ccds&quot; function. It</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hipercam.reduction.LogWriter" title="hipercam.reduction.LogWriter"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LogWriter</span></code></a></p></td>
+<td><p>Context manager to handle opening logfiles, writing headers to logfiles</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="functions">
+<h2>Functions<a class="headerlink" href="#functions" title="Link to this heading">¶</a></h2>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hipercam.reduction.toBool" title="hipercam.reduction.toBool"><code class="xref py py-obj docutils literal notranslate"><span class="pre">toBool</span></code></a>(rfile, section, param)</p></td>
+<td><p>Converts yes / no / true / false string responses into boolean</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hipercam.reduction.initial_checks" title="hipercam.reduction.initial_checks"><code class="xref py py-obj docutils literal notranslate"><span class="pre">initial_checks</span></code></a>(mccd, rfile)</p></td>
+<td><p>Perform sanity checks of aperture settings, and process calibrations</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hipercam.reduction.moveApers" title="hipercam.reduction.moveApers"><code class="xref py py-obj docutils literal notranslate"><span class="pre">moveApers</span></code></a>(cnam, ccd, bccd, read, gain, ccdwin, rfile, ...)</p></td>
+<td><p>Encapsulates aperture re-positioning. 'store' is a dictionary of results</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#hipercam.reduction.ccdproc" title="hipercam.reduction.ccdproc"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ccdproc</span></code></a>(extraction_fn, cnam, ccds, bccds, rccds, ...)</p></td>
+<td><p>Processing steps for a sequential set of images from the same</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#hipercam.reduction.extractFlux" title="hipercam.reduction.extractFlux"><code class="xref py py-obj docutils literal notranslate"><span class="pre">extractFlux</span></code></a>(cnam, ccd, bccd, rccd, read, gain, ccdwin, ...)</p></td>
+<td><p>This extracts the flux of all apertures of a given CCD.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="module-contents">
+<h2>Module Contents<a class="headerlink" href="#module-contents" title="Link to this heading">¶</a></h2>
+<dl class="py data">
+<dt class="sig sig-object py" id="hipercam.reduction.NaN">
+<span class="sig-prename descclassname"><span class="pre">hipercam.reduction.</span></span><span class="sig-name descname"><span class="pre">NaN</span></span><a class="headerlink" href="#hipercam.reduction.NaN" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="hipercam.reduction.LEGACY_GENERAL_KEYS">
+<span class="sig-prename descclassname"><span class="pre">hipercam.reduction.</span></span><span class="sig-name descname"><span class="pre">LEGACY_GENERAL_KEYS</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">('ldevice',</span> <span class="pre">'lwidth',</span> <span class="pre">'lheight',</span> <span class="pre">'idevice',</span> <span class="pre">'iwidth',</span> <span class="pre">'iheight',</span> <span class="pre">'psfdevice')</span></span><a class="headerlink" href="#hipercam.reduction.LEGACY_GENERAL_KEYS" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.reduction.toBool">
+<span class="sig-prename descclassname"><span class="pre">hipercam.reduction.</span></span><span class="sig-name descname"><span class="pre">toBool</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rfile</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">section</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">param</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.reduction.toBool" title="Link to this definition">¶</a></dt>
+<dd><p>Converts yes / no / true / false string responses into boolean
+True / False. This is used a few times in the code to read a
+reduce file.</p>
+<p>Arguments:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span> <span class="n">rfile</span> <span class="p">:</span> <span class="n">Rfile</span>
+   <span class="n">the</span> <span class="n">reduce</span> <span class="n">file</span><span class="p">,</span> <span class="n">an</span> <span class="n">Odict</span> <span class="n">of</span> <span class="n">Odicts</span>
+
+<span class="n">section</span> <span class="p">:</span> <span class="nb">str</span>
+   <span class="n">the</span> <span class="n">section</span> <span class="n">name</span>
+
+<span class="n">param</span> <span class="p">:</span> <span class="nb">str</span>
+   <span class="n">the</span> <span class="n">parameter</span>
+</pre></div>
+</div>
+<p>Returns nothing; rfile modified on exit. A ValueError is
+raised if the initial value is neither ‘yes’, ‘no’, ‘true’
+of ‘false’ (case-independent)</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="hipercam.reduction.Rfile">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hipercam.reduction.</span></span><span class="sig-name descname"><span class="pre">Rfile</span></span><a class="headerlink" href="#hipercam.reduction.Rfile" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <code class="xref py py-obj docutils literal notranslate"><span class="pre">collections.OrderedDict</span></code></p>
+<p>Class to read and interpret reduce setup files. Similar to
+configparser but a bit freer. Basically reads lots of lines like
+‘ncpu = 1’ with sections defined by lines like ‘[general]’.</p>
+<p>The script genred writes out such files.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="hipercam.reduction.Rfile.read">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">read</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">filename</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">readcal</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.reduction.Rfile.read" title="Link to this definition">¶</a></dt>
+<dd><p>Builds an Rfile from a reduce file. A few checks for viability are
+applied.</p>
+<dl class="simple">
+<dt>readcal – can be used to turn off default reading of</dt><dd><p>calibration data (e.g. see genred)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hipercam.reduction.Rfile.crop">
+<span class="sig-name descname"><span class="pre">crop</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">mccd</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.reduction.Rfile.crop" title="Link to this definition">¶</a></dt>
+<dd><p>This uses a template file ‘mccd’ to try to get the calibration
+files into the same format.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.reduction.initial_checks">
+<span class="sig-prename descclassname"><span class="pre">hipercam.reduction.</span></span><span class="sig-name descname"><span class="pre">initial_checks</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">mccd</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rfile</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.reduction.initial_checks" title="Link to this definition">¶</a></dt>
+<dd><p>Perform sanity checks of aperture settings, and process calibrations</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="hipercam.reduction.ProcessCCDs">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hipercam.reduction.</span></span><span class="sig-name descname"><span class="pre">ProcessCCDs</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">rfile</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">read</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gain</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ccdproc</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pool</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.reduction.ProcessCCDs" title="Link to this definition">¶</a></dt>
+<dd><p>Function object replacing old “process_ccds” function. It
+handles some of the persistent objects &amp; arguemts required by
+that routine more gracefully.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hipercam.reduction.ProcessCCDs.rfile">
+<span class="sig-name descname"><span class="pre">rfile</span></span><a class="headerlink" href="#hipercam.reduction.ProcessCCDs.rfile" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hipercam.reduction.ProcessCCDs.read">
+<span class="sig-name descname"><span class="pre">read</span></span><a class="headerlink" href="#hipercam.reduction.ProcessCCDs.read" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hipercam.reduction.ProcessCCDs.gain">
+<span class="sig-name descname"><span class="pre">gain</span></span><a class="headerlink" href="#hipercam.reduction.ProcessCCDs.gain" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hipercam.reduction.ProcessCCDs.ccdproc">
+<span class="sig-name descname"><span class="pre">ccdproc</span></span><a class="headerlink" href="#hipercam.reduction.ProcessCCDs.ccdproc" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hipercam.reduction.ProcessCCDs.pool">
+<span class="sig-name descname"><span class="pre">pool</span></span><a class="headerlink" href="#hipercam.reduction.ProcessCCDs.pool" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hipercam.reduction.ProcessCCDs.mwins">
+<span class="sig-name descname"><span class="pre">mwins</span></span><a class="headerlink" href="#hipercam.reduction.ProcessCCDs.mwins" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hipercam.reduction.ProcessCCDs.store">
+<span class="sig-name descname"><span class="pre">store</span></span><a class="headerlink" href="#hipercam.reduction.ProcessCCDs.store" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hipercam.reduction.ProcessCCDs.__call__">
+<span class="sig-name descname"><span class="pre">__call__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">pccds</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bccds</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">mccds</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nframes</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.reduction.ProcessCCDs.__call__" title="Link to this definition">¶</a></dt>
+<dd><p>Carries out the multi-processing reduction of a set of frames</p>
+<p>Arguments:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">pccds</span> <span class="p">:</span> <span class="nb">list</span> <span class="n">of</span> <span class="n">MCCDs</span>
+   <span class="n">processed</span> <span class="n">frames</span> <span class="p">(</span><span class="n">debiassed</span><span class="p">,</span> <span class="n">flat</span><span class="o">-</span><span class="n">fielded</span><span class="p">)</span><span class="o">.</span> <span class="n">The</span> <span class="n">idea</span> <span class="ow">is</span>
+   <span class="n">to</span> <span class="n">read</span> <span class="ow">in</span> <span class="n">a</span> <span class="n">few</span> <span class="n">frames</span> <span class="n">before</span> <span class="n">sending</span> <span class="n">them</span> <span class="n">off</span> <span class="n">to</span>
+   <span class="n">parallel</span> <span class="n">processing</span> <span class="ow">in</span> <span class="n">order</span> <span class="n">to</span> <span class="n">reduce</span> <span class="n">the</span> <span class="n">overheads</span>
+   <span class="n">that</span> <span class="n">are</span> <span class="n">incurred</span> <span class="n">by</span> <span class="n">processing</span> <span class="n">each</span> <span class="n">frame</span> <span class="k">as</span> <span class="n">it</span> <span class="n">comes</span>
+   <span class="ow">in</span> <span class="p">(</span><span class="n">old</span> <span class="n">method</span><span class="p">)</span><span class="o">.</span> <span class="n">All</span> <span class="n">frames</span> <span class="n">should</span> <span class="n">have</span> <span class="n">an</span> <span class="n">identical</span> <span class="nb">set</span>
+   <span class="n">of</span> <span class="n">CCDs</span> <span class="ow">in</span> <span class="n">them</span><span class="o">.</span>
+
+<span class="n">bccds</span> <span class="p">:</span> <span class="nb">list</span> <span class="n">of</span> <span class="n">MCCDs</span>
+   <span class="n">purely</span> <span class="n">debiassed</span> <span class="n">versions</span><span class="p">,</span> <span class="n">used</span> <span class="k">for</span> <span class="n">variance</span> <span class="n">computation</span>
+
+<span class="n">mccds</span> <span class="p">:</span> <span class="nb">list</span> <span class="n">of</span> <span class="n">MCCDs</span>
+   <span class="n">their</span> <span class="n">unprocessed</span> <span class="n">counterparts</span><span class="p">,</span> <span class="n">used</span> <span class="n">to</span> <span class="n">determine</span> <span class="n">saturation</span><span class="o">.</span>
+</pre></div>
+</div>
+<p>Returns with list of ccdproc results, one set for each CCD.
+See ‘ccdproc’ in reduce.py for definition of the return which
+should be the same for any version.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.reduction.moveApers">
+<span class="sig-prename descclassname"><span class="pre">hipercam.reduction.</span></span><span class="sig-name descname"><span class="pre">moveApers</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cnam</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ccd</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bccd</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">read</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gain</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ccdwin</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rfile</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.reduction.moveApers" title="Link to this definition">¶</a></dt>
+<dd><p>Encapsulates aperture re-positioning. ‘store’ is a dictionary of results
+that will be used to start the fits from one frame to the next. It must
+start as {‘mfwhm’: -1., ‘mbeta’: -1.}. The values of these will be revised
+and extra stuff added in addition.</p>
+<p>It operates by first shifting any reference apertures, then non-linked
+apertures, and finally linked apertures. The overall sequence is quite
+complex and is described elsewhere.</p>
+<p>Arguments:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>cnam : string
+    CCD label
+
+ccd : CCD
+    the processed CCD.
+
+bccd : CCD
+    debiassed only CCD.
+
+read : CCD
+    readnoise
+
+gain : CCD
+    gain, e-/ADU.
+
+ccdwin : dict
+    the Window label corresponding to each Aperture
+
+rfile : Rfile
+    reduce file configuration parameters
+
+store : dict
+    used to store various parameters needed further down the
+    line.  Initialise to {'mfwhm': -1., 'mbeta': -1.}. For each
+    aperture in ccdaper, parameters `xe`, `ye`, `fwhm`,
+    `fwhme`, `beta`, `betae`, `dx`, `dy` will be added. They
+    represent: the uncertainty in the fitted X, Y position (ex,
+    ey), the fitted FWHM and its uncertainty (fwhm, fwhme), the
+    same for beta and its uncertainty (beta, betae), and
+    finally the change in x and y position.
+</pre></div>
+</div>
+<p>Returns: True or False to indicate whether to move onto extraction or not.
+If False, extraction will be skipped.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.reduction.ccdproc">
+<span class="sig-prename descclassname"><span class="pre">hipercam.reduction.</span></span><span class="sig-name descname"><span class="pre">ccdproc</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">extraction_fn</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">cnam</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ccds</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bccds</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rccds</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">nframes</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">read</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gain</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ccdwin</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rfile</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.reduction.ccdproc" title="Link to this definition">¶</a></dt>
+<dd><p>Processing steps for a sequential set of images from the same
+CCD. This is designed for parallelising the processing across CCDs
+of multi-arm cameras like ULTRACAM and HiPERCAM using
+multiprocessing. To be called <em>after</em> checking that any processing
+is needed.</p>
+<p>Arguments:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">extraction_fn</span> <span class="p">:</span> <span class="n">function</span>
+   <span class="nb">callable</span> <span class="n">to</span> <span class="n">process</span> <span class="n">a</span> <span class="n">single</span> <span class="n">CCD</span><span class="o">.</span> <span class="n">For</span> <span class="n">the</span> <span class="n">signature</span> <span class="n">of</span> <span class="n">this</span> <span class="n">function</span>
+   <span class="n">see</span> <span class="n">the</span> <span class="n">docstring</span> <span class="n">to</span> <span class="n">extractFlux</span> <span class="n">below</span><span class="o">.</span>
+
+<span class="n">cnam</span> <span class="p">:</span> <span class="n">string</span>
+   <span class="n">name</span> <span class="n">of</span> <span class="n">CCD</span><span class="p">,</span> <span class="k">for</span> <span class="n">information</span> <span class="n">purposes</span> <span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">g</span><span class="o">.</span> <span class="s1">'red'</span><span class="p">,</span> <span class="s1">'3'</span><span class="p">,</span> <span class="n">etc</span><span class="p">)</span>
+
+<span class="n">ccds</span> <span class="p">:</span> <span class="n">List</span> <span class="n">of</span> <span class="n">CCDs</span>
+   <span class="n">the</span> <span class="n">CCDs</span> <span class="k">for</span> <span class="n">processing</span> <span class="n">which</span> <span class="n">should</span> <span class="n">have</span> <span class="n">been</span> <span class="n">debiassed</span><span class="p">,</span> <span class="n">flat</span>
+   <span class="n">fielded</span> <span class="ow">and</span> <span class="n">multiplied</span> <span class="n">by</span> <span class="n">the</span> <span class="n">gain</span> <span class="n">to</span> <span class="n">get</span> <span class="n">into</span> <span class="n">electrons</span><span class="o">.</span>
+
+<span class="n">bccds</span> <span class="p">:</span> <span class="n">List</span> <span class="n">of</span> <span class="n">CCDs</span>
+   <span class="n">the</span> <span class="n">CCDs</span> <span class="k">for</span> <span class="n">processing</span> <span class="n">which</span> <span class="n">should</span> <span class="n">just</span> <span class="n">have</span> <span class="n">been</span> <span class="n">debiassed</span>
+
+<span class="n">rccds</span> <span class="p">:</span> <span class="n">List</span> <span class="n">of</span> <span class="n">CCDs</span>
+   <span class="n">unprocessed</span> <span class="n">CCDs</span><span class="p">,</span> <span class="n">one</span><span class="o">-</span><span class="n">to</span><span class="o">-</span><span class="n">one</span> <span class="n">correspondence</span> <span class="k">with</span> <span class="s1">'ccds'</span><span class="p">,</span> <span class="n">used</span>
+   <span class="n">to</span> <span class="n">measure</span> <span class="n">saturation</span>
+
+<span class="n">nframes</span> <span class="p">:</span> <span class="n">List</span> <span class="n">of</span> <span class="n">ints</span>
+   <span class="n">frame</span> <span class="n">numbers</span> <span class="k">for</span> <span class="n">each</span> <span class="n">CCD</span>
+
+<span class="n">read</span> <span class="p">:</span> <span class="n">CCD</span>
+   <span class="n">readnoise</span> <span class="n">frame</span> <span class="n">divided</span> <span class="n">by</span> <span class="n">the</span> <span class="n">flatfield</span>
+
+<span class="n">gain</span> <span class="p">:</span> <span class="n">CCD</span>
+   <span class="n">gain</span> <span class="n">frame</span> <span class="n">dmultiplied</span> <span class="n">by</span> <span class="n">the</span> <span class="n">flatfield</span>
+
+<span class="n">ccdwin</span> <span class="p">:</span> <span class="nb">dict</span>
+   <span class="n">label</span> <span class="n">of</span> <span class="n">the</span> <span class="n">Window</span> <span class="n">enclosing</span> <span class="n">each</span> <span class="n">aperture</span>
+
+<span class="n">rfile</span> <span class="p">:</span> <span class="n">Rfile</span> <span class="nb">object</span>
+   <span class="n">reduction</span> <span class="n">control</span> <span class="n">parameters</span><span class="o">.</span> <span class="n">rfile</span><span class="o">.</span><span class="n">aper</span> <span class="n">used</span> <span class="n">to</span> <span class="n">store</span> <span class="n">the</span> <span class="n">aperture</span>
+   <span class="n">parameters</span><span class="o">.</span>
+
+<span class="n">store</span> <span class="p">:</span> <span class="nb">dict</span>
+   <span class="n">dictionary</span> <span class="n">of</span> <span class="n">results</span>
+</pre></div>
+</div>
+<p>Returns: (cnam, list[res]) where ‘res’ represents a tuple
+of results for each input CCD and contains the following:</p>
+<p>(nframe, store, ccdaper, results, mjdint, mjdfrac, mjdok, expose)</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hipercam.reduction.extractFlux">
+<span class="sig-prename descclassname"><span class="pre">hipercam.reduction.</span></span><span class="sig-name descname"><span class="pre">extractFlux</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">cnam</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ccd</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bccd</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rccd</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">read</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">gain</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">ccdwin</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rfile</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">store</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.reduction.extractFlux" title="Link to this definition">¶</a></dt>
+<dd><p>This extracts the flux of all apertures of a given CCD.</p>
+<p>The steps are (1) aperture resizing, (2) sky background estimation, (3)
+flux extraction. The apertures are assumed to be correctly positioned.</p>
+<p>It returns the results as a dictionary keyed on the aperture label. Each
+entry returns a list:</p>
+<p>[x, ex, y, ey, fwhm, efwhm, beta, ebeta, counts, countse, sky, esky,
+nsky, nrej, flag]</p>
+<p>flag = bitmask. See hipercam.core to see all the options which are
+referred to by name in the code e.g. ALL_OK. The various flags can
+signal that there no sky pixels (NO_SKY), the sky aperture was off
+the edge of the window (SKY_AT_EDGE), etc.</p>
+<p>This code:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="o">&gt;&gt;</span> <span class="n">bset</span> <span class="o">=</span> <span class="n">flag</span> <span class="o">&amp;</span> <span class="n">TARGET_SATURATED</span>
+</pre></div>
+</div>
+<p>determines whether the data saturation flag is set for example.</p>
+<p>Arguments:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">cnam</span> <span class="p">:</span> <span class="n">string</span>
+   <span class="n">CCD</span> <span class="n">identifier</span> <span class="n">label</span>
+
+<span class="n">ccd</span> <span class="p">:</span> <span class="n">CCD</span>
+    <span class="n">the</span> <span class="n">fully</span> <span class="n">processed</span> <span class="n">CCD</span> <span class="p">(</span><span class="n">debiassed</span><span class="p">,</span> <span class="n">dark</span><span class="o">-</span><span class="n">corrected</span><span class="p">,</span> <span class="n">flat</span><span class="o">-</span><span class="n">fielded</span><span class="p">,</span> <span class="n">fringe</span><span class="o">-</span><span class="n">corrected</span><span class="p">)</span>
+
+<span class="n">bccd</span> <span class="p">:</span> <span class="n">CCD</span>
+    <span class="n">debiassed</span><span class="o">-</span><span class="n">only</span> <span class="n">CCD</span><span class="o">.</span> <span class="n">Used</span> <span class="ow">in</span> <span class="n">variance</span> <span class="n">computation</span><span class="o">.</span>
+
+<span class="n">rccd</span> <span class="p">:</span> <span class="n">CCD</span>
+   <span class="n">corresponding</span> <span class="n">raw</span> <span class="n">CCD</span><span class="p">,</span> <span class="n">used</span> <span class="n">to</span> <span class="n">work</span> <span class="n">out</span> <span class="n">whether</span> <span class="n">data</span> <span class="n">are</span>
+   <span class="n">saturated</span> <span class="ow">in</span> <span class="n">target</span> <span class="n">aperture</span><span class="o">.</span>
+
+<span class="n">read</span> <span class="p">:</span> <span class="n">CCD</span>
+    <span class="n">readnoise</span> <span class="n">divided</span> <span class="n">by</span> <span class="n">the</span> <span class="n">flat</span><span class="o">-</span><span class="n">field</span>
+
+<span class="n">gain</span> <span class="p">:</span> <span class="n">CCD</span>
+    <span class="n">gain</span> <span class="n">multiplied</span> <span class="n">by</span> <span class="n">the</span> <span class="n">flat</span> <span class="n">field</span>
+
+<span class="n">ccdwin</span> <span class="p">:</span> <span class="n">dictionary</span> <span class="n">of</span> <span class="n">strings</span>
+    <span class="n">the</span> <span class="n">Window</span> <span class="n">label</span> <span class="n">corresponding</span> <span class="n">to</span> <span class="n">each</span> <span class="n">Aperture</span>
+
+<span class="n">rfile</span> <span class="p">:</span> <span class="n">Rfile</span>
+    <span class="n">reduce</span> <span class="n">file</span> <span class="n">configuration</span> <span class="n">parameters</span>
+
+<span class="n">store</span> <span class="p">:</span> <span class="nb">dict</span> <span class="n">of</span> <span class="n">dicts</span>
+    <span class="n">see</span> <span class="n">moveApers</span> <span class="k">for</span> <span class="n">what</span> <span class="n">this</span> <span class="n">contains</span><span class="o">.</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="hipercam.reduction.LogWriter">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">hipercam.reduction.</span></span><span class="sig-name descname"><span class="pre">LogWriter</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">filename</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">rfile</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">hipercam_version</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">plist</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.reduction.LogWriter" title="Link to this definition">¶</a></dt>
+<dd><p>Context manager to handle opening logfiles, writing headers to logfiles
+and safe exit.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hipercam.reduction.LogWriter.rfile">
+<span class="sig-name descname"><span class="pre">rfile</span></span><a class="headerlink" href="#hipercam.reduction.LogWriter.rfile" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hipercam.reduction.LogWriter.filename">
+<span class="sig-name descname"><span class="pre">filename</span></span><a class="headerlink" href="#hipercam.reduction.LogWriter.filename" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hipercam.reduction.LogWriter.hipercam_version">
+<span class="sig-name descname"><span class="pre">hipercam_version</span></span><a class="headerlink" href="#hipercam.reduction.LogWriter.hipercam_version" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hipercam.reduction.LogWriter.plist">
+<span class="sig-name descname"><span class="pre">plist</span></span><a class="headerlink" href="#hipercam.reduction.LogWriter.plist" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hipercam.reduction.LogWriter.toffset">
+<span class="sig-name descname"><span class="pre">toffset</span></span><a class="headerlink" href="#hipercam.reduction.LogWriter.toffset" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hipercam.reduction.LogWriter.__enter__">
+<span class="sig-name descname"><span class="pre">__enter__</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.reduction.LogWriter.__enter__" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hipercam.reduction.LogWriter.__exit__">
+<span class="sig-name descname"><span class="pre">__exit__</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.reduction.LogWriter.__exit__" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hipercam.reduction.LogWriter.write_results">
+<span class="sig-name descname"><span class="pre">write_results</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">results</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.reduction.LogWriter.write_results" title="Link to this definition">¶</a></dt>
+<dd><p>Append results to open logfile.</p>
+<p>Arguments:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">results</span> <span class="p">:</span> <span class="nb">list</span> <span class="n">of</span> <span class="mi">2</span><span class="o">-</span><span class="n">element</span> <span class="n">tuples</span><span class="o">.</span>
+   <span class="n">each</span> <span class="nb">tuple</span> <span class="ow">is</span> <span class="n">composed</span> <span class="n">of</span> <span class="p">(</span><span class="n">cnam</span><span class="p">,</span> <span class="nb">list</span><span class="p">)</span> <span class="n">where</span> <span class="n">cnam</span> <span class="ow">is</span> <span class="n">a</span> <span class="n">CCD</span> <span class="n">label</span>
+   <span class="ow">and</span> <span class="nb">list</span> <span class="ow">is</span> <span class="n">a</span> <span class="nb">list</span> <span class="n">of</span> <span class="mi">8</span><span class="o">-</span><span class="n">element</span> <span class="n">tuples</span> <span class="n">each</span> <span class="n">of</span> <span class="n">which</span> <span class="ow">is</span> <span class="n">composed</span>
+   <span class="n">of</span> <span class="p">(</span><span class="n">nframe</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">ccdaper</span><span class="p">,</span> <span class="n">results</span><span class="p">,</span> <span class="n">mjdint</span><span class="p">,</span> <span class="n">mjdfrac</span><span class="p">,</span> <span class="n">mjdok</span><span class="p">,</span> <span class="n">expose</span><span class="p">)</span>
+   <span class="n">storing</span> <span class="nb">all</span> <span class="n">the</span> <span class="n">relevant</span> <span class="n">data</span> <span class="k">for</span> <span class="n">the</span> <span class="n">CCD</span> <span class="o">/</span> <span class="n">exposure</span> <span class="ow">in</span> <span class="n">question</span><span class="o">.</span>
+</pre></div>
+</div>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hipercam.reduction.LogWriter.write_header">
+<span class="sig-name descname"><span class="pre">write_header</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hipercam.reduction.LogWriter.write_header" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+</section>
+</section>
+
+
+            <div class="clearer"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sphinxsidebar" role="navigation" aria-label="Main">
+        <div class="sphinxsidebarwrapper"><h3>Table of Contents</h3>
+<p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../../news.html">HiPERCAM pipeline news</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../observers.html">Observer’s guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../commands.html">HiPERCAM commands</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../api/api.html">The API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../installation.html">Getting the software</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../files.html">Useful files</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../plugins.html">Writing an instrument plugin</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../api/bugs.html">Reporting problems</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../makingmovies.html">Making HiPERCAM movies</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../phaseII.html">HiPERCAM Phase II</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../../index.html">API Reference</a><ul class="current">
+<li class="toctree-l2 current"><a class="reference internal" href="../index.html">hipercam</a><ul class="current">
+<li class="toctree-l3"><a class="reference internal" href="../aperture/index.html">hipercam.aperture</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../ccd/index.html">hipercam.ccd</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../cline/index.html">hipercam.cline</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../core/index.html">hipercam.core</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../defect/index.html">hipercam.defect</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../extraction/index.html">hipercam.extraction</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../fitting/index.html">hipercam.fitting</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../fringe/index.html">hipercam.fringe</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../group/index.html">hipercam.group</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../hcam/index.html">hipercam.hcam</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../header/index.html">hipercam.header</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../hlog/index.html">hipercam.hlog</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../instruments/index.html">hipercam.instruments</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../mpl/index.html">hipercam.mpl</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../psf_reduction/index.html">hipercam.psf_reduction</a></li>
+<li class="toctree-l3 current"><a class="current reference internal" href="#">hipercam.reduction</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../scripts/index.html">hipercam.scripts</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../spooler/index.html">hipercam.spooler</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../support/index.html">hipercam.support</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../target/index.html">hipercam.target</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../tests/index.html">hipercam.tests</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../ucam/index.html">hipercam.ucam</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../utils/index.html">hipercam.utils</a></li>
+<li class="toctree-l3"><a class="reference internal" href="../window/index.html">hipercam.window</a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+  <div>
+    <h4>Previous topic</h4>
+    <p class="topless"><a href="../psf_reduction/index.html"
+                          title="previous chapter">hipercam.psf_reduction</a></p>
+  </div>
+  <div>
+    <h4>Next topic</h4>
+    <p class="topless"><a href="../scripts/index.html"
+                          title="next chapter">hipercam.scripts</a></p>
+  </div>
+  <div role="note" aria-label="source link">
+    <h3>This Page</h3>
+    <ul class="this-page-menu">
+      <li><a href="../../../_sources/autoapi/hipercam/reduction/index.rst.txt"
+            rel="nofollow">Show Source</a></li>
+    </ul>
+   </div>
+<form action="../../../search.html" method="get">
+  <input type="text" name="q" placeholder="Search" />
+  <input type="hidden" name="check_keywords" value="yes" />
+  <input type="hidden" name="area" value="default" />
+</form>
+        </div>
+      </div>
+      <div class="clearer"></div>
+    </div>
+<footer class="footer">
+  <p class="pull-right">
+    <a href="../../../_sources/autoapi/hipercam/reduction/index.rst.txt"
+       rel="nofollow">Page Source</a> &nbsp;
+    <a href="#">Back to Top</a></p>
+  <p>
+    &copy; Copyright 2017, T.R. Marsh.<br/>
+    Created using <a href="http://www.sphinx-doc.org/en/stable/">Sphinx</a> 9.1.1. &nbsp;
+  </p>
+</footer>
+  </body>
+</html>

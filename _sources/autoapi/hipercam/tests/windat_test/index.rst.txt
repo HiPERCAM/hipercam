@@ -1,0 +1,162 @@
+hipercam.tests.windat_test
+==========================
+
+.. py:module:: hipercam.tests.windat_test
+
+.. autoapi-nested-parse::
+
+   Tests of almost every Window method and attribute. If any of these fail,
+   something is badly wrong.
+
+   ..
+       !! processed by numpydoc !!
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   hipercam.tests.windat_test.win1
+   hipercam.tests.windat_test.wind1
+   hipercam.tests.windat_test.wind3
+   hipercam.tests.windat_test.test_windat_size
+   hipercam.tests.windat_test.test_windat_win
+   hipercam.tests.windat_test.test_windat_set_const
+   hipercam.tests.windat_test.test_windat_copy
+   hipercam.tests.windat_test.test_windat_nx_ny
+   hipercam.tests.windat_test.test_windat_add_noise
+   hipercam.tests.windat_test.test_windat_whdu
+   hipercam.tests.windat_test.test_windat_rhdu
+   hipercam.tests.windat_test.test_windat_min
+   hipercam.tests.windat_test.test_windat_max
+   hipercam.tests.windat_test.test_windat_mean
+   hipercam.tests.windat_test.test_windat_std
+   hipercam.tests.windat_test.test_windat_percentile
+   hipercam.tests.windat_test.test_windat_arithmetic
+   hipercam.tests.windat_test.test_windat_reflected
+
+
+Module Contents
+---------------
+
+.. py:function:: win1()
+
+.. py:function:: wind1(win1)
+
+.. py:function:: wind3(wind1)
+
+   
+   A Window deliberately incompatible with wind1.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: test_windat_size(win1, wind1)
+
+.. py:function:: test_windat_win(win1, wind1)
+
+.. py:function:: test_windat_set_const(wind3)
+
+.. py:function:: test_windat_copy(wind1)
+
+.. py:function:: test_windat_nx_ny(win1, wind1)
+
+.. py:function:: test_windat_add_noise()
+
+   
+   Rather crude test this, but it should pick up disasters
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: test_windat_whdu(wind1)
+
+.. py:function:: test_windat_rhdu(wind1)
+
+.. py:function:: test_windat_min(wind3)
+
+.. py:function:: test_windat_max(wind3)
+
+.. py:function:: test_windat_mean(wind3)
+
+.. py:function:: test_windat_std()
+
+.. py:function:: test_windat_percentile()
+
+.. py:function:: test_windat_arithmetic(wind3, op, start, const, with_const, with_self)
+
+   
+   Window op constant, then Window op Window.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: test_windat_reflected(wind3, op, start, const, expected)
+
+   
+   constant op Window.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+

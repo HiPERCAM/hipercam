@@ -1,0 +1,32 @@
+hipercam.tests.header_test
+==========================
+
+.. py:module:: hipercam.tests.header_test
+
+.. autoapi-nested-parse::
+
+   Tests of the Header class.
+
+   ..
+       !! processed by numpydoc !!
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   hipercam.tests.header_test.head
+   hipercam.tests.header_test.test_getitem
+   hipercam.tests.header_test.test_del
+
+
+Module Contents
+---------------
+
+.. py:function:: head()
+
+.. py:function:: test_getitem(head)
+
+.. py:function:: test_del(head)
+

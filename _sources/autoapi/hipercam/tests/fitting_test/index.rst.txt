@@ -1,0 +1,80 @@
+hipercam.tests.fitting_test
+===========================
+
+.. py:module:: hipercam.tests.fitting_test
+
+.. autoapi-nested-parse::
+
+   Tests of Gaussian and Moffat profile evaluation and fitting.
+
+   ..
+       !! processed by numpydoc !!
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   hipercam.tests.fitting_test.analytic_profile
+   hipercam.tests.fitting_test.test_profile_evaluation
+   hipercam.tests.fitting_test.make_window
+   hipercam.tests.fitting_test.test_residual_jacobian_matches_finite_differences
+   hipercam.tests.fitting_test.test_combfit_recovers_synthetic_profile
+   hipercam.tests.fitting_test.test_combfit_recovers_binned_subpixel_profile
+   hipercam.tests.fitting_test.test_combfit_constrains_fwhm_at_minimum
+   hipercam.tests.fitting_test.test_combfit_constrains_beta_at_maximum
+   hipercam.tests.fitting_test.test_combfit_rejects_outlier_and_recovers_profile
+   hipercam.tests.fitting_test.test_combfit_rejects_initial_fwhm_below_minimum
+   hipercam.tests.fitting_test.test_combfit_rejects_initial_beta_above_maximum
+   hipercam.tests.fitting_test.test_combfit_rejects_unknown_method
+
+
+Module Contents
+---------------
+
+.. py:function:: analytic_profile(method, x, y, sky, height, xcen, ycen, fwhm, beta=2.5)
+
+   
+   Evaluate the profiles independently of the compiled fitting functions.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: test_profile_evaluation(method, xbin, ybin, ndiv)
+
+.. py:function:: make_window(method, sky=12.0)
+
+.. py:function:: test_residual_jacobian_matches_finite_differences(method, mode, ndiv)
+
+.. py:function:: test_combfit_recovers_synthetic_profile(method, fit_sky, fixed_fwhm, fixed_beta)
+
+.. py:function:: test_combfit_recovers_binned_subpixel_profile(method)
+
+.. py:function:: test_combfit_constrains_fwhm_at_minimum(method)
+
+.. py:function:: test_combfit_constrains_beta_at_maximum()
+
+.. py:function:: test_combfit_rejects_outlier_and_recovers_profile(method)
+
+.. py:function:: test_combfit_rejects_initial_fwhm_below_minimum(method)
+
+.. py:function:: test_combfit_rejects_initial_beta_above_maximum()
+
+.. py:function:: test_combfit_rejects_unknown_method()
+

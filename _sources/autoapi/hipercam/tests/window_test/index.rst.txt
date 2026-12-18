@@ -1,0 +1,128 @@
+hipercam.tests.window_test
+==========================
+
+.. py:module:: hipercam.tests.window_test
+
+.. autoapi-nested-parse::
+
+   Tests of every Winhead method and attribute. If any of these fail,
+   something is badly wrong.
+
+   ..
+       !! processed by numpydoc !!
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   hipercam.tests.window_test.PARAMS
+   hipercam.tests.window_test.URX
+   hipercam.tests.window_test.URY
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   hipercam.tests.window_test.win
+   hipercam.tests.window_test.test_window_attribute
+   hipercam.tests.window_test.test_window_clash
+   hipercam.tests.window_test.test_window_urx
+   hipercam.tests.window_test.test_window_ury
+   hipercam.tests.window_test.test_window_extent
+   hipercam.tests.window_test._enlarged
+   hipercam.tests.window_test._shifted
+   hipercam.tests.window_test.test_window_inside
+   hipercam.tests.window_test.test_window_outside
+   hipercam.tests.window_test.test_window_xy
+   hipercam.tests.window_test.test_window_matches
+   hipercam.tests.window_test.test_window_copy_eq
+   hipercam.tests.window_test.test_window_ne
+
+
+Module Contents
+---------------
+
+.. py:data:: PARAMS
+
+.. py:function:: win()
+
+.. py:function:: test_window_attribute(win, attr)
+
+.. py:function:: test_window_clash(win)
+
+.. py:data:: URX
+   :value: 102
+
+
+.. py:data:: URY
+   :value: 403
+
+
+.. py:function:: test_window_urx(win)
+
+.. py:function:: test_window_ury(win)
+
+.. py:function:: test_window_extent(win)
+
+.. py:function:: _enlarged(win)
+
+   
+   Copy of win grown by one binned pixel on every side.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: _shifted(win)
+
+   
+   Copy of win moved clear of it in X.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: test_window_inside(win)
+
+.. py:function:: test_window_outside(win)
+
+.. py:function:: test_window_xy()
+
+.. py:function:: test_window_matches(win)
+
+.. py:function:: test_window_copy_eq(win)
+
+.. py:function:: test_window_ne(win)
+

@@ -1,0 +1,61 @@
+hipercam.tests.ccd_test
+=======================
+
+.. py:module:: hipercam.tests.ccd_test
+
+.. autoapi-nested-parse::
+
+   Tests of CCD methods and attributes.
+
+   ..
+       !! processed by numpydoc !!
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   hipercam.tests.ccd_test.LEVEL1
+   hipercam.tests.ccd_test.LEVEL3
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   hipercam.tests.ccd_test.ccd
+   hipercam.tests.ccd_test.test_ccd_copy
+   hipercam.tests.ccd_test.test_ccd_iadd
+   hipercam.tests.ccd_test.test_ccd_isub
+   hipercam.tests.ccd_test.test_ccd_imul
+   hipercam.tests.ccd_test.test_ccd_idiv
+   hipercam.tests.ccd_test.test_ccd_add
+
+
+Module Contents
+---------------
+
+.. py:data:: LEVEL1
+   :value: 10.0
+
+
+.. py:data:: LEVEL3
+   :value: 20.0
+
+
+.. py:function:: ccd()
+
+.. py:function:: test_ccd_copy(ccd, copier)
+
+.. py:function:: test_ccd_iadd(ccd)
+
+.. py:function:: test_ccd_isub(ccd)
+
+.. py:function:: test_ccd_imul(ccd)
+
+.. py:function:: test_ccd_idiv(ccd)
+
+.. py:function:: test_ccd_add(ccd)
+

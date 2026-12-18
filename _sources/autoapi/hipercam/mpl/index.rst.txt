@@ -1,0 +1,1087 @@
+hipercam.mpl
+============
+
+.. py:module:: hipercam.mpl
+
+.. autoapi-nested-parse::
+
+   matplotlib plotting functions.
+
+   ..
+       !! processed by numpydoc !!
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   hipercam.mpl.PGPLOT_COLOURS
+   hipercam.mpl.SCALE_FACTOR
+   hipercam.mpl.Params
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   hipercam.mpl.AnimationManager
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   hipercam.mpl.rgb
+   hipercam.mpl.ctrans
+   hipercam.mpl.pWin
+   hipercam.mpl.pWind
+   hipercam.mpl.pCcd
+   hipercam.mpl.pAper
+   hipercam.mpl.pCcdAper
+   hipercam.mpl.pDefect
+   hipercam.mpl.pCcdDefect
+   hipercam.mpl.pFringePair
+   hipercam.mpl.pCcdFringePair
+   hipercam.mpl.get_scale_limits
+   hipercam.mpl.get_window_position
+   hipercam.mpl.set_window_position
+   hipercam.mpl.store_window
+   hipercam.mpl.create_figure
+   hipercam.mpl.plot_frame
+   hipercam.mpl.setup_plot
+   hipercam.mpl.show_or_save
+
+
+Module Contents
+---------------
+
+.. py:data:: PGPLOT_COLOURS
+
+.. py:function:: rgb(cname)
+
+   
+   Returns the RGB tuple for the colour 'cname'.
+
+   'cname' can be one of the names in PGPLOT_COLOURS, which take precedence,
+   or any colour that matplotlib understands, e.g. 'tab:blue' or '#ff8800'.
+
+   Raises a ValueError if cname is not recognised.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: ctrans(cname)
+
+   
+   Checks a colour name read from a reduce file.
+
+   Returns None if cname is '!' (meaning no colour), cname itself if it is
+   a valid colour (see `rgb`), and otherwise warns and returns 'black'.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:data:: SCALE_FACTOR
+
+.. py:data:: Params
+
+.. py:function:: pWin(ax, win, label='', animated=False, artists=None)
+
+   
+   Plots boundary of a :class:`Winhead` as a line and optionally
+   labels it.
+
+   Arguments::
+
+      ax : :class:`matplotlib.axes.Axes`
+          the Axes to plot to.
+
+      win : :class:`Winhead`
+          the :class:`Winhead` to plot
+
+      label : str
+          label to attach to the Winhead.
+
+      animated : bool
+          whether any artists created or updated are animated (had
+          better be in the update case)
+
+      artists : None | list(Artist)
+          If not None, should be a saved version of a list of
+          returned from a previous call to this routine with
+          animated=True. In this case they are updated rather
+          than re-created.
+
+   Returns with a list of created / updated artists.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: pWind(ax, wind, vmin, vmax, label='', cmap='Greys', animated=False, artists=None)
+
+   
+   Plots :class:`Window` as an image with a line border.
+
+   Arguments::
+
+      ax : :class:`matplotlib.axes.Axes`
+          the Axes to plot to.
+
+      wind : Window
+          the :class:`Window` to plot
+
+      vmin : float
+          image value at minimum intensity
+
+      vmax : float
+          image value at maximum intensity
+
+      label : str
+          label to attach to the Window
+
+      animated : bool
+          whether any artists created or updated are animated (had
+          better be in the update case)
+
+      artists : None | list(Artist)
+          If not None, should be a saved version of a list of
+          returned from a previous call to this routine with
+          animated=True. In this case they are updated rather
+          than re-created. NB the border is assumed fixed and
+          not updated, i.e. only the image is updated for new
+          data and scaling.
+
+   Returns with a list of created / updated artists.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: pCcd(ax, ccd, vmin=None, vmax=None, cmap='Greys', tlabel='', xlabel='X', ylabel='Y', animated=False, artists=None)
+
+   
+   Plots :class:`CCD` as a set of :class:`Window` objects correctly
+   positioned with respect to each other.
+
+   Arguments::
+
+      ax : :class:`matplotlib.axes.Axes`
+          the Axes to plot to.
+
+      ccd : CCD
+          the :class:`CCD` to plot
+
+      vmin : float | None
+          image value at minimum intensity
+
+      vmax : float | None
+          image value at maximum intensity
+
+      cmap : str
+          the name of the matplotlib colormap to use
+
+      tlabel : str
+          label to use for top of plot
+
+      xlabel : str
+          label for X axis
+
+      ylabel : str
+          label for Y axis
+
+      animated : bool
+          whether any artists created or updated are animated (had
+          better be in the update case)
+
+      artists : None | dict
+          If not None, should be a saved version of the dict of
+          returned from a previous call to this routine with
+          animated=True. In this case they are updated rather
+          than re-created.
+
+   Returns: a dictionary, the values of which are all artists or lists of artists:
+   - <wnam>:  the artists for Windows with name <wnam>, returned from pWind
+   - "border" : the artist for the CCD border
+   - "labels" : list of artists for the title and axis labels
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: pAper(ax, aper, label='', ccdAper=None, animated=False, artists=None)
+
+   
+   Plots an :class:`Aperture` object, returning a list of the artists
+   created or updated.
+
+   Arguments::
+
+      ax : :class:`matplotlib.axes.Axes`
+          the Axes to plot to.
+
+      aper : Aperture
+          the :class:`Aperture` to plot
+
+      label : str
+          a string label to add
+
+      ccdAper : CcdAper
+          needed if plotting multiple apertures with links
+
+      animated : bool
+          whether to animate the artist (when creating). This allows later updating
+          on the fly using the next argument.
+
+      artists : None | list(artist)
+          If not None, this should be the artists returned from a
+          previous call to this routine with animated=True. Then the
+          objects will be updated rather than created from scratch.
+          NB This assumes that the basic structure, i.e. masks, extra
+          apertures and links is unchanged, and only updates sizes and
+          positions
+
+   Returns a list containing references to all the artists created
+   when plotting the Aperture in case of a later need to delete them,
+   or to update them by passing back into this routine. Since an Aperture
+   can feature masks, extras and links, the list can be quite a long one.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: pCcdAper(ax, ccdAper, animated=False, artists=None)
+
+   
+   Plots a :class:`CcdAper` object, returning references to the plot
+   objects.
+
+   Arguments::
+
+      ax : :class:`matplotlib.axes.Axes`
+          the Axes to plot to.
+
+      ccdAper : CcdAper
+          the :class:`CcdAper` to plot
+
+      animated : bool
+          whether any artists created or updated are animated (had
+          better be in the update case)
+
+      artists : None | dict
+          If not None, should be a saved version of the dict of
+          returned from a previous call to this routine with
+          animated=True. In this case they are updated rather
+          than re-created.
+
+   Returns a dict keyed on the same keys as ccdAper but containing
+   the artists used to plot each Aperture. This can be used to delete
+   or update them if need be.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: pDefect(ax, dfct, animated=False, artists=None)
+
+   
+   Plots a :class:`Defect` object, returning a list of
+   the artists created.
+
+   Arguments::
+
+      ax : :class:`matplotlib.axes.Axes`
+          the Axes to plot to.
+
+      dfct : Defect
+          the :class:`Defect` to plot
+
+      animated : bool
+          whether to animate the artist (when creating). This allows later updating
+          on the fly using the next argument.
+
+      artists : None | list(artist)
+          If not None, this should be the artists returned from a
+          previous call to this routine with animated=True. Then the
+          objects will be updated rather than created from scratch.
+
+   Returns a reference to the list of artists created in case of a
+   later need to delete or update them.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: pCcdDefect(ax, ccdDefect, animated=False, artists=None)
+
+   
+   Plots a :class:`CcdDefect` object, returning references to the
+   artists.
+
+   Arguments::
+
+      ax : :class:`matplotlib.axes.Axes`
+          the Axes to plot to.
+
+      ccdDefect : CcdDefect
+          the :class:`CcdDefect` to plot
+
+      animated : bool
+          whether any artists created or updated are animated (had
+          better be in the update case)
+
+      artists : None | dict
+          If not None, should be a saved version of the dict of
+          returned from a previous call to this routine with
+          animated=True. In this case they are updated rather
+          than re-created.
+
+   Returns a dict keyed on the same keys as ccdDefect with values
+   storing the artists for each Defect. This can be used to delete
+   or update them (if animated) if need be.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: pFringePair(ax, fpair)
+
+   
+   Plots a :class:`FringePair` object, returning
+   a list of artists created.
+
+   Arguments::
+
+      ax : :class:`matplotlib.axes.Axes`
+          the Axes to plot to.
+
+      fpair : FringePair
+          the :class:`FringePair` to plot
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: pCcdFringePair(ax, ccdFringePair)
+
+   
+   Plots a :class:`CcdFringePair` object, returning references to the plot
+   objects.
+
+   Arguments::
+
+      ax : :class:`matplotlib.axes.Axes`
+          the Axes to plot to.
+
+      ccdFringePair : CcdFringePair
+          the :class:`CcdFringePair` to plot
+
+   Returns a Group keyed on the same keys as ccdFringePair but
+   containing tuples of the plot objects used to plot each
+   Defect. This can be used to delete them if need be.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: get_scale_limits(ccd, mode, limits, region=None)
+
+   
+   Returns the intensity limits for a CCD based on the given mode.
+
+   Arguments::
+       ccd : :class:`CCD`
+           The CCD to compute intensity limits for.
+
+       mode : str
+           How to set the intensity scale for the images:
+               'a' for automatic min/max range
+               'd' for direct values (set using `limits`)
+               'p' for percentiles (set using `limits`)
+
+       limits : tuple[float, float] | None
+           Lower and upper limits for the intensity scaling:
+               If mode='d' these are the lower and upper intensity limits
+               If mode='p' these are the lower and upper percentiles
+               If mode='a' this argument is ignored
+           If None, default values are used:
+               (0.0, 1000.0) if mode='d'
+               (5.0, 95.0) if mode='p'
+
+       region : tuple[int, int, int, int] | None
+           The region to consider for computing intensity limits,
+           values are (xmin, xmax, ymin, ymax).
+           Only used if mode is 'p'. If None, the entire CCD is considered.
+
+   Returns::
+       vmin, vmax : tuple[float, float]
+           The computed minimum and maximum intensity limits.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: get_window_position(fig)
+
+   
+   Extracts the position of an open figure window.
+
+   Returns [xpos, ypos] in screen pixels, or None if the backend is not one
+   we know how to query (e.g. the macOS backend).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: set_window_position(fig, xpos, ypos)
+
+   
+   Sets the position of the figure window.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: store_window(fig, command, args, prefix='im')
+
+   
+   Store the figure size and position in the Cline file for a script.
+
+   This is to replicate the PGPLOT behaviour of keeping the windows open
+   after a script has finished. We can't do that without a long-lasting server,
+   but this allows you to position the window and have it reopen in the same
+   position when the script is restarted.
+
+   Arguments::
+
+       fig : matplotlib.figure.Figure
+           The figure to store the size and position for.
+
+       command : str
+           The command to store the window size and position for.
+           This is sent directly to Cline, so should be the name of the script
+           that is calling this function.
+
+       args : list[str]
+           The arguments to the script command, which will be stored in the Cline file.
+           See `trm.cline.script_args()` for details.
+
+       prefix : str
+           The prefix to use for the parameter names in the Cline file.
+           Parameters will be stored as:
+               {prefix}width, {prefix}height, {prefix}xpos, {prefix}ypos
+           Default is "im", so the parameters will be:
+               "imwidth", "imheight", "imxpos", "imypos"
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: create_figure(cnams: list[str], ncols: int, region: tuple[int, int, int, int] | None = None, title: str | None = None, figsize: tuple[float, float] | None = None, position: tuple[int, int] | None = None)
+
+   
+   Sets up the figure and axes for plotting an MCCD.
+
+   This is separate from plot_frame because for an animation,
+   the figure and axes are set up once and then reused.
+
+   Arguments::
+
+       cnams : list[str]
+           The names of the CCDs to create axes for.
+
+       ncols : int
+           The number of columns in the grid of subplots
+
+       region : tuple[int, int, int, int] | None
+           The region to plot, values are (xmin, xmax, ymin, ymax)
+           If None, the entire CCD is displayed.
+
+       title : str
+           The title of the figure, used for the window title.
+
+       figsize : tuple[float, float] | None
+           The width and height of the figure, in inches.
+           If None, the default size is used.
+
+       position : tuple[int, int] | None
+           The position of the figure window on the screen, in pixels.
+           If None, the default position is used.
+
+   Returns::
+       fig: matplotlib.figure.Figure
+           The figure object.
+
+       axs: dict[str, matplotlib.axes.Axes]
+           A dictionary of the Axes objects, one per CCD, labeled by their names.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: plot_frame(mccd: hipercam.ccd.MCCD, cnams: str | list[str] = '0', ncols: int = 3, defects: dict[str, hipercam.defect.CcdDefect] | None = None, msub: bool = False, cmap: str = 'Greys', iset: str = 'p', ilim: tuple[float, float] | None = None, region: tuple[int, int, int, int] | None = None, title: str | None = None, figsize: tuple[float, float] | None = None, position: tuple[int, int] | None = None) -> tuple[matplotlib.pyplot.Figure, dict[str, matplotlib.pyplot.Axes]]
+
+   
+   Creates a plot of an :class:`Mccd` object.
+
+   Each CCD is added to a subplot in a grid.
+
+   Arguments::
+
+       mccd : :class:`MCCD`
+           The MCCD to plot
+
+       cnams : str | list[str]
+           The name(s) of the CCDs to plot.
+           If "0" then all CCDs in the MCCD are plotted.
+
+       ncols : int
+           The number of columns in the grid of subplots
+
+       defects: dict[str, :class:`CcdDefect`] or None
+           groups of defects to plot on each CCD
+           keys should be cnams
+
+       msub : bool
+           Whether to subtract the median from each window before plotting
+
+       cmap : str
+           The name of the colormap to use for the images
+
+       iset : str
+           How to set the intensity scale for the images:
+               'a' for automatic min/max range
+               'd' for direct values (set using `ilim`)
+               'p' for percentiles (set using `ilim`)
+           See :func:`get_scale_limits` for details.
+
+       ilim : tuple[float, float] | None
+           Lower and upper limits for the intensity scaling:
+               If iset='d' these are the lower and upper intensity limits
+               If iset='p' these are the lower and upper percentiles
+               If iset='a' this argument is ignored
+           See :func:`get_scale_limits` for details.
+
+       region : tuple[int, int, int, int] | None
+           The region to plot, values are (xmin, xmax, ymin, ymax)
+           If None, the entire CCD is displayed.
+           If iset='p', only this region is used to compute the percentiles for
+           intensity scaling.
+
+       title : str | None
+           The title of the figure, used for the window title.
+
+       figsize : tuple[float, float] | None
+           The width and height of the figure, in inches.
+           If None, the default size is used.
+
+       position : tuple[int, int] | None
+           The position of the figure window on the screen, in pixels.
+           If None, the default position is used.
+
+   Returns:
+       fig : :class:`matplotlib.figure.Figure`
+           The Figure object.
+
+       axs : dict[str, :class:`matplotlib.axes.Axes`]
+           A dictionary mapping CCD names to their corresponding Axes objects.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:class:: AnimationManager(fig)
+
+   Bases: :py:obj:`abc.ABC`
+
+
+   
+   Abstract class to manage an animated matplotlib plot.
+
+   Basic design comes from the example in the matplotlib documentation:
+   https://matplotlib.org/stable/users/explain/animations/blitting.html
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+   .. py:attribute:: fig
+
+
+   .. py:attribute:: artists
+
+
+   .. py:attribute:: _bg
+      :value: None
+
+
+
+   .. py:method:: draw_artists()
+      :abstractmethod:
+
+
+      
+      Draw all of the animated axes and artists.
+
+      Must be implemented by subclasses to draw the specific artists
+      using `self.fig.draw_artist()`.
+
+      Note that includes the axes themselves, which are not automatically updated
+      when created with `animated=True`.
+      So you need to call `self.fig.draw_artist(ax)` for each axes you want to draw,
+      in addition to any other artists.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      ..
+          !! processed by numpydoc !!
+
+
+   .. py:method:: on_draw(event)
+
+      
+      Callback to register with 'draw_event'.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      ..
+          !! processed by numpydoc !!
+
+
+   .. py:method:: refresh(redraw=False)
+
+      
+      Redraws the animated artists.
+
+      Safe to call repeatedly to keep the window responsive even if the data has
+      not changed (with `redraw=False`).
+      If the data has changed (i.e. in `update()`), then call with `redraw=True`.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      ..
+          !! processed by numpydoc !!
+
+
+   .. py:method:: update(*args, **kwargs)
+      :abstractmethod:
+
+
+      
+      Create or update the animated artists.
+
+      Must be implemented by subclasses to update the data of the artists.
+
+      Normal usage is to create the artists if they do not exist yet,
+      and store references to them in the instance (e.g. in a dict or list called
+      `self.artists`), and then on subsequent calls update the data of the artists
+      using `set_data()` or similar methods.
+
+      After updating the data, you should call `self.refresh(redraw=True)`
+      to redraw the image artists.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      ..
+          !! processed by numpydoc !!
+
+
+   .. py:method:: show()
+
+      
+      Show the figure.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      ..
+          !! processed by numpydoc !!
+
+
+   .. py:property:: is_open
+
+      
+      Check if the figure is still open.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      ..
+          !! processed by numpydoc !!
+
+
+.. py:function:: setup_plot(fig, disable_shortcuts=True)
+
+   
+   Set up the plot for interactive use.
+
+   These are various tweaks to make interactive plotting more user-friendly.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: show_or_save(fig, plotfile=None, **kwargs)
+
+   
+   Display a figure interactively, or save it to a file.
+
+   This used by scripts with a ``plotfile`` parameter.
+
+   Arguments::
+
+       fig : matplotlib.figure.Figure
+           The figure to display or save.
+
+       plotfile : str | None
+           Name of the file to save the plot to, e.g. 'plot.pdf' or 'plot.png';
+           the format is set by the extension. None to display the plot
+           interactively instead.
+
+       kwargs :
+           Passed to :meth:`matplotlib.figure.Figure.savefig` when saving,
+           e.g. ``dpi``.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+

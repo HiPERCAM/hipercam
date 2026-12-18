@@ -1,0 +1,573 @@
+hipercam.reduction
+==================
+
+.. py:module:: hipercam.reduction
+
+.. autoapi-nested-parse::
+
+   This contains code used in common by the script reduce.py
+
+   ..
+       !! processed by numpydoc !!
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   hipercam.reduction.NaN
+   hipercam.reduction.LEGACY_GENERAL_KEYS
+
+
+Classes
+-------
+
+.. autoapisummary::
+
+   hipercam.reduction.Rfile
+   hipercam.reduction.ProcessCCDs
+   hipercam.reduction.LogWriter
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   hipercam.reduction.toBool
+   hipercam.reduction.initial_checks
+   hipercam.reduction.moveApers
+   hipercam.reduction.ccdproc
+   hipercam.reduction.extractFlux
+
+
+Module Contents
+---------------
+
+.. py:data:: NaN
+
+.. py:data:: LEGACY_GENERAL_KEYS
+   :value: ('ldevice', 'lwidth', 'lheight', 'idevice', 'iwidth', 'iheight', 'psfdevice')
+
+
+.. py:function:: toBool(rfile, section, param)
+
+   
+   Converts yes / no / true / false string responses into boolean
+   True / False. This is used a few times in the code to read a
+   reduce file.
+
+   Arguments::
+
+      rfile : Rfile
+        the reduce file, an Odict of Odicts
+
+     section : str
+        the section name
+
+     param : str
+        the parameter
+
+   Returns nothing; rfile modified on exit. A ValueError is
+   raised if the initial value is neither 'yes', 'no', 'true'
+   of 'false' (case-independent)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:class:: Rfile
+
+   Bases: :py:obj:`collections.OrderedDict`
+
+
+   
+   Class to read and interpret reduce setup files. Similar to
+   configparser but a bit freer. Basically reads lots of lines like
+   'ncpu = 1' with sections defined by lines like '[general]'.
+
+   The script genred writes out such files.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+   .. py:method:: read(filename, readcal=True)
+      :classmethod:
+
+
+      
+      Builds an Rfile from a reduce file. A few checks for viability are
+      applied.
+
+      readcal -- can be used to turn off default reading of
+                 calibration data (e.g. see genred)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      ..
+          !! processed by numpydoc !!
+
+
+   .. py:method:: crop(mccd)
+
+      
+      This uses a template file 'mccd' to try to get the calibration
+      files into the same format.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      ..
+          !! processed by numpydoc !!
+
+
+.. py:function:: initial_checks(mccd, rfile)
+
+   
+   Perform sanity checks of aperture settings, and process calibrations
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:class:: ProcessCCDs(rfile, read, gain, ccdproc, pool)
+
+   
+   Function object replacing old "process_ccds" function. It
+   handles some of the persistent objects & arguemts required by
+   that routine more gracefully.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+   .. py:attribute:: rfile
+
+
+   .. py:attribute:: read
+
+
+   .. py:attribute:: gain
+
+
+   .. py:attribute:: ccdproc
+
+
+   .. py:attribute:: pool
+
+
+   .. py:attribute:: mwins
+
+
+   .. py:attribute:: store
+
+
+   .. py:method:: __call__(pccds, bccds, mccds, nframes)
+
+      
+      Carries out the multi-processing reduction of a set of frames
+
+      Arguments::
+
+         pccds : list of MCCDs
+            processed frames (debiassed, flat-fielded). The idea is
+            to read in a few frames before sending them off to
+            parallel processing in order to reduce the overheads
+            that are incurred by processing each frame as it comes
+            in (old method). All frames should have an identical set
+            of CCDs in them.
+
+         bccds : list of MCCDs
+            purely debiassed versions, used for variance computation
+
+         mccds : list of MCCDs
+            their unprocessed counterparts, used to determine saturation.
+
+      Returns with list of ccdproc results, one set for each CCD.
+      See 'ccdproc' in reduce.py for definition of the return which
+      should be the same for any version.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      ..
+          !! processed by numpydoc !!
+
+
+.. py:function:: moveApers(cnam, ccd, bccd, read, gain, ccdwin, rfile, store)
+
+   
+   Encapsulates aperture re-positioning. 'store' is a dictionary of results
+   that will be used to start the fits from one frame to the next. It must
+   start as {'mfwhm': -1., 'mbeta': -1.}. The values of these will be revised
+   and extra stuff added in addition.
+
+   It operates by first shifting any reference apertures, then non-linked
+   apertures, and finally linked apertures. The overall sequence is quite
+   complex and is described elsewhere.
+
+   Arguments::
+
+      cnam : string
+          CCD label
+
+      ccd : CCD
+          the processed CCD.
+
+      bccd : CCD
+          debiassed only CCD.
+
+      read : CCD
+          readnoise
+
+      gain : CCD
+          gain, e-/ADU.
+
+      ccdwin : dict
+          the Window label corresponding to each Aperture
+
+      rfile : Rfile
+          reduce file configuration parameters
+
+      store : dict
+          used to store various parameters needed further down the
+          line.  Initialise to {'mfwhm': -1., 'mbeta': -1.}. For each
+          aperture in ccdaper, parameters `xe`, `ye`, `fwhm`,
+          `fwhme`, `beta`, `betae`, `dx`, `dy` will be added. They
+          represent: the uncertainty in the fitted X, Y position (ex,
+          ey), the fitted FWHM and its uncertainty (fwhm, fwhme), the
+          same for beta and its uncertainty (beta, betae), and
+          finally the change in x and y position.
+
+   Returns: True or False to indicate whether to move onto extraction or not.
+   If False, extraction will be skipped.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: ccdproc(extraction_fn, cnam, ccds, bccds, rccds, nframes, read, gain, ccdwin, rfile, store)
+
+   
+   Processing steps for a sequential set of images from the same
+   CCD. This is designed for parallelising the processing across CCDs
+   of multi-arm cameras like ULTRACAM and HiPERCAM using
+   multiprocessing. To be called *after* checking that any processing
+   is needed.
+
+   Arguments::
+
+      extraction_fn : function
+         callable to process a single CCD. For the signature of this function
+         see the docstring to extractFlux below.
+
+      cnam : string
+         name of CCD, for information purposes (e.g. 'red', '3', etc)
+
+      ccds : List of CCDs
+         the CCDs for processing which should have been debiassed, flat
+         fielded and multiplied by the gain to get into electrons.
+
+      bccds : List of CCDs
+         the CCDs for processing which should just have been debiassed
+
+      rccds : List of CCDs
+         unprocessed CCDs, one-to-one correspondence with 'ccds', used
+         to measure saturation
+
+      nframes : List of ints
+         frame numbers for each CCD
+
+      read : CCD
+         readnoise frame divided by the flatfield
+
+      gain : CCD
+         gain frame dmultiplied by the flatfield
+
+      ccdwin : dict
+         label of the Window enclosing each aperture
+
+      rfile : Rfile object
+         reduction control parameters. rfile.aper used to store the aperture
+         parameters.
+
+      store : dict
+         dictionary of results
+
+   Returns: (cnam, list[res]) where 'res' represents a tuple
+   of results for each input CCD and contains the following:
+
+   (nframe, store, ccdaper, results, mjdint, mjdfrac, mjdok, expose)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:function:: extractFlux(cnam, ccd, bccd, rccd, read, gain, ccdwin, rfile, store)
+
+   
+   This extracts the flux of all apertures of a given CCD.
+
+   The steps are (1) aperture resizing, (2) sky background estimation, (3)
+   flux extraction. The apertures are assumed to be correctly positioned.
+
+   It returns the results as a dictionary keyed on the aperture label. Each
+   entry returns a list:
+
+   [x, ex, y, ey, fwhm, efwhm, beta, ebeta, counts, countse, sky, esky,
+   nsky, nrej, flag]
+
+   flag = bitmask. See hipercam.core to see all the options which are
+   referred to by name in the code e.g. ALL_OK. The various flags can
+   signal that there no sky pixels (NO_SKY), the sky aperture was off
+   the edge of the window (SKY_AT_EDGE), etc.
+
+   This code::
+
+      >> bset = flag & TARGET_SATURATED
+
+   determines whether the data saturation flag is set for example.
+
+   Arguments::
+
+      cnam : string
+         CCD identifier label
+
+      ccd : CCD
+          the fully processed CCD (debiassed, dark-corrected, flat-fielded, fringe-corrected)
+
+      bccd : CCD
+          debiassed-only CCD. Used in variance computation.
+
+      rccd : CCD
+         corresponding raw CCD, used to work out whether data are
+         saturated in target aperture.
+
+      read : CCD
+          readnoise divided by the flat-field
+
+      gain : CCD
+          gain multiplied by the flat field
+
+      ccdwin : dictionary of strings
+          the Window label corresponding to each Aperture
+
+      rfile : Rfile
+          reduce file configuration parameters
+
+      store : dict of dicts
+          see moveApers for what this contains.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+.. py:class:: LogWriter(filename, rfile, hipercam_version, plist)
+
+   
+   Context manager to handle opening logfiles, writing headers to logfiles
+   and safe exit.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+   ..
+       !! processed by numpydoc !!
+
+   .. py:attribute:: rfile
+
+
+   .. py:attribute:: filename
+
+
+   .. py:attribute:: hipercam_version
+
+
+   .. py:attribute:: plist
+
+
+   .. py:attribute:: toffset
+
+
+   .. py:method:: __enter__()
+
+
+   .. py:method:: __exit__(*args)
+
+
+   .. py:method:: write_results(results)
+
+      
+      Append results to open logfile.
+
+      Arguments::
+
+         results : list of 2-element tuples.
+            each tuple is composed of (cnam, list) where cnam is a CCD label
+            and list is a list of 8-element tuples each of which is composed
+            of (nframe, store, ccdaper, results, mjdint, mjdfrac, mjdok, expose)
+            storing all the relevant data for the CCD / exposure in question.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+      ..
+          !! processed by numpydoc !!
+
+
+   .. py:method:: write_header()
+
+

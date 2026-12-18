@@ -1,0 +1,58 @@
+hipercam.tests.group_test
+=========================
+
+.. py:module:: hipercam.tests.group_test
+
+.. autoapi-nested-parse::
+
+   Tests of Group and Agroup methods.
+
+   ..
+       !! processed by numpydoc !!
+
+
+Attributes
+----------
+
+.. autoapisummary::
+
+   hipercam.tests.group_test.VAL1
+   hipercam.tests.group_test.VAL2
+
+
+Functions
+---------
+
+.. autoapisummary::
+
+   hipercam.tests.group_test.agroup
+   hipercam.tests.group_test.test_group_copy
+   hipercam.tests.group_test.test_group_setitem
+   hipercam.tests.group_test.test_agroup_iadd
+   hipercam.tests.group_test.test_agroup_isub
+   hipercam.tests.group_test.test_agroup_add
+
+
+Module Contents
+---------------
+
+.. py:data:: VAL1
+   :value: 1.0
+
+
+.. py:data:: VAL2
+   :value: 10.0
+
+
+.. py:function:: agroup()
+
+.. py:function:: test_group_copy(agroup)
+
+.. py:function:: test_group_setitem()
+
+.. py:function:: test_agroup_iadd(agroup)
+
+.. py:function:: test_agroup_isub(agroup)
+
+.. py:function:: test_agroup_add(agroup)
+
