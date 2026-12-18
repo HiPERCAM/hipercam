@@ -23,8 +23,8 @@ __all__ = [
 
 
 def combine(args=None):
-    """``combine list bias dark flat method (sigma) adjust (usemean) [plot (plotfile (dpi)) clobber]
-    output``
+    """``combine list bias dark flat method (sigma) adjust (usemean) [plot
+    (plotfile (dpi) width height) clobber] output``
 
     Combines a series of images defined by a list using median or clipped
     mean combination. Only combines those CCDs for which is_data() is true
@@ -78,6 +78,13 @@ def combine(args=None):
            dots per inch for the saved plot. Matters for bitmap formats such
            as png.
 
+        width   : float [hidden, if plot]
+           plot width (inches). Set = 0 to let the program choose.
+
+        height  : float [hidden, if plot]
+           plot height (inches). Set = 0 to let the program choose.
+           BOTH width AND height must be non-zero to have any effect
+
         clobber : bool [hidden]
            clobber any pre-existing output files
 
@@ -117,6 +124,8 @@ def combine(args=None):
         cl.register("plot", Cline.LOCAL, Cline.HIDE)
         cl.register("plotfile", Cline.LOCAL, Cline.HIDE)
         cl.register("dpi", Cline.LOCAL, Cline.HIDE)
+        cl.register("width", Cline.LOCAL, Cline.HIDE)
+        cl.register("height", Cline.LOCAL, Cline.HIDE)
         cl.register("clobber", Cline.LOCAL, Cline.HIDE)
         cl.register("output", Cline.LOCAL, Cline.PROMPT)
 
@@ -173,6 +182,7 @@ def combine(args=None):
         )
 
         plotfile, dpi = None, None
+        width, height = 0.0, 0.0
         if adjust == "n" or adjust == "b":
 
             usemean = cl.get_value(
@@ -197,6 +207,8 @@ def combine(args=None):
                 )
                 if plotfile is not None:
                     dpi = cl.get_value("dpi", "dots per inch", 240, 10)
+                width = cl.get_value("width", "plot width (inches)", 0.0)
+                height = cl.get_value("height", "plot height (inches)", 0.0)
 
         else:
             plot = False
@@ -218,6 +230,8 @@ def combine(args=None):
 
     if plot:
         fig, ax = plt.subplots()
+        if width > 0 and height > 0:
+            fig.set_size_inches(width, height)
 
     # Read the first file of the list to act as a template
     # for the CCD names etc.

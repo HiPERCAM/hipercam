@@ -27,7 +27,7 @@ __all__ = [
 
 def makebias(args=None):
     """``makebias [source] run first last twait tmax sigma plot
-    [plotfile (dpi)] output``
+    [plotfile (dpi) width height] output``
 
     Combines the frames of a single run (or list) into a single frame
     using clipped-mean averaging appropriate for biases. This uses
@@ -95,6 +95,13 @@ def makebias(args=None):
            dots per inch for the saved plot. Matters for bitmap formats such
            as png.
 
+       width : float [hidden, if plot]
+           plot width (inches). Set = 0 to let the program choose.
+
+       height : float [hidden, if plot]
+           plot height (inches). Set = 0 to let the program choose.
+           BOTH width AND height must be non-zero to have any effect
+
        output : str
            name of final combined file. Set by default to match the
            last part of "run" (but it will have a different extension
@@ -126,6 +133,8 @@ def makebias(args=None):
         cl.register("plot", Cline.LOCAL, Cline.PROMPT)
         cl.register("plotfile", Cline.LOCAL, Cline.HIDE)
         cl.register("dpi", Cline.LOCAL, Cline.HIDE)
+        cl.register("width", Cline.LOCAL, Cline.HIDE)
+        cl.register("height", Cline.LOCAL, Cline.HIDE)
         cl.register("output", Cline.GLOBAL, Cline.PROMPT)
 
         # get inputs
@@ -164,6 +173,7 @@ def makebias(args=None):
 
         plot = cl.get_value("plot", "plot mean levels versus frame number?", False)
         plotfile, dpi = None, None
+        width, height = 0.0, 0.0
         if plot:
             cl.set_default("plotfile", "none")
             plotfile = cl.get_value(
@@ -172,6 +182,8 @@ def makebias(args=None):
             )
             if plotfile is not None:
                 dpi = cl.get_value("dpi", "dots per inch", 240, 10)
+            width = cl.get_value("width", "plot width (inches)", 0.0)
+            height = cl.get_value("height", "plot height (inches)", 0.0)
 
         output = cl.get_value("output", "output name", "bias")
 
@@ -255,6 +267,8 @@ def makebias(args=None):
             # passed by name, so they don't shift the positional values above
             f"plotfile={plotfile if plotfile is not None else 'none'}",
             f"dpi={dpi if dpi is not None else 240}",
+            f"width={width}",
+            f"height={height}",
         ]
         hcam.scripts.combine(args)
         print("makebias finished")

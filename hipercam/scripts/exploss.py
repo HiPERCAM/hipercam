@@ -17,7 +17,7 @@ from hipercam.cline import Cline
 
 
 def exploss(args=None):
-    """``exploss log [plotfile (dpi)] aper readout gain``
+    """``exploss log [plotfile (dpi) width height] aper readout gain``
 
     Computes the equivalent exposure time needed to match the
     signal-to-noise ratio of the current input log file as a fraction
@@ -63,6 +63,13 @@ def exploss(args=None):
          dots per inch for the saved plot. Matters for bitmap formats such
          as png.
 
+      width : float [hidden]
+         plot width (inches). Set = 0 to let the program choose.
+
+      height : float [hidden]
+         plot height (inches). Set = 0 to let the program choose.
+         BOTH width AND height must be non-zero to have any effect
+
       aper : str
          aperture to consider
 
@@ -88,6 +95,8 @@ def exploss(args=None):
         cl.register("log", Cline.LOCAL, Cline.PROMPT)
         cl.register("plotfile", Cline.LOCAL, Cline.HIDE)
         cl.register("dpi", Cline.LOCAL, Cline.HIDE)
+        cl.register("width", Cline.LOCAL, Cline.HIDE)
+        cl.register("height", Cline.LOCAL, Cline.HIDE)
         cl.register("aper", Cline.LOCAL, Cline.PROMPT)
         cl.register("readout", Cline.LOCAL, Cline.PROMPT)
         cl.register("gain", Cline.LOCAL, Cline.PROMPT)
@@ -106,6 +115,8 @@ def exploss(args=None):
         dpi = None
         if plotfile is not None:
             dpi = cl.get_value("dpi", "dots per inch", 240, 10)
+        width = cl.get_value("width", "plot width (inches)", 0.0)
+        height = cl.get_value("height", "plot height (inches)", 0.0)
         aper = cl.get_value("aper", "aperture", "1")
         readout = cl.get_value("readout", "readout noise [ADU]", 2.5)
         gain  = cl.get_value("gain", "gain [electrons/ADU]", 1.0)
@@ -119,6 +130,8 @@ def exploss(args=None):
             ccds.append(ccd)
 
     fig,axs = plt.subplots(len(ccds),1,sharex=True)
+    if width > 0 and height > 0:
+        fig.set_size_inches(width, height)
 
     bitmask = hcam.BAD_TIME|hcam.JUNK
 

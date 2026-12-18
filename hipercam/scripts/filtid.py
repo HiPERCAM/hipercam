@@ -27,7 +27,7 @@ __all__ = [
 
 def filtid(args=None):
     """``filtid [source] (run first last [twait tmax] |
-    flist) trim ([ncol nrow]) ccdref maxlev plot ([plotfile (dpi)])``
+    flist) trim ([ncol nrow]) ccdref maxlev plot ([plotfile (dpi) width height])``
 
     Computes the ratio of the mean values in each CCD versus those of a reference CCD.
     This is supposed to be applied to flat fields. The hope is that this might be
@@ -126,6 +126,13 @@ def filtid(args=None):
            dots per inch for the saved plot. Matters for bitmap formats such
            as png.
 
+        width : float [hidden, if plot]
+           plot width (inches). Set = 0 to let the program choose.
+
+        height : float [hidden, if plot]
+           plot height (inches). Set = 0 to let the program choose.
+           BOTH width AND height must be non-zero to have any effect
+
     .. Note::
 
        This is currently adapted specifically for ULTRACAM data
@@ -155,6 +162,8 @@ def filtid(args=None):
         cl.register("plot", Cline.LOCAL, Cline.PROMPT)
         cl.register("plotfile", Cline.LOCAL, Cline.HIDE)
         cl.register("dpi", Cline.LOCAL, Cline.HIDE)
+        cl.register("width", Cline.LOCAL, Cline.HIDE)
+        cl.register("height", Cline.LOCAL, Cline.HIDE)
 
         # get inputs
         default_source = os.environ.get('HIPERCAM_DEFAULT_SOURCE','hl')
@@ -234,6 +243,7 @@ def filtid(args=None):
 
         plot = cl.get_value("plot", "plot the results?", True)
         plotfile, dpi = None, None
+        width, height = 0.0, 0.0
         if plot:
             cl.set_default("plotfile", "none")
             plotfile = cl.get_value(
@@ -242,6 +252,8 @@ def filtid(args=None):
             )
             if plotfile is not None:
                 dpi = cl.get_value("dpi", "dots per inch", 240, 10)
+            width = cl.get_value("width", "plot width (inches)", 0.0)
+            height = cl.get_value("height", "plot height (inches)", 0.0)
 
     ################################################################
     #
@@ -331,6 +343,8 @@ def filtid(args=None):
     print()
     if plot:
         fig, axs = plt.subplots(len(ccds), 1, sharex=True, squeeze=False)
+        if width > 0 and height > 0:
+            fig.set_size_inches(width, height)
 
         for cnam, ax in zip(ccds, axs[:, 0]):
             if cnam in xdata:

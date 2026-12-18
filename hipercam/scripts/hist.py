@@ -74,8 +74,8 @@ def hist(args=None):
          plot width (inches). Set = 0 to let the program choose.
 
       height : float [hidden]
-         plot height (inches). Set = 0 to let the program choose. BOTH width
-         AND height must be non-zero to have any effect
+         plot height (inches). Set = 0 to let the program choose.
+         BOTH width AND height must be non-zero to have any effect
 
     """
 

@@ -35,7 +35,7 @@ __all__ = [
 
 def ncal(args=None):
     """``ncal [source] (run first last [twait tmax] | flist) trim ([ncol
-    nrow]) (ccd) bias dark flat xybox read gain grain [plotfile (dpi)]``
+    nrow]) (ccd) bias dark flat xybox read gain grain [plotfile (dpi) width height]``
 
     Calibrates noise characteristics of CCDs by plotting estimator
     of RMS vs signal level from a series of frames. The estimate
@@ -143,6 +143,13 @@ def ncal(args=None):
            dots per inch for the saved plot. Matters for bitmap formats such
            as png.
 
+        width : float [hidden]
+           plot width (inches). Set = 0 to let the program choose.
+
+        height : float [hidden]
+           plot height (inches). Set = 0 to let the program choose.
+           BOTH width AND height must be non-zero to have any effect
+
     """
 
     command, args = cline.script_args(args)
@@ -171,6 +178,8 @@ def ncal(args=None):
         cl.register("grain", Cline.LOCAL, Cline.PROMPT)
         cl.register("plotfile", Cline.LOCAL, Cline.HIDE)
         cl.register("dpi", Cline.LOCAL, Cline.HIDE)
+        cl.register("width", Cline.LOCAL, Cline.HIDE)
+        cl.register("height", Cline.LOCAL, Cline.HIDE)
 
         # get inputs
         default_source = os.environ.get('HIPERCAM_DEFAULT_SOURCE','hl')
@@ -272,6 +281,8 @@ def ncal(args=None):
         dpi = None
         if plotfile is not None:
             dpi = cl.get_value("dpi", "dots per inch", 240, 10)
+        width = cl.get_value("width", "plot width (inches)", 0.0)
+        height = cl.get_value("height", "plot height (inches)", 0.0)
 
     ######################################
 
@@ -279,6 +290,8 @@ def ncal(args=None):
 
     # Now on with the analysis
     fig, ax = plt.subplots()
+    if width > 0 and height > 0:
+        fig.set_size_inches(width, height)
     total_time, nframe = 0, 0
     with spooler.data_source(source, resource, first, full=False) as spool:
 
