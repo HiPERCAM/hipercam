@@ -54,7 +54,7 @@ that ``ccd['E1']`` returns window 'E1' as a |Window| object. It is worth
 perusing the methods of all of these classes.
 
 How does one get an |MCCD| in the first place? One way, probably the usual
-way, is to read it in from a file using the class method 
+way, is to read it in from a file using the class method
 :func:`hipercam.MCCD.read` as follows:
 
 .. code-block:: python
@@ -127,7 +127,7 @@ all CCDs of a run, writing out the results in a series of hcm files:
        # subtract median from each window of each CCD
        for ccd in mccd.values():
            for wind in ccd.values():
-               wind -= wind.median() 
+               wind -= wind.median()
 
        output_name = '{:s}_{:03d}.hcm'.format(input_name,n+1)
        mccd.write(output_name)
@@ -178,9 +178,9 @@ The advantage of this is that the input file will be closed as soon at the
 managers to return data. Another useful one is :class:`HcamListSpool` which
 can be attached to a file list to return each file as an :class:`MCCD`. Others
 source data from servers for both HiPERCAM and ULTRA(CAM|SPEC). Several of the
-standard HiPERCAM scripts (rtplot, reduce, grab for example) use a special
+standard HiPERCAM scripts (nrtplot, reduce, grab for example) use a special
 method :func:`data_source` to return any one of these 5 types. For instance
-these lines are extracted from 'rtplot':
+these lines are extracted from 'nrtplot':
 
 .. code-block:: python
 
@@ -243,9 +243,8 @@ lines, the inputs themselves are obtained (lines 13-14 and 18). Once the
 'with' statement is exited, any values entered will be saved to disk in a
 directory whose location is specified by the first two arguments to 'Cline'
 and whose name is determined by the command name, e.g. 'stats.def'. In this
-way, previously entered values can be retrieved. In a script like |rtplot|
+way, previously entered values can be retrieved. In a script like |nrtplot|
 these input sections rival the "doing stuff" part of the script for
 length. Your best place to start is very probably one of the existing scripts
 where you can see how to deal with input of existing files, versus output of
 new one, getting floating point, integer or string input and other details.
-

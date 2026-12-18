@@ -44,7 +44,6 @@
 .. |ol-redanal|  replace:: analyse a reduction log file
 .. |ol-reduce|   replace:: carry out photometric reduction
 .. |ol-rupdate|  replace:: updates old reduce files
-.. |ol-rtplot|   replace:: plot frames as they come in [pgplot]
 .. |ol-setaper|  replace:: define the photometric apertures
 .. |ol-setdefect| replace:: define a file of CCD defects
 .. |ol-setfringe| replace:: define peak/trough pairs for fringe measurement
@@ -62,7 +61,7 @@
 This page documents the pipeline commands which are all part of
 :mod:`hipercam.scripts`. Help on any given command can be obtained at the
 terminal using e.g. ``pydoc hipercam.scripts`` or ``pydoc
-hipercam.scripts.rtplot``. This is often the most useful way to get
+hipercam.scripts.reduce``. This is often the most useful way to get
 information quickly. If you are new to the pipeline, it would be worth reading
 the :ref:`command-calling` section on how to call the pipeline commands and
 specify parameters.
@@ -160,8 +159,6 @@ useful.
    +--------------+----------------+----------+----------+---------+-----------+------------+
    | |reduce|     | |ol-reduce|    | Yes      | Yes      |         |           |            |
    +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |rtplot|     | |ol-rtplot|    | Yes      | Yes      |  Yes    |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
    | |rupdate|    | |ol-rupdate|   | Yes      | Yes      |         |           |            |
    +--------------+----------------+----------+----------+---------+-----------+------------+
    | |setaper|    | |ol-setaper|   | Yes      | Yes      |         |           |            |
@@ -198,24 +195,23 @@ you get up to speed.
 Basic parameter input
 ---------------------
 
-The command |rtplot| has more parameters than most others and is a
-good one to start with (see also its replacement |nrtplot|). Suppose
-then that we have a raw |hiper| file, :file:`run0076.fits`, that we
-want to plot. If we type 'rtplot' and follow the prompts, the first
-few lines might be::
+The command |nrtplot| has more parameters than most others and is a
+good one to start with. Suppose then that we have a raw |hiper| file,
+:file:`run0076.fits`, that we want to plot.
+If we type 'nrtplot' and follow the prompts, the first few lines might be::
 
-  rtplot
+  nrtplot
   run - run name [run0064]: run0076
   first - first frame to plot [10]: 1
 
-This shows that the last time |rtplot| was invoked, it was used to look
+This shows that the last time |nrtplot| was invoked, it was used to look
 as :file:`run0064.fits` starting with frame 10. Note that the extension
 '.fits' is not needed: |hiper| makes significant use of extensions to
 differentiate between different forms of file, all of which could be
 associated with the same run and therefore start with the 'run0064' or whatever.
 Alternatively we could have typed::
 
-  rtplot run0076
+  nrtplot run0076
   first - first frame to plot [10]: 1
 
 which would accomplish the same, setting the run name according to its
@@ -223,18 +219,18 @@ position in the command-line arguments. For this to work, you need to be
 certain of the ordering. If you are not sure of the order, but you are sure
 that the parameter is called ``run``, then::
 
-  rtplot run=run0076
+  nrtplot run=run0076
   first - first frame to plot [10]: 1
 
 will do, and the first two parameters could be similarly specified::
 
-  rtplot first=1 run=run0076
+  nrtplot first=1 run=run0076
 
 Note that by naming the parameters, the order becomes immaterial. Now,
-assuming that the command was completed, if you run |rtplot| again you
+assuming that the command was completed, if you run |nrtplot| again you
 might get::
 
-  rtplot
+  nrtplot
   run - run name [run0076]:
   first - first frame to plot [1]:
   ccd - CCD(s) to plot [0 for all] [3]: 3 4
@@ -247,20 +243,20 @@ the previous invocations of the command. This the parameter "memory" referred
 to earlier.  Now suppose that we wish to repeat the command without changing
 any parameter.  Then a simple::
 
-  rtplot \\
+  nrtplot \\
 
 will do. The double backslash '\\\\\\\\' indicates "take the default value for
 all remaining parameters". Two are needed because the shell will strip one of
 them. If you let at least one prompting line be output then a single backslash
 will accomplish the same thing::
 
-  rtplot
+  nrtplot
   run - run name [run0076]: \
 
 If you wish to change just one parameter, say ``msub``, then much typing can
 be saved with::
 
-  rtplot msub=no \\
+  nrtplot msub=no \\
 
 (NB: Boolean True/False parameters like ``msub`` can be reset False with either
 'no', 'false' or even just 'n'.) Combined with up and down arrow keys, and
@@ -276,8 +272,8 @@ this is to reduce the level of prompting, particularly for those parameters
 that hardly ever change. The values of all parameters can be revealed through
 the use of a special keyword ``list```::
 
-  rtplot list \\
-  rtplot
+  nrtplot list \\
+  nrtplot
   source = hl
   device = 1/xs
   width = 0.0
@@ -304,7 +300,7 @@ This reveals parameters ``source``, ``device``, ``width`` and ``height`` that
 were never prompted for in the commands of the previous section. Their values
 can be changed by giving another special keyword ``prompt``:
 
-  rtplot prompt
+  nrtplot prompt
   source - data source [hs, hl, us, ul, hf] [hl]:
   device - plot device [1/xs]:
   width - plot width (inches) [0.0]: 10
@@ -332,7 +328,7 @@ Strings with spaces
 If you need to specify a string with a space in it, either let a command
 prompt you and type as normal, or quote it on the command line, e.g.::
 
-  rtplot run="silly file name" \\
+  nrtplot run="silly file name" \\
 
 Setting a string to be blank
 ----------------------------
@@ -360,8 +356,8 @@ Global vs local parameters
 
 All |hiper| pipeline parameters fall into one of two classes, either being
 'local' to a command or 'global' to multiple commands. The ``run`` parameter
-of |rtplot| for instance also appears in |grab| and if you change it in
-|rtplot|, it will be changed in |grab|. This is very useful when running
+of |nrtplot| for instance also appears in |grab| and if you change it in
+|nrtplot|, it will be changed in |grab|. This is very useful when running
 a series of commands on the same file as the commands almost 'know' what you want,
 saving much typing.
 
@@ -439,7 +435,7 @@ e.g. ``(plot)`` may or may not be prompted depending upon earlier
 inputs. It is always safest when first running a command simply to
 type its name and hit enter and let the command itself prompt you for
 input. Many commands have hidden parameters that can only be revealed
-by typing e.g. ``rtplot prompt``. These are usually parameters that
+by typing e.g. ``nrtplot prompt``. These are usually parameters that
 rarely need changing, but you are sure sometimes to need to alter
 them.  See the :ref:`command-calling` section for details on how to
 specify command parameters.
@@ -487,7 +483,6 @@ extension '.hcm' to distinguish them, although they are also FITS-format files.
 .. autoapifunction:: hipercam.scripts.plog
 .. autoapifunction:: hipercam.scripts.redanal
 .. autoapifunction:: hipercam.scripts.reduce
-.. autoapifunction:: hipercam.scripts.rtplot
 .. autoapifunction:: hipercam.scripts.rupdate
 .. autoapifunction:: hipercam.scripts.setaper
 .. autoapifunction:: hipercam.scripts.setdefect
