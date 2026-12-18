@@ -31,7 +31,6 @@ dependencies = [
     "requests",
     "sep>=1.4",
     "trm.cline",
-    "trm.utils",
     "urllib3>=1.26.5",
     "websocket-client",
 ]
@@ -54,6 +53,7 @@ averun = "hipercam.scripts.averun:averun"
 cadd = "hipercam.scripts.carith:cadd"
 calsearch = "hipercam.scripts.calsearch:calsearch"
 cdiv = "hipercam.scripts.carith:cdiv"
+checkflags = "hipercam.scripts.checkflags:checkflags"
 cmul = "hipercam.scripts.carith:cmul"
 combine = "hipercam.scripts.combine:combine"
 csub = "hipercam.scripts.carith:csub"
