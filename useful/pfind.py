@@ -27,7 +27,7 @@ import re
 import argparse
 import numpy as np
 from scipy.optimize import least_squares
-import matplotlib.pylab as plt
+import matplotlib.pyplot as plt
 from astropy.timeseries import LombScargle
 from astropy.table import Table
 from astropy import units as u

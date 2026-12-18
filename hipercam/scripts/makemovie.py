@@ -4,7 +4,7 @@ import time
 
 import numpy as np
 
-import matplotlib.pylab as plt
+import matplotlib.pyplot as plt
 from matplotlib.gridspec import GridSpec
 
 from astropy.time import Time
