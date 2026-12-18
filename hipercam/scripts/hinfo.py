@@ -2,8 +2,6 @@ import sys
 import os
 
 import numpy as np
-import matplotlib as mpl
-import matplotlib.pyplot as plt
 
 from trm import cline
 

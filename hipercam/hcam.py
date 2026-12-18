@@ -15,8 +15,6 @@ import struct
 import sys
 import warnings
 
-# temporary
-import matplotlib.pyplot as plt
 import numpy as np
 import websocket
 from astropy.io import fits

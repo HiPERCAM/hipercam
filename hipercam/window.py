@@ -21,7 +21,6 @@ from astropy.io import fits
 from astropy.convolution import Gaussian2DKernel, convolve, convolve_fft
 from scipy.ndimage import gaussian_filter, maximum_filter
 
-import matplotlib.pyplot as plt
 from .core import *
 from .group import *
 from .header import *

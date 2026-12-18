@@ -8,18 +8,16 @@ import socket
 import numpy as np
 
 import matplotlib.pyplot as plt
-from matplotlib.patches import Circle
 
 from astropy.time import Time
 
 from trm import cline
 
 import hipercam as hcam
-from hipercam import defect, fringe, mpl, spooler
+from hipercam import defect, fringe, spooler
 from hipercam.ccd import crop_calib_frame_to
 from hipercam.cline import Cline
 from hipercam.instruments import available_instruments
-from hipercam.mpl import Params
 
 # colour for setup windows. works for me at least
 # but may need input from Stu
