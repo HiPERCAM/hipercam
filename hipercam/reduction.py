@@ -11,6 +11,7 @@ import numpy as np
 import hipercam as hcam
 from hipercam import fitting, utils
 from hipercam.ccd import crop_calib_frame_to
+from hipercam.mpl import ctrans
 
 NaN = float("NaN")
 
@@ -21,30 +22,6 @@ LEGACY_GENERAL_KEYS = (
     "idevice", "iwidth", "iheight",
     "psfdevice",
 )
-
-
-def ctrans(cname):
-    """
-    Translates a colour name (cname) into a PGPLOT index
-    which is the return value. Defaults to index 1 and prints
-    a message if cname not recognised. Returns None if cname is None
-    """
-
-    if cname == "!":
-        return None
-    elif cname in hcam.CNAMS:
-        return hcam.CNAMS[cname]
-    else:
-        rnames = list(hcam.CNAMS.keys())
-        rnames.sort()
-
-        warnings.warn(
-            "Failed to recognize colour = '{:s}'; defaulting to black.\n"
-            "Recognised colours are {:s}\n".format(
-                cname, ", ".join(["'{:s}'".format(name) for name in rnames])
-            )
-        )
-        return 1
 
 
 def toBool(rfile, section, param):
@@ -384,8 +361,7 @@ class Rfile(OrderedDict):
         if isinstance(plot, str):
             plot = [plot]
 
-        # convert entries to the right type here and try colours to
-        # PGPLOT colour indices.
+        # convert entries to the right type here and check the colours
         for n in range(len(plot)):
             cnam, tnm, cnm, off, fac, dcol, ecol = plot[n].split()
 
@@ -453,8 +429,7 @@ class Rfile(OrderedDict):
             if isinstance(plot, str):
                 plot = [plot]
 
-            # convert entries to the right type here and try colours to
-            # PGPLOT colour indices.
+            # convert entries to the right type here and check the colours
             for n in range(len(plot)):
                 cnam, tnm, dcol, ecol = plot[n].split()
 
@@ -523,8 +498,7 @@ class Rfile(OrderedDict):
             if isinstance(plot, str):
                 plot = [plot]
 
-            # convert entries to the right type here and try colours to
-            # PGPLOT colour indices.
+            # convert entries to the right type here and check the colours
             for n in range(len(plot)):
                 cnam, tnm, dcol, ecol = plot[n].split()
 
@@ -580,8 +554,7 @@ class Rfile(OrderedDict):
             if isinstance(plot, str):
                 plot = [plot]
 
-            # convert entries to the right type here and try colours to
-            # PGPLOT colour indices.
+            # convert entries to the right type here and check the colours
             for n in range(len(plot)):
                 cnam, tnm, dcol, ecol = plot[n].split()
 

@@ -1086,7 +1086,7 @@ class LightCurveManager(hcam.mpl.AnimationManager):
 
                 # create the scatter plot artists for the series
                 # three markers are used for OK, nonlinear and saturated points
-                color = hcam.CIS[config["dcol"] if config["dcol"] is not None else 1]
+                color = hcam.mpl.rgb(config["dcol"] if config["dcol"] is not None else "black")
                 artists = [
                     ax.plot(
                         [],
@@ -1104,7 +1104,7 @@ class LightCurveManager(hcam.mpl.AnimationManager):
                 if config["ecol"] is not None:
                     errors = LineCollection(
                         [],
-                        colors=[hcam.CIS[config["ecol"]]],
+                        colors=[hcam.mpl.rgb(config["ecol"])],
                         linewidths=0.6,
                     )
                     ax.add_collection(errors)

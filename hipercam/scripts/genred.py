@@ -637,7 +637,9 @@ warn = 1 60000 64000
         plots = tvals["light"]["plot"]
         for pl in plots:
             cnam, targ, comp = pl["ccd"], pl["targ"], pl["comp"]
-            off, fac, dcol, ecol = pl["off"], pl["fac"], ct(pl["dcol"]), ct(pl["ecol"])
+            off, fac = pl["off"], pl["fac"]
+            dcol = pl["dcol"] if pl["dcol"] is not None else "!"
+            ecol = pl["ecol"] if pl["ecol"] is not None else "!"
 
             if (
                 cnam in aper
@@ -684,12 +686,9 @@ warn = 1 60000 64000
     elif psec is not None:
         plots = psec["plot"]
         for pl in plots:
-            cnam, targ, dcol, ecol = (
-                pl["ccd"],
-                pl["targ"],
-                ct(pl["dcol"]),
-                ct(pl["ecol"]),
-            )
+            cnam, targ = pl["ccd"], pl["targ"]
+            dcol = pl["dcol"] if pl["dcol"] is not None else "!"
+            ecol = pl["ecol"] if pl["ecol"] is not None else "!"
             if cnam in aper and targ in aper[cnam]:
                 position_plot += (
                     f"plot = {cnam} {targ} {dcol} {ecol} # ccd, targ, dcol, ecol\n"
@@ -728,12 +727,9 @@ warn = 1 60000 64000
     elif tsec is not None:
         plots = tsec["plot"]
         for pl in plots:
-            cnam, targ, dcol, ecol = (
-                pl["ccd"],
-                pl["targ"],
-                ct(pl["dcol"]),
-                ct(pl["ecol"]),
-            )
+            cnam, targ = pl["ccd"], pl["targ"]
+            dcol = pl["dcol"] if pl["dcol"] is not None else "!"
+            ecol = pl["ecol"] if pl["ecol"] is not None else "!"
             if cnam in aper and targ in aper[cnam]:
                 transmission_plot += (
                     f"plot = {cnam} {targ} {dcol} {ecol} # ccd, targ, dcol, ecol\n"
@@ -772,12 +768,9 @@ warn = 1 60000 64000
     elif ssec is not None:
         plots = tsec["plot"]
         for pl in plots:
-            cnam, targ, dcol, ecol = (
-                pl["ccd"],
-                pl["targ"],
-                ct(pl["dcol"]),
-                ct(pl["ecol"]),
-            )
+            cnam, targ = pl["ccd"], pl["targ"]
+            dcol = pl["dcol"] if pl["dcol"] is not None else "!"
+            ecol = pl["ecol"] if pl["ecol"] is not None else "!"
             if cnam in aper and targ in aper[cnam] and not aper[cnam][targ].linked:
                 seeing_plot += (
                     f"plot = {cnam} {targ} {dcol} {ecol} # ccd, targ, dcol, ecol\n"
@@ -1108,7 +1101,11 @@ extend_x = {lcsec["extend_x"]} # amount by which to extend xrange, minutes.
 # series of lines, each starting 'plot' which specify one light curve
 # to be plotted giving CCD, target, comparison ('!' if you don't want
 # a comparison), an additive offset, a multiplicative scaling factor
-# and then a colour for the data and a colour for the error bar There
+# and then a colour for the data and a colour for the error bar ('!'
+# for no error bars). Preset PGPLOT-style colours are white, black, red, green,
+# blue, pink, purple, turquoise, orange, mustard, magenta, mauve,
+# vomit, darkred, mud or yellow, or any named matplotlib colour such
+# as 'tab:blue' (hex codes can't be used as '#' starts a comment). There
 # will always be a light curve plot, whereas later elements are
 # optional, therefore the light curve panel is defined to have unit
 # height and all others are scaled relative to this.
@@ -1275,19 +1272,3 @@ dthresh = {fsec["dthresh"]}
         )
 
     print("Reduce file written to {:s}".format(rfile))
-
-
-# swap keys and values in colour name dict from core.py
-# used in 'ct' below
-ITOCNAM = {v: k for k, v in hcam.CNAMS.items()}
-
-
-def ct(col):
-    """
-    Wrapper to translate colours from Rfile versions to versions suited
-    for output to a reduce file
-    """
-    if col is None:
-        return "!"
-    else:
-        return ITOCNAM[col]
