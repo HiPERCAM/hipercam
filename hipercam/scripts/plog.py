@@ -17,7 +17,7 @@ from hipercam.cline import Cline
 
 
 def plog(args=None):
-    """``plog log [device width height] ccd1 aper1 param1 ccd2 (aper2 param2
+    """``plog log [plotfile (dpi) width height] ccd1 aper1 param1 ccd2 (aper2 param2
     scheme) [title]``
 
     Provides quick-look plots of HiPERCAM |reduce| logs.
@@ -27,9 +27,14 @@ def plog(args=None):
       log : string
           name of |reduce| ASCII log file (text file with loads of columns)
 
-      device : string [hidden, defaults to 'term']
-         'term' for interactive plot, file name such as 'plot.pdf'
-         for a hardcopy.
+      plotfile : string [hidden, defaults to 'none']
+         File to save the plot to, e.g. 'plot.pdf' or 'plot.png' (the
+         format is set by the extension), or 'none' to display it
+         interactively.
+
+      dpi : int [hidden, if plotfile is not 'none']
+         dots per inch for the saved plot. Matters for bitmap formats such
+         as png.
 
       width : float [hidden]
          plot width (inches). Set = 0 to let the program choose.
@@ -91,7 +96,8 @@ def plog(args=None):
 
         # register parameters
         cl.register("log", Cline.LOCAL, Cline.PROMPT)
-        cl.register("device", Cline.LOCAL, Cline.HIDE)
+        cl.register("plotfile", Cline.LOCAL, Cline.HIDE)
+        cl.register("dpi", Cline.LOCAL, Cline.HIDE)
         cl.register("width", Cline.LOCAL, Cline.HIDE)
         cl.register("height", Cline.LOCAL, Cline.HIDE)
         cl.register("ccd1", Cline.LOCAL, Cline.PROMPT)
@@ -109,7 +115,15 @@ def plog(args=None):
             "log", "reduce log file to plot", cline.Fname("hcam", hcam.LOG)
         )
 
-        device = cl.get_value("device", "plot device name", "term")
+        cl.warn_obsolete("device", "Use plotfile=<file> to save the plot.")
+        cl.set_default("plotfile", "none")
+        plotfile = cl.get_value(
+            "plotfile", "file to save plot to ['none' to display it]", "none",
+            ignore="none",
+        )
+        dpi = None
+        if plotfile is not None:
+            dpi = cl.get_value("dpi", "dots per inch", 240, 10)
         width = cl.get_value("width", "plot width (inches)", 0.0)
         height = cl.get_value("height", "plot height (inches)", 0.0)
 
@@ -212,7 +226,4 @@ def plog(args=None):
 
     ax.set_title(title)
 
-    if device == "term":
-        plt.show()
-    else:
-        plt.savefig(device)
+    hcam.mpl.show_or_save(fig, plotfile, dpi=dpi)

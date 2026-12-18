@@ -58,10 +58,41 @@ class Cline(Cline):
             print("\nExiting...")
             sys.exit(0)
 
+    def warn_obsolete(self, param, advice):
+        """Warn if an obsolete parameter has been given by name on the command line.
+
+        Parameters that are no longer registered are otherwise ignored silently,
+        which can be confusing if a script's arguments have been changed.
+
+        Arguments::
+
+            param : str
+                Name of the obsolete parameter.
+
+            advice : str
+                What to do instead, appended to the warning.
+        """
+        if param in self._pbynam:
+            print(
+                f"** '{param}' is no longer a parameter of this command and has"
+                f" been ignored. {advice}",
+                file=sys.stderr,
+            )
+
     def retrieve_value(self, param):
-        # A nice minimal way to just get a stored value, without the chance of
-        # triggering a user prompt.
-        # Used for restoring window geometry after profit plot in nrtplot.py
+        """
+        Retrieve a stored value without triggering a user prompt.
+
+        A nice minimal way to just get a stored value, without the chance of
+        triggering a user prompt.
+
+        Used for restoring window geometry after profit plot in nrtplot.py
+
+        Arguments::
+
+            param : str
+                Name of the parameter.
+        """
         if param not in self._rpars:
             raise ClineError(
                 f'parameter = "{param.upper()}" has not been registered.'

@@ -27,7 +27,7 @@ __all__ = [
 
 def makebias(args=None):
     """``makebias [source] run first last twait tmax sigma plot
-    output``
+    [plotfile (dpi)] output``
 
     Combines the frames of a single run (or list) into a single frame
     using clipped-mean averaging appropriate for biases. This uses
@@ -83,8 +83,17 @@ def makebias(args=None):
        plot : bool
            make a plot of the mean level versus frame number for each
            CCD. This can provide a quick check that the frames are not too
-           different. You will need explicitly to close the plot generated at
-           the end of the script
+           different. Unless it is saved with 'plotfile', you will need
+           explicitly to close the plot generated at the end of the script
+
+       plotfile : str [hidden, if plot; defaults to 'none']
+           File to save the plot to, e.g. 'plot.pdf' or 'plot.png' (the
+           format is set by the extension), or 'none' to display it
+           interactively.
+
+       dpi : int [hidden, if plotfile is not 'none']
+           dots per inch for the saved plot. Matters for bitmap formats such
+           as png.
 
        output : str
            name of final combined file. Set by default to match the
@@ -115,6 +124,8 @@ def makebias(args=None):
         cl.register("flist", Cline.LOCAL, Cline.PROMPT)
         cl.register("sigma", Cline.LOCAL, Cline.PROMPT)
         cl.register("plot", Cline.LOCAL, Cline.PROMPT)
+        cl.register("plotfile", Cline.LOCAL, Cline.HIDE)
+        cl.register("dpi", Cline.LOCAL, Cline.HIDE)
         cl.register("output", Cline.GLOBAL, Cline.PROMPT)
 
         # get inputs
@@ -152,6 +163,15 @@ def makebias(args=None):
         sigma = cl.get_value("sigma", "number of RMS deviations to clip", 3.0, 1.0)
 
         plot = cl.get_value("plot", "plot mean levels versus frame number?", False)
+        plotfile, dpi = None, None
+        if plot:
+            cl.set_default("plotfile", "none")
+            plotfile = cl.get_value(
+                "plotfile", "file to save plot to ['none' to display it]", "none",
+                ignore="none",
+            )
+            if plotfile is not None:
+                dpi = cl.get_value("dpi", "dots per inch", 240, 10)
 
         output = cl.get_value("output", "output name", "bias")
 
@@ -232,6 +252,9 @@ def makebias(args=None):
             "yes" if plot else "no",
             "yes",
             output,
+            # passed by name, so they don't shift the positional values above
+            f"plotfile={plotfile if plotfile is not None else 'none'}",
+            f"dpi={dpi if dpi is not None else 240}",
         ]
         hcam.scripts.combine(args)
         print("makebias finished")

@@ -15,7 +15,7 @@ from hipercam.scripts.nrtplot import Pfit
 
 
 def hplot(args=None):
-    """``hplot input [device] ccd nx msub ([cmap]) hsbox iset (ilo ihi | plo
+    """``hplot input [plotfile (dpi)] ccd nx msub ([cmap]) hsbox iset (ilo ihi | plo
     phi) xlo xhi ylo yhi [imwidth imheight imxpos imypos memory]``
 
     Plots a multi-CCD image using matplotlib. The default matplotlib interactive
@@ -32,9 +32,15 @@ def hplot(args=None):
       input : string
          name of MCCD file
 
-      device : string [hidden, defaults to 'term']
-         'term' for interactive plot, file name such as 'plot.pdf'
-         or 'object.png' for a hardcopy.
+      plotfile : string [hidden, defaults to 'none']
+         File to save the plot to, e.g. 'plot.pdf' or 'object.png' (the
+         format is set by the extension), or 'none' to display it
+         interactively. Profile fits and stats are only available
+         interactively.
+
+      dpi : int [hidden, if plotfile is not 'none']
+         dots per inch for the saved plot. Matters for bitmap formats such
+         as png.
 
       ccd : string
          CCD(s) to plot, '0' for all. If not '0' then '1', '2' or even '3 4'
@@ -185,7 +191,8 @@ def hplot(args=None):
     with Cline("HIPERCAM_ENV", ".hipercam", command, args) as cl:
         # register parameters
         cl.register("input", Cline.LOCAL, Cline.PROMPT)
-        cl.register("device", Cline.LOCAL, Cline.HIDE)
+        cl.register("plotfile", Cline.LOCAL, Cline.HIDE)
+        cl.register("dpi", Cline.LOCAL, Cline.HIDE)
         cl.register("ccd", Cline.LOCAL, Cline.PROMPT)
         cl.register("nx", Cline.LOCAL, Cline.PROMPT)
         cl.register("msub", Cline.GLOBAL, Cline.PROMPT)
@@ -221,9 +228,14 @@ def hplot(args=None):
         frame = cl.get_value("input", "frame to plot", cline.Fname("hcam", hcam.HCAM))
         mccd = hcam.MCCD.read(frame)
 
-        cl.set_default("device", "term")
-        device = cl.get_value("device", "plot device name", "term")
-        if device.endswith(".png"):
+        cl.warn_obsolete("device", "Use plotfile=<file> to save the plot.")
+        cl.set_default("plotfile", "none")
+        plotfile = cl.get_value(
+            "plotfile", "file to save plot to ['none' to display it]", "none",
+            ignore="none",
+        )
+        dpi = None
+        if plotfile is not None:
             dpi = cl.get_value("dpi", "dots per inch", 240, 10)
 
         # define the panel grid
@@ -254,7 +266,7 @@ def hplot(args=None):
         )
         cmap = None if cmap == "none" else cmap
 
-        if device == "term":
+        if plotfile is None:
             hsbox = cl.get_value(
                 "hsbox", "half-width of stats box (binned pixels)", 2, 1
             )
@@ -382,12 +394,11 @@ def hplot(args=None):
         vmin, vmax = imgs[0].get_clim()  # the first window, but should all be the same
         print(f"CCD = {cnam}, plot range = {vmin} to {vmax}")
 
-    if device != "term":
-        # save plot to file
-        if device.endswith(".png"):
-            plt.savefig(device, dpi=dpi, bbox_inches="tight", pad_inches=0)
-        else:
-            plt.savefig(device, bbox_inches="tight", pad_inches=0)
+    if plotfile is not None:
+        # save plot to file; the interactive set up below is not needed
+        hcam.mpl.show_or_save(
+            fig, plotfile, dpi=dpi, bbox_inches="tight", pad_inches=0
+        )
         return
 
     # print out instructions for the user

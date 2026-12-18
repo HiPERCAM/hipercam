@@ -18,7 +18,7 @@ from hipercam.cline import Cline
 
 
 def exploss(args=None):
-    """``exploss log [device] aper readout gain``
+    """``exploss log [plotfile (dpi)] aper readout gain``
 
     Computes the equivalent exposure time needed to match the
     signal-to-noise ratio of the current input log file as a fraction
@@ -55,9 +55,14 @@ def exploss(args=None):
       log : string
           name of |reduce| ASCII log file (text file with loads of columns)
 
-      device : string [hidden, defaults to 'term']
-         'term' for interactive plot, file name such as 'plot.pdf'
-         for a hardcopy.
+      plotfile : string [hidden, defaults to 'none']
+         File to save the plot to, e.g. 'plot.pdf' or 'plot.png' (the
+         format is set by the extension), or 'none' to display it
+         interactively.
+
+      dpi : int [hidden, if plotfile is not 'none']
+         dots per inch for the saved plot. Matters for bitmap formats such
+         as png.
 
       aper : str
          aperture to consider
@@ -82,7 +87,8 @@ def exploss(args=None):
 
         # register parameters
         cl.register("log", Cline.LOCAL, Cline.PROMPT)
-        cl.register("device", Cline.LOCAL, Cline.HIDE)
+        cl.register("plotfile", Cline.LOCAL, Cline.HIDE)
+        cl.register("dpi", Cline.LOCAL, Cline.HIDE)
         cl.register("aper", Cline.LOCAL, Cline.PROMPT)
         cl.register("readout", Cline.LOCAL, Cline.PROMPT)
         cl.register("gain", Cline.LOCAL, Cline.PROMPT)
@@ -92,7 +98,15 @@ def exploss(args=None):
             "log", "reduce log file to plot", cline.Fname("hcam", hcam.LOG)
         )
 
-        device = cl.get_value("device", "plot device name", "term")
+        cl.warn_obsolete("device", "Use plotfile=<file> to save the plot.")
+        cl.set_default("plotfile", "none")
+        plotfile = cl.get_value(
+            "plotfile", "file to save plot to ['none' to display it]", "none",
+            ignore="none",
+        )
+        dpi = None
+        if plotfile is not None:
+            dpi = cl.get_value("dpi", "dots per inch", 240, 10)
         aper = cl.get_value("aper", "aperture", "1")
         readout = cl.get_value("readout", "readout noise [ADU]", 2.5)
         gain  = cl.get_value("gain", "gain [electrons/ADU]", 1.0)
@@ -136,7 +150,4 @@ The three strategies to combat read noise are:
  (2) increase NBLUE (ultracam) or NSKIP (hipercam).
     """)
 
-    if device == "term":
-        plt.show()
-    else:
-        plt.savefig(device)
+    hcam.mpl.show_or_save(fig, plotfile, dpi=dpi)

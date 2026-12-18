@@ -23,7 +23,7 @@ __all__ = [
 
 
 def combine(args=None):
-    """``combine list bias dark flat method (sigma) adjust (usemean) [plot clobber]
+    """``combine list bias dark flat method (sigma) adjust (usemean) [plot (plotfile (dpi)) clobber]
     output``
 
     Combines a series of images defined by a list using median or clipped
@@ -69,6 +69,15 @@ def combine(args=None):
            make a plot of the mean versus frame number. This can provide a
            quick check that the frames are not too different.
 
+        plotfile : string [hidden, if plot; defaults to 'none']
+           File to save the plot to, e.g. 'plot.pdf' or 'plot.png' (the
+           format is set by the extension), or 'none' to display it
+           interactively.
+
+        dpi     : int [hidden, if plotfile is not 'none']
+           dots per inch for the saved plot. Matters for bitmap formats such
+           as png.
+
         clobber : bool [hidden]
            clobber any pre-existing output files
 
@@ -106,6 +115,8 @@ def combine(args=None):
         cl.register("adjust", Cline.LOCAL, Cline.PROMPT)
         cl.register("usemean", Cline.LOCAL, Cline.PROMPT)
         cl.register("plot", Cline.LOCAL, Cline.HIDE)
+        cl.register("plotfile", Cline.LOCAL, Cline.HIDE)
+        cl.register("dpi", Cline.LOCAL, Cline.HIDE)
         cl.register("clobber", Cline.LOCAL, Cline.HIDE)
         cl.register("output", Cline.LOCAL, Cline.PROMPT)
 
@@ -161,6 +172,7 @@ def combine(args=None):
             lvals=("i", "n", "b"),
         )
 
+        plotfile, dpi = None, None
         if adjust == "n" or adjust == "b":
 
             usemean = cl.get_value(
@@ -176,6 +188,15 @@ def combine(args=None):
                 else "plot median levels versus frame number?",
                 False,
             )
+
+            if plot:
+                cl.set_default("plotfile", "none")
+                plotfile = cl.get_value(
+                    "plotfile", "file to save plot to ['none' to display it]",
+                    "none", ignore="none",
+                )
+                if plotfile is not None:
+                    dpi = cl.get_value("dpi", "dots per inch", 240, 10)
 
         else:
             plot = False
@@ -194,6 +215,9 @@ def combine(args=None):
         )
 
     # inputs done with
+
+    if plot:
+        fig, ax = plt.subplots()
 
     # Read the first file of the list to act as a template
     # for the CCD names etc.
@@ -303,9 +327,9 @@ def combine(args=None):
                     ccd *= mean / cmean
 
             if plot:
-                plt.plot(means)
-                plt.plot(means, ".k")
-                plt.text(len(means) + 1, means[-1], cnam, va="center", ha="left")
+                ax.plot(means)
+                ax.plot(means, ".k")
+                ax.text(len(means) + 1, means[-1], cnam, va="center", ha="left")
 
         # Finally, combine
         if method == "m":
@@ -368,6 +392,6 @@ def combine(args=None):
 
     # finally
     if plot:
-        plt.xlabel("Frame number")
-        plt.ylabel("Mean counts")
-        plt.show()
+        ax.set_xlabel("Frame number")
+        ax.set_ylabel("Mean counts" if usemean else "Median counts")
+        hcam.mpl.show_or_save(fig, plotfile, dpi=dpi)

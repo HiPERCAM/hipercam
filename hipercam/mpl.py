@@ -1373,3 +1373,30 @@ def setup_plot(fig, disable_shortcuts=True):
         cursord[cursors.SELECT_REGION] = cursord[cursors.POINTER]
     except KeyError:
         pass
+
+
+def show_or_save(fig, plotfile=None, **kwargs):
+    """Display a figure interactively, or save it to a file.
+
+    This used by scripts with a ``plotfile`` parameter.
+
+    Arguments::
+
+        fig : matplotlib.figure.Figure
+            The figure to display or save.
+
+        plotfile : str | None
+            Name of the file to save the plot to, e.g. 'plot.pdf' or 'plot.png';
+            the format is set by the extension. None to display the plot
+            interactively instead.
+
+        kwargs :
+            Passed to :meth:`matplotlib.figure.Figure.savefig` when saving,
+            e.g. ``dpi``.
+    """
+    if plotfile is None:
+        plt.show()
+    else:
+        fig.savefig(plotfile, **kwargs)
+        plt.close(fig)
+        print(f"Plot written to {plotfile}")

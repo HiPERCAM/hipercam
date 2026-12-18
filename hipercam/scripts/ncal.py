@@ -7,7 +7,7 @@ import socket
 
 import numpy as np
 
-import matplotlib.pylab as plt
+import matplotlib.pyplot as plt
 from matplotlib.patches import Circle
 
 from astropy.time import Time
@@ -37,7 +37,7 @@ __all__ = [
 
 def ncal(args=None):
     """``ncal [source] (run first last [twait tmax] | flist) trim ([ncol
-    nrow]) (ccd) bias dark flat xybox read gain grain``
+    nrow]) (ccd) bias dark flat xybox read gain grain [plotfile (dpi)]``
 
     Calibrates noise characteristics of CCDs by plotting estimator
     of RMS vs signal level from a series of frames. The estimate
@@ -136,6 +136,15 @@ def ncal(args=None):
            fractional RMS variation due to flat-field variations,
            if you didn't include a flat field.
 
+        plotfile : str [hidden, defaults to 'none']
+           File to save the plot to, e.g. 'plot.pdf' or 'plot.png' (the
+           format is set by the extension), or 'none' to display it
+           interactively.
+
+        dpi : int [hidden, if plotfile is not 'none']
+           dots per inch for the saved plot. Matters for bitmap formats such
+           as png.
+
     """
 
     command, args = cline.script_args(args)
@@ -162,6 +171,8 @@ def ncal(args=None):
         cl.register("read", Cline.LOCAL, Cline.PROMPT)
         cl.register("gain", Cline.LOCAL, Cline.PROMPT)
         cl.register("grain", Cline.LOCAL, Cline.PROMPT)
+        cl.register("plotfile", Cline.LOCAL, Cline.HIDE)
+        cl.register("dpi", Cline.LOCAL, Cline.HIDE)
 
         # get inputs
         default_source = os.environ.get('HIPERCAM_DEFAULT_SOURCE','hl')
@@ -255,11 +266,21 @@ def ncal(args=None):
         gain = cl.get_value("gain", "gain, ADU/e-", 1.0, 0.001)
         grain = cl.get_value("grain", "flat field graininess", 0.01, 0.)
 
+        cl.set_default("plotfile", "none")
+        plotfile = cl.get_value(
+            "plotfile", "file to save plot to ['none' to display it]", "none",
+            ignore="none",
+        )
+        dpi = None
+        if plotfile is not None:
+            dpi = cl.get_value("dpi", "dots per inch", 240, 10)
+
     ######################################
 
     # Phew. We finally have all the inputs
 
     # Now on with the analysis
+    fig, ax = plt.subplots()
     total_time, nframe = 0, 0
     with spooler.data_source(source, resource, first, full=False) as spool:
 
@@ -343,7 +364,7 @@ def ncal(args=None):
                     ny,nx = data.shape
                     if nx-2 >= xybox and ny-2 >= xybox:
                         means, stds = procdata(wind.data, xybox)
-                        plt.loglog(means, stds, ',b')
+                        ax.loglog(means, stds, ',b')
 
             # update the frame number
             nframe += 1
@@ -352,14 +373,14 @@ def ncal(args=None):
 
     count = 10**np.linspace(0,5,200)
     sigma = np.sqrt(read**2 + count / gain + (grain*count)**2 )
-    plt.plot(count,sigma,'r',lw=2)
+    ax.loglog(count, sigma, 'r', lw=2)
 
-    plt.xlim(1,100000)
-    plt.ylim(1,1000)
-    plt.xlabel('Mean count level')
-    plt.ylabel('RMS [counts]')
-    plt.title(f'RMS vs level, CCD {cnam}')
-    plt.show()
+    ax.set_xlim(1, 100000)
+    ax.set_ylim(1, 1000)
+    ax.set_xlabel('Mean count level')
+    ax.set_ylabel('RMS [counts]')
+    ax.set_title(f'RMS vs level, CCD {cnam}')
+    hcam.mpl.show_or_save(fig, plotfile, dpi=dpi)
 
 
 def procdata(data, xybox):

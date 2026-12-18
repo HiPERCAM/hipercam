@@ -14,7 +14,7 @@ from hipercam.cline import Cline
 
 
 def pbands(args=None):
-    """``pbands log [device (dpi) width height ms line error] norm zero [plo phi increment]
+    """``pbands log [plotfile (dpi) width height ms line error] norm zero [plo phi increment]
     pgram (flo fhi over) title``
 
     Plots a HiPERCAM |reduce| log as a single light curve in one panel
@@ -28,12 +28,14 @@ def pbands(args=None):
       log : string
           name of |reduce| ASCII log file (text file with loads of columns)
 
-      device : string [hidden, defaults to 'term']
-         'term' for interactive plot, file name such as 'plot.pdf'
-         or 'object.png' for a hardcopy.
+      plotfile : string [hidden, defaults to 'none']
+         File to save the plot to, e.g. 'plot.pdf' or 'object.png' (the
+         format is set by the extension), or 'none' to display it
+         interactively.
 
-      dpi : int [hidden, if device ends .png]
-         dots per inch for png output
+      dpi : int [hidden, if plotfile is not 'none']
+         dots per inch for the saved plot. Matters for bitmap formats such
+         as png.
 
       width : float [hidden]
          plot width (inches). Set = 0 to let the program choose.
@@ -110,7 +112,7 @@ def pbands(args=None):
     with Cline("HIPERCAM_ENV", ".hipercam", command, args) as cl:
         # register parameters
         cl.register("log", Cline.LOCAL, Cline.PROMPT)
-        cl.register("device", Cline.LOCAL, Cline.HIDE)
+        cl.register("plotfile", Cline.LOCAL, Cline.HIDE)
         cl.register("dpi", Cline.LOCAL, Cline.HIDE)
         cl.register("width", Cline.LOCAL, Cline.HIDE)
         cl.register("height", Cline.LOCAL, Cline.HIDE)
@@ -139,9 +141,14 @@ def pbands(args=None):
         # load the reduce log
         hlog = hcam.hlog.Hlog.rascii(log)
 
-        cl.set_default("device", "term")
-        device = cl.get_value("device", "plot device name", "term")
-        if device.endswith(".png"):
+        cl.warn_obsolete("device", "Use plotfile=<file> to save the plot.")
+        cl.set_default("plotfile", "none")
+        plotfile = cl.get_value(
+            "plotfile", "file to save plot to ['none' to display it]", "none",
+            ignore="none",
+        )
+        dpi = None
+        if plotfile is not None:
             dpi = cl.get_value("dpi", "dots per inch", 240, 10)
 
         width = cl.get_value("width", "plot width (inches)", 0.0)
@@ -271,10 +278,4 @@ def pbands(args=None):
         axs[-1, 0].set_xlabel("Time [MJD]")
 
     plt.tight_layout()
-    if device == "term":
-        plt.show()
-    else:
-        if device.endswith(".png"):
-            plt.savefig(device, dpi=dpi)
-        else:
-            plt.savefig(device)
+    hcam.mpl.show_or_save(fig, plotfile, dpi=dpi)
