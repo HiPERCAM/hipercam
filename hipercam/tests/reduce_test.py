@@ -40,6 +40,11 @@ READOUT = 4.0
 GAIN = 1.5  # electrons per ADU
 SKY = {"1": 40.0, "2": 60.0, "3": 90.0}
 FWHM = {"1": 4.0, "2": 4.5, "3": 5.0}
+BETA = 3.0  # Moffat beta of the fake stars
+APERTURE_SCALE = 1.8  # target aperture radius / FWHM
+
+# star profiles: each is used both for the fake stars and for fitting them
+PROFILES = ("gaussian", "moffat")
 
 # (x, y, peak-free total electrons) at frame 0 for each aperture, in window
 # pixel coordinates which start at 1 for the window below. The same
@@ -53,10 +58,18 @@ BAND_SCALE = {"1": 1.0, "2": 1.5, "3": 2.0}
 DRIFT = (0.4, -0.25)  # pixels per frame
 
 
-def _fake_ccd_frame(cnam, nframe):
+def _star(r2, fwhm, profile):
+    """Star of unit total flux, given the squared distance from its centre."""
+    if profile == "gaussian":
+        sigma2 = fwhm**2 / (8 * np.log(2))
+        return np.exp(-r2 / (2 * sigma2)) / (2 * np.pi * sigma2)
+    alpha2 = fwhm**2 / (4 * (2 ** (1 / BETA) - 1))
+    return (BETA - 1) / (np.pi * alpha2) * (1 + r2 / alpha2) ** -BETA
+
+
+def _fake_ccd_frame(cnam, nframe, profile):
     """Returns the noiseless (sky + stars) image of a CCD, in electrons."""
     y, x = np.mgrid[1 : NYWIN + 1, 1 : NXWIN + 1].astype(float)
-    sigma = FWHM[cnam] / 2.3548
     image = np.full((NYWIN, NXWIN), SKY[cnam])
     for apnam, (x0, y0, flux) in STARS.items():
         flux = flux * BAND_SCALE[cnam]
@@ -64,11 +77,7 @@ def _fake_ccd_frame(cnam, nframe):
             flux *= 1.0 + 0.2 * np.sin(2 * np.pi * nframe / NFRAME)
         xc = x0 + DRIFT[0] * nframe
         yc = y0 + DRIFT[1] * nframe
-        image += (
-            flux
-            / (2 * np.pi * sigma**2)
-            * np.exp(-((x - xc) ** 2 + (y - yc) ** 2) / (2 * sigma**2))
-        )
+        image += flux * _star((x - xc) ** 2 + (y - yc) ** 2, FWHM[cnam], profile)
     return image
 
 
@@ -104,14 +113,14 @@ def _make_calibrations(directory):
     return paths, bias, dark, flat
 
 
-def _make_frames(directory, bias, dark, flat):
+def _make_frames(directory, bias, dark, flat, profile):
     rng = np.random.default_rng(12345)
     fnames = []
     mjd0 = 58000
     for nframe in range(NFRAME):
         ccds = {}
         for cnam in CCDS:
-            clean = _fake_ccd_frame(cnam, nframe)
+            clean = _fake_ccd_frame(cnam, nframe, profile)
             # electrons -> ADU, add noise, then apply calibration effects
             adu = clean / GAIN
             adu = adu + rng.normal(0.0, np.sqrt(READOUT**2 + adu / GAIN))
@@ -156,9 +165,9 @@ def _make_aperfile(directory):
     return str(fname)
 
 
-def _make_rfile(directory, apfile, cals, extype, use_psf):
+def _make_rfile(directory, apfile, cals, extype, use_psf, profile):
     extraction = "\n".join(
-        f"{cnam} = variable {extype} 1.8 5.0 12.0 2.5 14.0 14.0 3.0 20.0 20.0"
+        f"{cnam} = variable {extype} {APERTURE_SCALE} 5.0 12.0 2.5 14.0 14.0 3.0 20.0 20.0"
         for cnam in CCDS
     )
     light = "\n".join(f"plot = {cnam} 2 1 0.0 1.0 red blue" for cnam in CCDS)
@@ -187,7 +196,7 @@ location = variable
 search_half_width = 8.
 search_smooth_fwhm = 3.
 search_smooth_fft = no
-fit_method = gaussian
+fit_method = {profile}
 fit_beta = 4.
 fit_beta_max = 20.
 fit_fwhm = 4.
@@ -208,7 +217,7 @@ fit_diff = 2.
 
 [psf_photom]
 use_psf = {"yes" if use_psf else "no"}
-psf_model = gaussian
+psf_model = {profile}
 fit_half_width = 12
 positions = variable
 
@@ -253,16 +262,21 @@ dthresh = 5.
     return str(fname)
 
 
-def _make_fake_data(directory):
+def _make_fake_data(directory, profile):
+    directory.mkdir()
     cals, bias, dark, flat = _make_calibrations(directory)
-    flist = _make_frames(directory, bias, dark, flat)
+    flist = _make_frames(directory, bias, dark, flat, profile)
     apfile = _make_aperfile(directory)
     return {"dir": directory, "cals": cals, "flist": flist, "apfile": apfile}
 
 
+def _make_all_fake_data(directory):
+    return {profile: _make_fake_data(directory / profile, profile) for profile in PROFILES}
+
+
 @pytest.fixture(scope="module")
 def fake_data(tmp_path_factory):
-    return _make_fake_data(tmp_path_factory.mktemp("reduce_data"))
+    return _make_all_fake_data(tmp_path_factory.mktemp("reduce_data"))
 
 
 # photometry modes: name -> (extraction type, use PSF photometry)
@@ -272,17 +286,22 @@ MODES = {
     "psf": ("normal", True),
 }
 
+# every combination of mode and profile, as "mode-profile"
+CASES = [f"{mode}-{profile}" for profile in PROFILES for mode in MODES]
 
-def _run_reduce(fake_data, name):
-    extype, use_psf = MODES[name]
-    directory = fake_data["dir"]
+
+def _run_reduce(fake_data, case):
+    mode, profile = case.split("-")
+    extype, use_psf = MODES[mode]
+    data = fake_data[profile]
+    directory = data["dir"]
     rfile = _make_rfile(
-        directory, fake_data["apfile"], fake_data["cals"], extype, use_psf
+        directory, data["apfile"], data["cals"], extype, use_psf, profile
     )
-    log = str(directory / f"{name}.log")
+    log = str(directory / f"{mode}.log")
     # A command name of None means no defaults files are read or written. The
     # source is a hidden parameter so has to be set by keyword.
-    args = [None, "source=hf", fake_data["flist"], "no", rfile, log, "0", "no", "no"]
+    args = [None, "source=hf", data["flist"], "no", rfile, log, "0", "no", "no"]
     if use_psf:
         args.append("no")
     reduce(args)
@@ -307,15 +326,24 @@ def _summarise(hlog):
     return summary
 
 
-def _check_constant_stars(summary):
+def _enclosed_fraction(profile):
+    """Fraction of a star's flux inside the target aperture."""
+    if profile == "gaussian":
+        return 1 - 2 ** (-4 * APERTURE_SCALE**2)
+    return 1 - (1 + 4 * (2 ** (1 / BETA) - 1) * APERTURE_SCALE**2) ** (1 - BETA)
+
+
+def _check_constant_stars(summary, mode, profile):
     """Independent of the benchmarks, the fluxes of the non-variable stars
-    should be close to their known values for simple aperture and
-    PSF photometry.
+    should be close to their known values for simple aperture and PSF
+    photometry. Aperture photometry only measures the flux inside the
+    aperture, which matters for the extended wings of Moffat profiles.
 
     Tolerances are set to 5% to allow for random photon noise."""
+    fraction = _enclosed_fraction(profile) if mode == "normal" else 1.0
     for cnam in CCDS:
         for apnam in ("1", "3"):
-            true = STARS[apnam][2] * BAND_SCALE[cnam] / GAIN
+            true = fraction * STARS[apnam][2] * BAND_SCALE[cnam] / GAIN
             np.testing.assert_allclose(
                 summary[f"{cnam}/{apnam}/counts"], true, rtol=0.05
             )
@@ -334,27 +362,28 @@ def _check_flux_ratio(summary):
         np.testing.assert_allclose(ratio, true, rtol=0.02, err_msg=cnam)
 
 
-def _reduce_summary(fake_data, name):
-    """Runs reduce in one mode and returns its sanity-checked summary."""
-    summary = _summarise(_run_reduce(fake_data, name))
+def _reduce_summary(fake_data, case):
+    """Runs reduce for one case and returns its sanity-checked summary."""
+    mode, profile = case.split("-")
+    summary = _summarise(_run_reduce(fake_data, case))
     assert all(len(v) == NFRAME for v in summary.values())
     assert np.all(np.isfinite(list(summary.values())))
     _check_flux_ratio(summary)
-    if name in ("normal", "psf"):
+    if mode in ("normal", "psf"):
         # optimal extraction is not checked in absolute terms as its fluxes
         # are currently about half the true values
-        _check_constant_stars(summary)
+        _check_constant_stars(summary, mode, profile)
     return summary
 
 
 def regenerate_benchmarks():
-    """Runs reduce in every mode on fresh fake data and rewrites the
-    benchmark file, so that all modes always come from the same run."""
+    """Runs reduce for every case on fresh fake data and rewrites the
+    benchmark file, so that all cases always come from the same run."""
     import photutils  # noqa: F401  the psf mode needs the psf extra
 
     with tempfile.TemporaryDirectory() as tmp:
-        fake_data = _make_fake_data(Path(tmp))
-        values = {name: _reduce_summary(fake_data, name) for name in MODES}
+        fake_data = _make_all_fake_data(Path(tmp))
+        values = {case: _reduce_summary(fake_data, case) for case in CASES}
     benchmarks = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "hipercam_version": hcam.version(),
@@ -370,19 +399,19 @@ def benchmarks():
 
 
 def test_benchmark_file(benchmarks):
-    """The benchmark file covers every mode and records where it came from."""
-    assert benchmarks["values"].keys() == MODES.keys()
+    """The benchmark file covers every case and records where it came from."""
+    assert sorted(benchmarks["values"]) == sorted(CASES)
     assert benchmarks["hipercam_version"]
     timestamp = datetime.fromisoformat(benchmarks["timestamp"])
     assert timestamp.utcoffset() == timezone.utc.utcoffset(timestamp)
 
 
-@pytest.mark.parametrize("name", MODES)
-def test_reduce(fake_data, benchmarks, name):
-    if MODES[name][1]:
+@pytest.mark.parametrize("case", CASES)
+def test_reduce(fake_data, benchmarks, case):
+    if MODES[case.split("-")[0]][1]:
         pytest.importorskip("photutils")
-    summary = _reduce_summary(fake_data, name)
-    expected = benchmarks["values"][name]
+    summary = _reduce_summary(fake_data, case)
+    expected = benchmarks["values"][case]
     assert summary.keys() == expected.keys()
     for key, values in summary.items():
         np.testing.assert_allclose(
