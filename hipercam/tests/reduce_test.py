@@ -10,15 +10,16 @@ rather than proving scientific correctness.
 
 To regenerate the benchmarks after an intentional change run::
 
-    HIPERCAM_UPDATE_BENCHMARKS=1 python -m pytest hipercam/tests/reduce_test.py
+    python -m hipercam.tests.reduce_test
 
-Each photometry mode records its own UTC generation timestamp and HiPERCAM
-version, so partial updates retain the provenance of the other modes. Install
-the ``psf`` extra to regenerate the PSF benchmarks.
+This runs every photometry mode on the same fake data and rewrites the whole
+file, recording the UTC generation time and HiPERCAM version, so the
+benchmarks for different modes cannot get out of step. It needs the ``psf``
+extra installed.
 """
 
 import json
-import os
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -30,7 +31,6 @@ import hipercam as hcam
 from hipercam.scripts.reduce import reduce
 
 BENCHMARK_FILE = Path(__file__).parent / "benchmarks" / "reduce_benchmarks.json"
-UPDATE = bool(os.environ.get("HIPERCAM_UPDATE_BENCHMARKS"))
 
 CCDS = ("1", "2", "3")
 NFRAME = 6
@@ -114,7 +114,7 @@ def _make_frames(directory, bias, dark, flat):
             clean = _fake_ccd_frame(cnam, nframe)
             # electrons -> ADU, add noise, then apply calibration effects
             adu = clean / GAIN
-            adu = adu + rng.normal(0.0, np.sqrt(READOUT**2 + adu / 1.0))
+            adu = adu + rng.normal(0.0, np.sqrt(READOUT**2 + adu / GAIN))
             # `adu` is after flat-fielding, bias and dark subtraction
             raw = adu * flat[cnam] + bias[cnam] + dark[cnam]
 
@@ -253,16 +253,28 @@ dthresh = 5.
     return str(fname)
 
 
-@pytest.fixture(scope="module")
-def fake_data(tmp_path_factory):
-    directory = tmp_path_factory.mktemp("reduce_data")
+def _make_fake_data(directory):
     cals, bias, dark, flat = _make_calibrations(directory)
     flist = _make_frames(directory, bias, dark, flat)
     apfile = _make_aperfile(directory)
     return {"dir": directory, "cals": cals, "flist": flist, "apfile": apfile}
 
 
-def _run_reduce(fake_data, name, extype, use_psf):
+@pytest.fixture(scope="module")
+def fake_data(tmp_path_factory):
+    return _make_fake_data(tmp_path_factory.mktemp("reduce_data"))
+
+
+# photometry modes: name -> (extraction type, use PSF photometry)
+MODES = {
+    "normal": ("normal", False),
+    "optimal": ("optimal", False),
+    "psf": ("normal", True),
+}
+
+
+def _run_reduce(fake_data, name):
+    extype, use_psf = MODES[name]
     directory = fake_data["dir"]
     rfile = _make_rfile(
         directory, fake_data["apfile"], fake_data["cals"], extype, use_psf
@@ -295,62 +307,6 @@ def _summarise(hlog):
     return summary
 
 
-def _compare_to_benchmark(name, summary):
-    """
-    Compare the output of reduce to known benchmark values.
-    """
-    benchmarks = (
-        json.loads(BENCHMARK_FILE.read_text()) if BENCHMARK_FILE.exists() else {}
-    )
-    if UPDATE:
-        benchmarks[name] = {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "hipercam_version": hcam.version(),
-            "values": summary,
-        }
-        BENCHMARK_FILE.parent.mkdir(exist_ok=True)
-        BENCHMARK_FILE.write_text(json.dumps(benchmarks, indent=1, sort_keys=True))
-        return
-
-    assert name in benchmarks, f"no benchmark for {name}; see module docstring"
-    entry = benchmarks[name]
-    # Older benchmark files did not include provenance.
-    expected = entry["values"] if "values" in entry else entry
-    assert summary.keys() == expected.keys()
-    for key, values in summary.items():
-        np.testing.assert_allclose(
-            values, expected[key], rtol=1e-4, atol=1e-6, err_msg=key
-        )
-
-
-def test_benchmark_provenance(tmp_path, monkeypatch):
-    benchmark_file = tmp_path / "benchmarks.json"
-    old_entry = {"1/1/counts": [10.0]}
-    benchmark_file.write_text(json.dumps({"normal": old_entry}))
-    monkeypatch.setitem(_compare_to_benchmark.__globals__, "BENCHMARK_FILE", benchmark_file)
-    monkeypatch.setitem(_compare_to_benchmark.__globals__, "UPDATE", True)
-
-    before = datetime.now(timezone.utc)
-    summary = {"1/1/counts": [20.0]}
-    _compare_to_benchmark("optimal", summary)
-    after = datetime.now(timezone.utc)
-
-    benchmarks = json.loads(benchmark_file.read_text())
-    assert benchmarks["normal"] == old_entry
-    entry = benchmarks["optimal"]
-    assert entry["values"] == summary
-    assert entry["hipercam_version"] == hcam.version()
-    timestamp = datetime.fromisoformat(entry["timestamp"])
-    assert timestamp.utcoffset() == timezone.utc.utcoffset(timestamp)
-    assert before <= timestamp <= after
-
-    monkeypatch.setitem(_compare_to_benchmark.__globals__, "UPDATE", False)
-    _compare_to_benchmark("normal", old_entry)
-    _compare_to_benchmark("optimal", summary)
-    with pytest.raises(AssertionError):
-        _compare_to_benchmark("optimal", {"1/1/counts": [21.0]})
-
-
 def _check_constant_stars(summary):
     """Independent of the benchmarks, the fluxes of the non-variable stars
     should be close to their known values for simple aperture and
@@ -368,7 +324,7 @@ def _check_constant_stars(summary):
 def _check_flux_ratio(summary):
     """The flux ratio of the two constant stars is known whatever the
     extraction method, including optimal extraction whose absolute fluxes
-    are currently scaled down by a constant factor (see test_reduce)."""
+    are currently scaled down by a constant factor (see _reduce_summary)."""
     true = STARS["3"][2] / STARS["1"][2]
     for cnam in CCDS:
         # individual frames scatter by a few percent due to noise
@@ -378,19 +334,9 @@ def _check_flux_ratio(summary):
         np.testing.assert_allclose(ratio, true, rtol=0.02, err_msg=cnam)
 
 
-@pytest.mark.parametrize(
-    "name, extype, use_psf",
-    [
-        ("normal", "normal", False),
-        ("optimal", "optimal", False),
-        ("psf", "normal", True),
-    ],
-)
-def test_reduce(fake_data, name, extype, use_psf):
-    if use_psf:
-        pytest.importorskip("photutils")
-    hlog = _run_reduce(fake_data, name, extype, use_psf)
-    summary = _summarise(hlog)
+def _reduce_summary(fake_data, name):
+    """Runs reduce in one mode and returns its sanity-checked summary."""
+    summary = _summarise(_run_reduce(fake_data, name))
     assert all(len(v) == NFRAME for v in summary.values())
     assert np.all(np.isfinite(list(summary.values())))
     _check_flux_ratio(summary)
@@ -398,4 +344,51 @@ def test_reduce(fake_data, name, extype, use_psf):
         # optimal extraction is not checked in absolute terms as its fluxes
         # are currently about half the true values
         _check_constant_stars(summary)
-    _compare_to_benchmark(name, summary)
+    return summary
+
+
+def regenerate_benchmarks():
+    """Runs reduce in every mode on fresh fake data and rewrites the
+    benchmark file, so that all modes always come from the same run."""
+    import photutils  # noqa: F401  the psf mode needs the psf extra
+
+    with tempfile.TemporaryDirectory() as tmp:
+        fake_data = _make_fake_data(Path(tmp))
+        values = {name: _reduce_summary(fake_data, name) for name in MODES}
+    benchmarks = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "hipercam_version": hcam.version(),
+        "values": values,
+    }
+    BENCHMARK_FILE.parent.mkdir(exist_ok=True)
+    BENCHMARK_FILE.write_text(json.dumps(benchmarks, indent=1, sort_keys=True))
+
+
+@pytest.fixture(scope="module")
+def benchmarks():
+    return json.loads(BENCHMARK_FILE.read_text())
+
+
+def test_benchmark_file(benchmarks):
+    """The benchmark file covers every mode and records where it came from."""
+    assert benchmarks["values"].keys() == MODES.keys()
+    assert benchmarks["hipercam_version"]
+    timestamp = datetime.fromisoformat(benchmarks["timestamp"])
+    assert timestamp.utcoffset() == timezone.utc.utcoffset(timestamp)
+
+
+@pytest.mark.parametrize("name", MODES)
+def test_reduce(fake_data, benchmarks, name):
+    if MODES[name][1]:
+        pytest.importorskip("photutils")
+    summary = _reduce_summary(fake_data, name)
+    expected = benchmarks["values"][name]
+    assert summary.keys() == expected.keys()
+    for key, values in summary.items():
+        np.testing.assert_allclose(
+            values, expected[key], rtol=1e-4, atol=1e-6, err_msg=key
+        )
+
+
+if __name__ == "__main__":
+    regenerate_benchmarks()
