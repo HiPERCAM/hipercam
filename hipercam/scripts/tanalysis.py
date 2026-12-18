@@ -456,7 +456,7 @@ def tanalysis(args=None):
         secyax = ax.secondary_yaxis(
             "right", functions=(lambda x: 1000 * c2t(x), lambda x: t2c(x) / 1000)
         )
-        secyax.set_xlabel("$\Delta t$ (msec)".format(intercept))
+        secyax.set_ylabel("Δt (msec)")
         plt.show()
 
     if run_ok or check:

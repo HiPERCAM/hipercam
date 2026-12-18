@@ -189,10 +189,10 @@ def hist(args=None):
         mean = arr.mean()
         std = arr.std()
         if wnam == "0":
-            ax.set_title("CCD = {:s}, $\sigma = {:.2f}$".format(cnam, std))
+            ax.set_title("CCD = {:s}, σ = {:.2f}".format(cnam, std))
         else:
             ax.set_title(
-                "CCD = {:s}, window = {:s}, $\sigma = {:.2f}$".format(cnam, wnam, std)
+                "CCD = {:s}, window = {:s}, σ = {:.2f}".format(cnam, wnam, std)
             )
 
         if gplot:
