@@ -18,7 +18,6 @@ from .core import *
 from .group import *
 from .header import *
 from .window import *
-from .mpl import pCcd
 
 __all__ = ("CCD", "MCCD", "get_ccd_info", "trim_ultracam")
 
@@ -589,14 +588,6 @@ class CCD(Agroup):
                 self.nypad,
             )
         )
-
-    def plot(self, ax, **kwargs):
-        """Plots the CCD on the given `matplotlib.axes.Axes` object.
-
-        See :func:`hipercam.mpl.pCcd` for details of the arguments.
-
-        """
-        return pCcd(ax, self, **kwargs)
 
 
 class MCCD(Agroup):
