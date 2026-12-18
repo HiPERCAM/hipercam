@@ -417,14 +417,7 @@ warn = 1 60000 64000
         gsec = tvals["general"] = {}
         gsec["instrument"] = instrument
         gsec["scale"] = scale
-        gsec["ldevice"] = "1/xs"
-        gsec["lwidth"] = 0.0
-        gsec["lheight"] = 0.0
-        gsec["idevice"] = "2/xs"
-        gsec["iwidth"] = 0.0
-        gsec["iheight"] = 0.0
         gsec["toffset"] = 0
-        gsec["psfdevice"] = "3/xs"
         gsec["skipbadt"] = "yes"
         gsec["ncpu"] = 1
         gsec["ngroup"] = 1
@@ -859,15 +852,6 @@ version = {hcam.REDUCE_FILE_VERSION} # must be compatible with the version in re
 instrument = {gsec["instrument"]} # instrument
 scale = {gsec["scale"]} # pixel scale, arcsec/pixel
 
-ldevice = {gsec["ldevice"]} # PGPLOT plot device for light curve plots
-lwidth = {gsec["lwidth"]} # light curve plot width, inches, 0 to let program choose
-lheight = {gsec["lheight"]} # light curve plot height, inches
-
-idevice = {gsec["idevice"]} # PGPLOT plot device for image plots [if implot True]
-iwidth = {gsec["iwidth"]} # image curve plot width, inches, 0 to let program choose
-iheight = {gsec["iheight"]} # image curve plot height, inches
-
-psfdevice = {gsec["psfdevice"]} # PGPLOT plot device for PSF residual plots [if psfplot True]
 toffset = {gsec["toffset"]} # integer offset to subtract from the MJD
 
 # skip points with bad times in plots. HiPERCAM has a problem in not

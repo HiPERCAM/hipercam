@@ -14,6 +14,14 @@ from hipercam.ccd import crop_calib_frame_to
 
 NaN = float("NaN")
 
+# Keys in the [general] section of older reduce files which configured
+# PGPLOT plot devices and sizes. They are accepted but ignored.
+LEGACY_GENERAL_KEYS = (
+    "ldevice", "lwidth", "lheight",
+    "idevice", "iwidth", "iheight",
+    "psfdevice",
+)
+
 
 def ctrans(cname):
     """
@@ -150,21 +158,26 @@ class Rfile(OrderedDict):
         if sect["scale"] <= 0:
             raise hcam.HipercamError("general.scale must be > 0")
 
-        sect["lwidth"] = float(sect["lwidth"])
-        if sect["lwidth"] < 0:
-            raise hcam.HipercamError("general.lwidth must be >= 0")
-
-        sect["lheight"] = float(sect["lheight"])
-        if sect["lheight"] < 0:
-            raise hcam.HipercamError("general.lheight must be >= 0")
-
-        sect["iwidth"] = float(sect["iwidth"])
-        if sect["iwidth"] < 0:
-            raise hcam.HipercamError("general.iwidth must be >= 0")
-
-        sect["iheight"] = float(sect["iheight"])
-        if sect["iheight"] < 0:
-            raise hcam.HipercamError("general.iheight must be >= 0")
+        # Plot device and size settings used to be used for PGPLOT.
+        # They are no longer needed (width/height is now set and remembered in reduce),
+        # so can we remove them.
+        legacy_sizes = []
+        for key in LEGACY_GENERAL_KEYS:
+            value = sect.pop(key, None)
+            if key.endswith(("width", "height")) and value is not None:
+                try:
+                    if float(value) != 0:
+                        legacy_sizes.append(f"{key} = {value}")
+                except ValueError:
+                    pass
+        if legacy_sizes:
+            print(
+                f"** {filename}: ignoring {', '.join(legacy_sizes)} in [general]."
+                " These are no longer used; set plot sizes in reduce"
+                " (lcwidth/lcheight/imwidth/imheight) instead"
+                " (remembered between runs if memory=True).",
+                file=sys.stderr,
+            )
 
         sect["toffset"] = int(sect["toffset"])
 
