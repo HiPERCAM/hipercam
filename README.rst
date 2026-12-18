@@ -69,10 +69,14 @@ If you have multiple versions of python, then you might need to
 specify pip3. If you want a self-contained install, I suggest looking
 into using "pipenv".
 
-I use the Qt5Agg backend to ensure that the important command
-|setaper| works. Others may work too of course. I have this set as the
-default in my .config/matplotlib/matplotlibrc configuartion file with
-the line `backend: Qt5Agg`
+All plotting is done with matplotlib. The interactive commands such as
+``setaper``, ``nrtplot`` and ``reduce`` need an interactive matplotlib
+backend; Qt is recommended (``pip install PyQt6``, or ``PyQt5`` /
+``PySide6``), although Tk (``TkAgg``) works too. Select the backend
+with the line ``backend: QtAgg`` in your matplotlibrc file (usually
+~/.config/matplotlib/matplotlibrc), or by setting the environment
+variable ``MPLBACKEND=QtAgg``. See the installation section of the
+documentation for more details.
 
 Building from Source
 ====================
@@ -139,9 +143,10 @@ your O/S package manager.
          Used in 'logsearch' to store some passwords safely.
 
   matplotlib :
-         standard plotting package for Python. You will also need
-         a Qt backend. In opensuse for instance the package
-         python3-matplotib-qt5 enables the Qt5Agg backend.
+         standard plotting package for Python. The interactive
+         commands also need an interactive backend, ideally Qt
+         (e.g. ``pip install PyQt6``), selected with ``backend: QtAgg``
+         in your matplotlibrc file.
 
   numba :
         Another package along with Cython to support faster numerics. Uses
