@@ -39,7 +39,7 @@ import numpy as np
 from ..base import Device, ImagePanel, Series, XYPanel
 from ..cmaps import is_default, lut
 from ..layout import grid_shape
-from ..scaling import ccd_image
+from ..scaling import ccd_levels
 from .app import env_flag, exec_loop
 from .protocol import PROTOCOL_VERSION, Outbox, recv_msg, send_msg, tune_connection
 
@@ -147,8 +147,12 @@ class QtImagePanel(ImagePanel):
         self.device._send("frame", self.pid, image, vmin, vmax, clear, prims)
 
     def show_ccd(self, ccd, vmin, vmax):
-        image = ccd_image(ccd, copy=self.device.transport.copies)
-        self._frame(image, vmin, vmax, True, [])
+        # send colour table indices rather than intensities: all that is
+        # displayed, in a quarter of the bytes (see scaling.ccd_levels). They
+        # are new arrays, so may be sent after this returns. The limits 0 and
+        # 255 map them straight onto the table.
+        image = ccd_levels(ccd, vmin, vmax)
+        self._frame(image, 0.0, 255.0, True, [])
 
     def draw(self, primitives):
         prims = list(primitives)
@@ -227,9 +231,6 @@ class QtSeries(Series):
 class InProcessTransport:
     """Draws in this process, handing messages straight to a Dispatcher.
     'hidden' is for hardcopy: windows are never shown on screen."""
-
-    #: images are drawn immediately so need not be copied
-    copies = False
 
     def __init__(self, hidden):
         from .app import get_app
@@ -423,9 +424,6 @@ class SocketTransport:
     """Sends messages to the plot server from a background thread. If the
     server cannot be reached or dies, plotting is switched off with a
     warning; the calling program carries on."""
-
-    #: images may be sent after show_ccd returns, so must be copied
-    copies = True
 
     def __init__(self, timeout=20.0):
         from multiprocessing.connection import Client

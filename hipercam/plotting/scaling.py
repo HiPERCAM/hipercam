@@ -6,7 +6,21 @@ from typing import NamedTuple, Any
 
 import numpy as np
 
-__all__ = ("intensity_limits", "WindowImage", "CcdImage", "ccd_image")
+try:
+    # C++ (hipercam/plotting/display.cpp): multi-threaded, runs without the GIL
+    from ._display_cpp import to_levels as _to_levels
+
+except ImportError:  # pragma: no cover - extension not built
+
+    def _to_levels(img, lo, scale):
+        v = np.nan_to_num((img - lo) * scale, nan=255.0)
+        return np.clip(v, 0.0, 255.0).astype(np.uint8)
+
+
+__all__ = (
+    "intensity_limits", "WindowImage", "CcdImage", "ccd_image", "ccd_levels",
+    "level_scale",
+)
 
 
 def intensity_limits(
@@ -59,7 +73,9 @@ def intensity_limits(
 
 class WindowImage(NamedTuple):
     label: str
-    data: Any  # 2D float32 array, [ny, nx], row 0 at the bottom
+    # 2D array, [ny, nx], row 0 at the bottom: float32 intensities, or
+    # uint8 colour table indices (see ccd_levels)
+    data: Any
     extent: tuple  # (left, right, bottom, top) in unbinned pixels
 
 
@@ -88,5 +104,30 @@ def ccd_image(ccd, copy=False):
             data = np.array(wind.data, dtype=np.float32)
         else:
             data = np.asarray(wind.data, dtype=np.float32)
+        windows.append(WindowImage(str(key), data, tuple(float(v) for v in wind.extent())))
+    return CcdImage(tuple(windows), int(ccd.nxtot), int(ccd.nytot))
+
+
+def level_scale(vmin, vmax):
+    """Returns (lo, scale), as float32, mapping intensities to colour table
+    indices: index = (value - lo) * scale, clipped to 0-255, so vmin -> 0,
+    vmax -> 255 (vmin > vmax reverses the table). None for either limit (no
+    limits could be computed) is treated as (0, 1)."""
+    if vmin is None or vmax is None:
+        vmin, vmax = 0.0, 1.0
+    if vmax == vmin:
+        vmax = vmin + 1.0
+    return np.float32(vmin), np.float32(255.0 / (float(vmax) - float(vmin)))
+
+
+def ccd_levels(ccd, vmin, vmax):
+    """Converts a :class:`CCD` into a :class:`CcdImage` of colour table
+    indices (uint8; see :func:`level_scale`) for the intensity range vmin to
+    vmax. This is all a display needs, in a quarter of the bytes of
+    :func:`ccd_image`, and the arrays are new (no need to copy)."""
+    lo, scale = level_scale(vmin, vmax)
+    windows = []
+    for key, wind in ccd.items():
+        data = _to_levels(np.ascontiguousarray(wind.data, dtype=np.float32), lo, scale)
         windows.append(WindowImage(str(key), data, tuple(float(v) for v in wind.extent())))
     return CcdImage(tuple(windows), int(ccd.nxtot), int(ccd.nytot))

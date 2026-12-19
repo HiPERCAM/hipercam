@@ -19,7 +19,10 @@ is not built):
   same as it did, and only the sampled pixels are read;
 * levels and the colour table (by default greyscale, white = low, black =
   high) are applied in the same pass, writing straight into a buffer that a
-  QImage wraps without copying.
+  QImage wraps without copying. Programs normally send images already
+  converted to colour table indices (uint8, see scaling.ccd_levels), which
+  are a quarter of the size of float32 to send; then only the table is
+  applied.
 
 The image is re-sampled when the view zooms or resizes.
 
@@ -41,9 +44,11 @@ import pyqtgraph.functions as fn
 from pyqtgraph.Qt import QtCore, QtGui
 
 from ..cmaps import GREY, to_argb32
+from ..scaling import level_scale
 
 try:
     # C++ (hipercam/plotting/display.cpp): multi-threaded, runs without the GIL
+    from .._display_cpp import levels_to_argb as _levels_to_argb
     from .._display_cpp import to_argb as _to_argb
 
     HAVE_CPP = True
@@ -54,6 +59,9 @@ except ImportError:  # pragma: no cover - extension not built
         sub = img[::sy, ::sx]
         v = np.nan_to_num((sub - lo) * scale, nan=255.0)
         out[...] = lut[np.clip(v, 0.0, 255.0).astype(np.uint32)]
+
+    def _levels_to_argb(img, sy, sx, lut, out):
+        out[...] = lut[img[::sy, ::sx]]
 
     HAVE_CPP = False
 
@@ -84,11 +92,11 @@ class FastImageItem(pg.GraphicsObject):
         self.strides = None
 
     def set_image(self, data, vmin, vmax):
-        if vmax == vmin:
-            vmax = vmin + 1.0
+        """Sets the image: float intensities, shown with the limits vmin and
+        vmax, or uint8 colour table indices (from scaling.ccd_levels), shown
+        as they are (vmin and vmax are ignored)."""
         self.data = data
-        self.lo = float(vmin)
-        self.scale = 255.0 / (float(vmax) - float(vmin))
+        self.lo, self.scale = level_scale(vmin, vmax)
         self._render()
         self.update()
 
@@ -119,11 +127,14 @@ class FastImageItem(pg.GraphicsObject):
         shape = ((ny + sy - 1) // sy, (nx + sx - 1) // sx)
         if self.buf is None or self.buf.shape != shape:
             self.buf = np.empty(shape, dtype=np.uint32)
-        # the C++ code needs C-ordered float32 (no copy if it is already)
-        data = np.ascontiguousarray(self.data, dtype=np.float32)
-        _to_argb(
-            data, sy, sx, np.float32(self.lo), np.float32(self.scale), self.lut, self.buf
-        )
+        if self.data.dtype == np.uint8:
+            # colour table indices already: just look them up
+            data = np.ascontiguousarray(self.data)
+            _levels_to_argb(data, sy, sx, self.lut, self.buf)
+        else:
+            # the C++ code needs C-ordered float32 (no copy if it is already)
+            data = np.ascontiguousarray(self.data, dtype=np.float32)
+            _to_argb(data, sy, sx, self.lo, self.scale, self.lut, self.buf)
         # a new QImage each time: OpenGL paint engines cache textures by
         # QImage, so changing the buffer under an old one could show stale data
         self.qimage = pg.functions.ndarray_to_qimage(self.buf, FORMAT)

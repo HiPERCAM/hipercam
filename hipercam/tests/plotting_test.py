@@ -15,7 +15,7 @@ from hipercam import plotting
 from hipercam.plotting import overlays, primitives, PanelSpec
 from hipercam.plotting.buffers import SeriesData
 from hipercam.plotting.layout import grid_shape, grid_position
-from hipercam.plotting.scaling import ccd_image, intensity_limits
+from hipercam.plotting.scaling import ccd_image, ccd_levels, intensity_limits, level_scale
 from hipercam.plotting.style import Params, Symbol, LineStyle, rgb
 from hipercam.tests import plotting_data as pdat
 
@@ -196,6 +196,28 @@ class TestScaling(unittest.TestCase):
         copy = ccd_image(self.ccd, copy=True)
         self.assertIsNot(copy.windows[0].data, self.ccd["E1"].data)
         self.assertEqual(img.signature(), copy.signature())
+
+    def test_ccd_levels(self):
+        vmin, vmax = intensity_limits(self.ccd, "p", 5, 95)
+        img = ccd_levels(self.ccd, vmin, vmax)
+        self.assertEqual(img.signature()[:2], ccd_image(self.ccd).signature()[:2])
+        lo, scale = level_scale(vmin, vmax)
+        for wimg, wind in zip(img.windows, self.ccd.values()):
+            self.assertEqual(wimg.data.dtype, np.uint8)
+            self.assertEqual(wimg.data.shape, wind.data.shape)
+            self.assertEqual(wimg.extent, wind.extent())
+            ref = np.clip((wind.data.astype(np.float32) - lo) * scale, 0, 255)
+            self.assertLessEqual(np.abs(wimg.data - ref.astype(np.uint8).astype(int)).max(), 1)
+        # no limits (None) and equal limits do not fail
+        ccd_levels(self.ccd, None, None)
+        ccd_levels(self.ccd, 3.0, 3.0)
+
+    def test_level_scale(self):
+        self.assertEqual(level_scale(0.0, 255.0), (0.0, 1.0))
+        self.assertEqual(level_scale(None, 5.0), (0.0, 255.0))
+        self.assertEqual(level_scale(2.0, 2.0), (2.0, 255.0))
+        lo, scale = level_scale(10.0, 5.0)
+        self.assertEqual((lo, scale), (10.0, -51.0))
 
 
 class TestSeriesData(unittest.TestCase):
@@ -1024,6 +1046,33 @@ class TestQtBackend(unittest.TestCase):
             fastitems._to_argb(img, 1, 1, 0.0, 1.0, lut, np.empty((3, 4), np.uint32))
         with self.assertRaises(RuntimeError):
             fastitems._to_argb(img, 1, 1, 0.0, 1.0, lut[:10], np.empty((300, 401), np.uint32))
+
+    def test_levels_kernel(self):
+        # colour table indices, then the table, must give exactly the pixels
+        # that converting the intensities directly does, in C++ and numpy
+        from hipercam.plotting import scaling
+        from hipercam.plotting.qt import fastitems
+
+        rng = np.random.default_rng(4)
+        img = rng.normal(500, 200, (301, 402)).astype(np.float32)
+        img[0, :3] = [np.nan, np.inf, -np.inf]
+        lut = np.arange(256, dtype=np.uint32) * 7 + 3
+        np_levels = scaling._to_levels.__module__ == scaling.__name__
+        for vmin, vmax in ((100.0, 900.0), (900.0, 100.0)):
+            lo, scale = level_scale(vmin, vmax)
+            levels = scaling._to_levels(img, lo, scale)
+            self.assertEqual(levels.dtype, np.uint8)
+            if not np_levels:
+                v = np.nan_to_num((img - lo) * scale, nan=255.0)
+                ref = np.clip(v, 0.0, 255.0).astype(np.uint8)
+                self.assertTrue(np.array_equal(levels, ref))
+            for s in (1, 3):
+                shape = ((301 + s - 1) // s, (402 + s - 1) // s)
+                direct = np.empty(shape, dtype=np.uint32)
+                via = np.empty(shape, dtype=np.uint32)
+                fastitems._to_argb(img, s, s, lo, scale, lut, direct)
+                fastitems._levels_to_argb(levels, s, s, lut, via)
+                self.assertTrue(np.array_equal(direct, via))
 
     def test_image_orientation(self):
         # high values (black) at the top, row 0 at the bottom
