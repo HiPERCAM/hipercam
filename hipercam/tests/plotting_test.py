@@ -5,6 +5,7 @@ backend and (if PGPLOT is available) the PGPLOT backend.
 
 import os
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -1114,6 +1115,54 @@ class TestQtBackend(unittest.TestCase):
         self.assertEqual(items[0].strides, (1, 1))
         dev.close()
 
+    def test_sample_image(self):
+        from hipercam.plotting.qt.client import sample_image
+
+        image = ccd_levels(pdat.make_fullframe_ccd(), 0.0, 3000.0)
+        # no scale yet: the image itself
+        self.assertEqual(sample_image(image, None, None), (image, None))
+        # screen pixels smaller than data pixels: no sampling needed
+        self.assertEqual(sample_image(image, 0.5, 0.5), (image, None))
+        # 4.7 and 2.2 data pixels per device pixel: every 4th and 2nd
+        sampled, steps = sample_image(image, 4.7, 2.2)
+        self.assertEqual(steps, ((2, 4),) * 4)
+        for wsamp, wimg in zip(sampled.windows, image.windows):
+            self.assertTrue(np.array_equal(wsamp.data, wimg.data[::2, ::4]))
+            self.assertTrue(wsamp.data.flags.c_contiguous)
+            self.assertEqual((wsamp.label, wsamp.extent), (wimg.label, wimg.extent))
+        self.assertEqual((sampled.nxtot, sampled.nytot), (image.nxtot, image.nytot))
+
+    def test_sampled_image_draws_same(self):
+        # an image sampled by the client at the panel's scale must give the
+        # same screen pixels as the whole image sampled by the server
+        from hipercam.plotting.qt.client import sample_image
+        from hipercam.plotting.qt.fastitems import FastImageItem
+
+        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+            dev = plotting.open_device("8/xs", backend="pyqtgraph")
+        (panel,) = dev.image_panels(["big"], 1, 0.5, 2048.5, 0.5, 1024.5)
+        ccd = pdat.make_fullframe_ccd()
+        win = dev.transport.dispatcher.windows["8"]
+        for size in ((400, 300), (900, 700)):
+            win.resize(*size)
+            panel.show_ccd(ccd, 0.0, 3000.0)
+            dev.transport.sync()
+            view = win.image_panels[0]
+            items = [i for i in view.images if isinstance(i, FastImageItem)]
+            full = [item.buf.copy() for item in items]
+            self.assertGreater(max(items[0].strides), 1)
+            ux, uy = view.vb.viewPixelSize()
+            dpr = win.devicePixelRatioF()
+            sampled, steps = sample_image(ccd_levels(ccd, 0.0, 3000.0), ux / dpr, uy / dpr)
+            self.assertIsNotNone(steps)
+            view.resample(sampled)
+            dev.transport.sync()
+            items = [i for i in view.images if isinstance(i, FastImageItem)]
+            for item, buf in zip(items, full):
+                self.assertEqual(item.strides, (1, 1))
+                self.assertTrue(np.array_equal(item.buf, buf))
+        dev.close()
+
     def test_context_menu_numpy_limits(self):
         # numpy limits once left numpy bools in the ViewBox state, which PyQt
         # rejected when the right-click menu was raised (no menu appeared)
@@ -1204,6 +1253,23 @@ class TestQtBackend(unittest.TestCase):
                 dev = plotting.open_device("3/xs", backend="pyqtgraph")
                 self.assertIs(dev.transport, transport)
                 dev.close()
+
+                # once the server has reported the panel's scale, large
+                # images are sent sampled; closing sends the last one in full
+                dev = plotting.open_device("3/xs", 4, 3, "test", backend="pyqtgraph")
+                (panel,) = dev.image_panels(["big"], 1, 0.5, 2048.5, 0.5, 1024.5)
+                big = pdat.make_fullframe_ccd()
+                deadline = time.monotonic() + 10
+                while panel._scale == (None, None) and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertIsNotNone(panel._scale[0])
+                panel.show_ccd(big, 0.0, 3000.0)
+                self.assertIsNotNone(panel._steps)
+                self.assertTrue(all(max(step) > 1 for step in panel._steps))
+                before = transport.call(("stats",))[1]["resamples"]
+                dev.close()
+                self.assertIsNone(panel._steps)
+                self.assertEqual(transport.call(("stats",))[1]["resamples"], before + 1)
             finally:
                 self.assertTrue(client.stop_server())
                 client._socket = saved

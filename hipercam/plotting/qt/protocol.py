@@ -15,6 +15,7 @@ Client -> server (no reply unless noted)::
   ("image_panels", token, titles, nx, ny, limits, lut)
   ("xy_panels", token, specs, xlabel)
   ("frame", token, pid, image, vmin, vmax, clear, prims)   [coalesced]
+  ("resample", token, pid, image)                          [coalesced]
   ("xy_draw", token, pid, clear, prims)                    [coalesced]
   ("limits", token, pid, x1, x2, y1, y2)                   [coalesced]
   ("xpan", token, pid, dx)
@@ -30,6 +31,19 @@ Client -> server (no reply unless noted)::
   ("close", token)
   ("shutdown",)
 
+Server -> client, unprompted (not a reply)::
+
+  ("view", token, pid, ux, uy)
+
+'view' gives the scale of an image panel, in data units per device pixel
+in x and y, when it is first shown and whenever zooming or resizing
+changes it. The client uses it to send images sampled at about the
+resolution of the screen (every n-th pixel, as the server would draw them
+anyway), so that large images cost less to send. 'resample' replaces the
+image shown in a panel by the same image sampled differently (after the
+scale has changed, or at full resolution when the program finishes),
+leaving overlays and intensity limits as they are.
+
 'Coalesced' messages for the same panel can be merged while they wait to be
 sent or drawn: a new image replaces an older one that has not been shown
 yet, so a slow display skips frames rather than falling behind. Everything
@@ -43,9 +57,9 @@ import threading
 import time
 
 #: bump whenever the messages change incompatibly
-PROTOCOL_VERSION = 3
+PROTOCOL_VERSION = 4
 
-COALESCED = ("frame", "xy_draw", "limits")
+COALESCED = ("frame", "resample", "xy_draw", "limits")
 
 
 #: socket buffer size. The small default buffers of Unix sockets (8 kB on
@@ -100,6 +114,9 @@ def merge(old, new):
         if image is not None or clear:
             return new
         return old[:7] + (list(old[7]) + list(prims),)
+    if op == "resample":
+        # only the latest sampling matters
+        return new
     if op == "xy_draw":
         clear, prims = new[3], new[4]
         if clear:

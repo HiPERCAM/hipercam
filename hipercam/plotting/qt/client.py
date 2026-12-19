@@ -25,6 +25,7 @@ import dataclasses
 import getpass
 import itertools
 import os
+import queue
 import re
 import subprocess
 import sys
@@ -39,7 +40,7 @@ import numpy as np
 from ..base import Device, ImagePanel, Series, XYPanel
 from ..cmaps import is_default, lut
 from ..layout import grid_shape
-from ..scaling import ccd_levels
+from ..scaling import CcdImage, WindowImage, ccd_levels
 from .app import env_flag, exec_loop
 from .protocol import PROTOCOL_VERSION, Outbox, recv_msg, send_msg, tune_connection
 
@@ -68,9 +69,17 @@ class QtDevice(Device):
         # series ids, unique within the device
         self._sids = itertools.count()
         self._closed = False
+        self._image_panels = []
+        self._finished = False
         if hardcopy is not None:
             # make sure the file is written even if close() is not called
             atexit.register(self.close)
+        else:
+            # hear about the scale of image panels (see QtImagePanel), and
+            # leave full-resolution images behind when the program ends, as
+            # the windows outlive it
+            transport.add_view_listener(self.token, self._on_view)
+            atexit.register(self._full_resolution)
         self._send(
             "open", name, title, width, height, not self.interactive, default_size
         )
@@ -95,7 +104,26 @@ class QtDevice(Device):
         # no table means the server's default greyscale
         table = None if is_default(cmap) else lut(cmap)
         self._send("image_panels", titles, nx, ny, (xlo, xhi, ylo, yhi), table)
-        return [QtImagePanel(self, n) for n in range(len(titles))]
+        self._image_panels = [QtImagePanel(self, n) for n in range(len(titles))]
+        return list(self._image_panels)
+
+    def _on_view(self, pid, ux, uy):
+        """Called (from the transport's reader thread) with the scale of an
+        image panel."""
+        panels = self._image_panels
+        if 0 <= pid < len(panels):
+            panels[pid].set_scale(ux, uy)
+
+    def _full_resolution(self):
+        """Sends the last image of each panel at full resolution if it was
+        sent sampled, so that zooming in on it later still shows every
+        pixel, and stops listening for scales."""
+        if self._finished:
+            return
+        self._finished = True
+        self.transport.remove_view_listener(self.token)
+        for panel in self._image_panels:
+            panel.set_scale(None, None)
 
     def cursor(self, x, y, panel=0):
         reply = self._call("cursor", panel, x, y, True)
@@ -132,14 +160,57 @@ class QtDevice(Device):
         if self.hardcopy is not None:
             # a call, so that the file has been written when close returns
             self._call("save", self.hardcopy)
+        else:
+            self._full_resolution()
         self._send("close")
         self.transport.flush()
 
 
+def sample_image(image, ux, uy):
+    """Samples a CcdImage to suit a panel showing ux, uy data units per
+    device pixel in x and y: every n-th pixel, n chosen as the server's
+    FastImageItem does, so that the server draws the same pixels as it would
+    from the whole image. Returns the sampled image and the sampling steps
+    used, ((sy, sx), ...) by window; the image itself (not a copy) if no
+    sampling is needed, as when ux or uy is None."""
+    if ux is None or uy is None:
+        return image, None
+    windows, steps = [], []
+    for wimg in image.windows:
+        ny, nx = wimg.data.shape
+        left, right, bottom, top = wimg.extent
+        # data pixels per device pixel = data units per device pixel / data
+        # units per data pixel
+        sx = max(1, int(ux * nx / (right - left))) if right != left else 1
+        sy = max(1, int(uy * ny / (top - bottom))) if top != bottom else 1
+        steps.append((sy, sx))
+        data = wimg.data
+        if sx > 1 or sy > 1:
+            data = np.ascontiguousarray(data[::sy, ::sx])
+        windows.append(WindowImage(wimg.label, data, wimg.extent))
+    if all(step == (1, 1) for step in steps):
+        return image, None
+    return CcdImage(tuple(windows), image.nxtot, image.nytot), tuple(steps)
+
+
 class QtImagePanel(ImagePanel):
+    """Sends images to the plot server. Once the server has said what scale
+    the panel is shown at (see protocol.py), images are sent sampled to
+    about the resolution of the screen; the latest one is kept at full
+    resolution so that it can be sent again at a new scale after zooming,
+    and in full when the program finishes."""
+
     def __init__(self, device, pid):
         self.device = device
         self.pid = pid
+        # guards the following, which the transport's reader thread changes
+        # (set_scale) as well as the program
+        self._lock = threading.Lock()
+        # the scale (data units per device pixel), the latest image (colour
+        # table indices, full resolution) and the sampling it was sent with
+        self._scale = (None, None)
+        self._image = None
+        self._steps = None
 
     def _frame(self, image, vmin, vmax, clear, prims):
         # one message for images and overlays, so that the server can merge
@@ -152,7 +223,23 @@ class QtImagePanel(ImagePanel):
         # are new arrays, so may be sent after this returns. The limits 0 and
         # 255 map them straight onto the table.
         image = ccd_levels(ccd, vmin, vmax)
-        self._frame(image, 0.0, 255.0, True, [])
+        with self._lock:
+            self._image = image
+            sampled, self._steps = sample_image(image, *self._scale)
+            self._frame(sampled, 0.0, 255.0, True, [])
+
+    def set_scale(self, ux, uy):
+        """Sets the scale the panel is shown at (None, None for full
+        resolution), sending the latest image again if it needs sampling
+        differently. Overlays and intensity limits are kept."""
+        with self._lock:
+            self._scale = (ux, uy)
+            if self._image is None:
+                return
+            sampled, steps = sample_image(self._image, ux, uy)
+            if steps != self._steps:
+                self._steps = steps
+                self.device._send("resample", self.pid, sampled)
 
     def draw(self, primitives):
         prims = list(primitives)
@@ -244,6 +331,14 @@ class InProcessTransport:
 
     def send(self, msg):
         self.dispatcher.handle(msg, lambda reply: None)
+
+    # images need no sampling to be drawn in-process, so the dispatcher
+    # sends no image panel scales (it has nowhere to send them)
+    def add_view_listener(self, token, callback):
+        pass
+
+    def remove_view_listener(self, token):
+        pass
 
     def call(self, msg):
         from pyqtgraph.Qt import QtCore
@@ -434,6 +529,10 @@ class SocketTransport:
         self._warned = False
         self.outbox = Outbox()
         self._call_lock = threading.Lock()
+        # replies to calls, and the callbacks for image panel scales by
+        # device token, both fed by the reader thread
+        self._replies = queue.Queue()
+        self._view_listeners = {}
 
         key = read_or_make_key(keyfile)
         conn = None
@@ -493,6 +592,8 @@ class SocketTransport:
         self.alive = True
         self._sender = threading.Thread(target=self._send_loop, daemon=True)
         self._sender.start()
+        self._reader = threading.Thread(target=self._read_loop, daemon=True)
+        self._reader.start()
         atexit.register(self.flush, 30.0)
 
     def _dead(self, err):
@@ -518,6 +619,37 @@ class SocketTransport:
             finally:
                 self.outbox.done()
 
+    def _read_loop(self):
+        """Reads messages from the server (in the background thread): replies
+        go to the waiting call, image panel scales to their device."""
+        while True:
+            try:
+                msg = recv_msg(self.conn)
+            except (OSError, EOFError) as err:
+                if self.alive:
+                    self._dead(err)
+                # wake up any call waiting for a reply
+                self._replies.put(None)
+                return
+            if msg[0] == "view":
+                token, pid, ux, uy = msg[1:]
+                callback = self._view_listeners.get(token)
+                if callback is not None:
+                    try:
+                        callback(pid, ux, uy)
+                    except Exception as err:  # never kill the reader
+                        warnings.warn(f"error handling a plot panel scale: {err!r}")
+            else:
+                self._replies.put(msg)
+
+    def add_view_listener(self, token, callback):
+        """Calls callback(pid, ux, uy), from the reader thread, whenever the
+        server reports the scale of an image panel of device 'token'."""
+        self._view_listeners[token] = callback
+
+    def remove_view_listener(self, token):
+        self._view_listeners.pop(token, None)
+
     def send(self, msg):
         if self.alive:
             self.outbox.put(msg)
@@ -530,11 +662,7 @@ class SocketTransport:
             if not self.alive:
                 return None
             self.outbox.put(msg)
-            try:
-                return recv_msg(self.conn)
-            except (OSError, EOFError) as err:
-                self._dead(err)
-                return None
+            return self._replies.get()
 
     def refresh(self):
         # drawing happens in the server

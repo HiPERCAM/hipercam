@@ -44,6 +44,11 @@ LC_STYLE = os.environ.get("HIPERCAM_PLOT_LC", "dots").strip().lower()
 #: maximum number of key presses kept for Device.events
 MAX_EVENTS = 100
 
+#: milliseconds to wait after an image panel's view changes (zoom, resize)
+#: before telling the program its new scale, so that a zoom by mouse wheel
+#: or a window drag is reported once rather than at every step
+VIEW_DELAY_MS = 50
+
 _PEN_STYLES = {
     1: Qt.PenStyle.SolidLine,
     2: Qt.PenStyle.DashLine,
@@ -311,6 +316,14 @@ class ImagePanelView(PanelView):
         # downsampling images to the screen resolution speeds up display; it
         # is not needed (and misbehaves) when exporting hardcopy
         self.downsample = not window.hidden
+        # whether to tell the program the panel's scale, so that it can send
+        # images already downsampled (not for 'fast-full', which is for
+        # benchmarking drawing every pixel)
+        self.reports = self.downsample and IMAGE_ITEM != "fast-full"
+        # the scale last reported, and the intensity limits of the image
+        # shown (kept for 'resample')
+        self.scale = None
+        self.vmin, self.vmax = 0.0, 1.0
         style_plot(plot, ch, title, "X", "Y")
         self.vb.setAspectLocked(True)
         self.limits = limits
@@ -329,6 +342,26 @@ class ImagePanelView(PanelView):
         self.inverted = False
         # pan / zoom in one panel applies to all panels of the window
         self.vb.sigRangeChanged.connect(lambda *args: self.window.sync_images(self))
+        # report the scale once the view has settled after a change
+        self._view_timer = QtCore.QTimer(window)
+        self._view_timer.setSingleShot(True)
+        self._view_timer.timeout.connect(self.report_view)
+        for signal in (self.vb.sigRangeChanged, self.vb.sigResized):
+            signal.connect(lambda *args: self._view_timer.start(VIEW_DELAY_MS))
+
+    def report_view(self):
+        """Tells the program the panel's scale (data units per device pixel)
+        if it has changed, so that it can send images sampled to suit."""
+        win = self.window
+        if not self.reports or win.closed or self not in win.image_panels:
+            return
+        ux, uy = self.vb.viewPixelSize()
+        dpr = win.devicePixelRatioF()
+        scale = (abs(ux) / dpr, abs(uy) / dpr)
+        if self.scale is not None and np.allclose(scale, self.scale, rtol=1e-3, atol=0):
+            return
+        self.scale = scale
+        win.report_view(self, *scale)
 
     def reset_range(self):
         """Shows the limits set by the program."""
@@ -394,19 +427,30 @@ class ImagePanelView(PanelView):
 
     def update(self, image, vmin, vmax, clear, prims):
         if image is not None:
-            if image.signature() != self.signature:
-                self._build(image)
             if vmin is None or vmax is None:
                 vmin, vmax = 0.0, 1.0
-            if IMAGE_ITEM == "pyqtgraph":
-                self._set_imageitems(image, vmin, vmax)
-            else:
-                for item, wimg in zip(self.images, image.windows):
-                    item.set_image(wimg.data, vmin, vmax)
+            self.vmin, self.vmax = vmin, vmax
+            self._show(image)
         # a new image always wipes the overlays drawn on the last one
         if clear or image is not None:
             self.clear_overlays()
         self.add_overlays(prims)
+
+    def resample(self, image):
+        """Replaces the image shown by the same one sampled differently,
+        keeping the overlays and intensity limits."""
+        self._show(image)
+
+    def _show(self, image):
+        # (images sampled differently have different shapes, and so new
+        # items: their size and position are set from the data)
+        if image.signature() != self.signature:
+            self._build(image)
+        if IMAGE_ITEM == "pyqtgraph":
+            self._set_imageitems(image, self.vmin, self.vmax)
+        else:
+            for item, wimg in zip(self.images, image.windows):
+                item.set_image(wimg.data, self.vmin, self.vmax)
 
     def _set_imageitems(self, image, vmin, vmax):
         """Updates pyqtgraph ImageItems (HIPERCAM_PLOT_IMAGE=pyqtgraph)."""
@@ -643,6 +687,9 @@ class PlotWindow(pg.GraphicsView):
         self.hidden = hidden
         self.closed = False
         self.owner = None
+        # called with messages for the owner that are not replies (set by
+        # the Dispatcher)
+        self.notify = None
         self.grid = pg.GraphicsLayout()
         self.setCentralItem(self.grid)
         self.image_panels = []
@@ -778,6 +825,11 @@ class PlotWindow(pg.GraphicsView):
                     set_range(panel.vb)
         finally:
             self._syncing = False
+
+    def report_view(self, panel, ux, uy):
+        """Tells the owner the scale of an image panel (see protocol.py)."""
+        if self.notify is not None and self.owner is not None:
+            self.notify(("view", self.owner, self.image_panels.index(panel), ux, uy))
 
     def sync_images(self, source):
         """Sets all image panels to the X and Y ranges of one of them."""

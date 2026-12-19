@@ -43,7 +43,7 @@ class Dispatcher:
         self.windows = {}
         self.owners = {}
         # counters for diagnostics / benchmarks
-        self.stats = {"messages": 0, "images": 0}
+        self.stats = {"messages": 0, "images": 0, "resamples": 0}
 
     def handle(self, msg, reply):
         """Applies one message by calling the handler _<op>(reply, *args).
@@ -99,6 +99,9 @@ class Dispatcher:
             win.reset()
             win.set_title(title)
         win.owner = token
+        # messages to the device that are not replies, e.g. the scale of an
+        # image panel
+        win.notify = reply
         self.owners[token] = win
 
         # size: as asked (inches), else the program's default for a new
@@ -127,6 +130,11 @@ class Dispatcher:
         win.image_panels[pid].update(image, vmin, vmax, clear, prims)
         if image is not None:
             self.stats["images"] += 1
+
+    @_owned
+    def _resample(self, win, pid, image):
+        win.image_panels[pid].resample(image)
+        self.stats["resamples"] += 1
 
     @_owned
     def _xy_draw(self, win, pid, clear, prims):
@@ -195,6 +203,7 @@ class Dispatcher:
             # on-screen windows stay up for the user (and the next device);
             # hidden (hardcopy) ones are no further use
             win.owner = None
+            win.notify = None
             if win.hidden:
                 win.close()
                 win.deleteLater()
