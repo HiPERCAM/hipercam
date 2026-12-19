@@ -285,7 +285,7 @@ def pCcd(
         if ylo is not None and yhi is not None:
             ylo = min(ylo, yhi)
             yhi = max(ylo, yhi)
-        vmin, vmax = ccd.percentile((plo, phi), xlo, xhi, ylo, yhi)
+        vmin, vmax = ccd.percentile((plo, phi), xlo, xhi, ylo, yhi, sample=True)
 
     elif iset == "a":
         # Set intensities from min/max range

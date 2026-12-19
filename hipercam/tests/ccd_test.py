@@ -7,6 +7,35 @@ from astropy.io import fits
 
 from hipercam import Winhead, Window, CCD, HipercamError
 
+class TestCCDPercentile(unittest.TestCase):
+    """Tests of CCD.percentile."""
+
+    def test_ccd_percentile_sample(self):
+        # a CCD with a range of values: sampling should give nearly the same
+        # percentiles, from fewer pixels, and none at all if small enough
+        rng = np.random.default_rng(3)
+        winds = []
+        # windows of different sizes, as they can be
+        for n, (llx, lly, nx, ny) in enumerate(((1, 1, 1000, 800), (1025, 1, 900, 700))):
+            win = Winhead(llx, lly, nx, ny, 1, 1, 'LL')
+            winds.append((str(n), Window(win, rng.normal(1000., 50., (win.ny, win.nx)))))
+        ccd = CCD(winds, 2048, 1024)
+        exact = ccd.percentile((5., 95.))
+        sampled = ccd.percentile((5., 95.), sample=True)
+        self.assertTrue(np.allclose(exact, sampled, atol=2.),
+                        'sampled percentiles too far from exact ones')
+        self.assertTrue(np.array_equal(exact, ccd.percentile((5., 95.), sample=False)),
+                        'percentiles should be exact unless sample is True')
+        self.assertTrue(np.array_equal(
+            exact, ccd.percentile((5., 95.), sample=True, sampling_limit=10**7)),
+            'percentiles should be exact when the pixels are under sampling_limit')
+        # also for a sub-region
+        region = (1., 500., 1., 500.)
+        self.assertTrue(np.allclose(
+            ccd.percentile(50., *region), ccd.percentile(50., *region, sample=True, sampling_limit=1000),
+            atol=5.), 'sampled percentile of a region too far from exact one')
+
+
 class TestCCD(unittest.TestCase):
     """Provides simple tests of CCD methods and attributes.
 

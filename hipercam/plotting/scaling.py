@@ -41,7 +41,9 @@ def intensity_limits(
             xlo, xhi = xhi, xlo
         if ylo is not None and yhi is not None and ylo > yhi:
             ylo, yhi = yhi, ylo
-        vmin, vmax = ccd.percentile((plo, phi), xlo, xhi, ylo, yhi)
+        # sampled: plenty for display, and saves tens of milliseconds per
+        # CCD for large frames
+        vmin, vmax = ccd.percentile((plo, phi), xlo, xhi, ylo, yhi, sample=True)
 
     elif iset == "a":
         vmin, vmax = ccd.min(), ccd.max()

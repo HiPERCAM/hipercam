@@ -862,7 +862,8 @@ class ReductionPlotter:
                     resid = psf_model.make_residual_image(data)
                     data_minus_model[box_wnam].data[iy1:iy2, ix1:ix2] = resid
                     vmin, vmax = ccd.percentile(
-                        (self.plo, self.phi), self.xlo, self.xhi, self.ylo, self.yhi
+                        (self.plo, self.phi), self.xlo, self.xhi, self.ylo, self.yhi,
+                        sample=True,
                     )
                     panel.show_ccd(data_minus_model, vmin, vmax)
 
