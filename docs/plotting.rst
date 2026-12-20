@@ -88,7 +88,7 @@ never need a display.
 Choosing the plotting backend
 =============================
 
-The plotting is "pluggable". Two backends are supplied:
+The plotting is "pluggable". Three backends are supplied:
 
 ``pyqtgraph`` (default)
    Qt-based plotting as described above. Requires the ``pyqtgraph`` and
@@ -101,13 +101,16 @@ The plotting is "pluggable". Two backends are supplied:
    It cannot show colour maps (images are always greyscale), or report keys
    pressed while a command runs.
 
+``null``
+   No plots at all.
+
 To select a backend, set the environment variable ``HIPERCAM_PLOT_BACKEND``,
 e.g.::
 
   export HIPERCAM_PLOT_BACKEND=pgplot
 
-If pyqtgraph or Qt cannot be imported, |hiper| falls back to PGPLOT
-automatically (with a warning).
+The default, ``auto``, uses pyqtgraph, falling back to PGPLOT (with a
+warning) if pyqtgraph or Qt cannot be imported.
 
 Environment variables
 =====================
@@ -115,7 +118,8 @@ Environment variables
 ==========================  ====================================================
 Variable                    Purpose
 ==========================  ====================================================
-HIPERCAM_PLOT_BACKEND       plotting backend to use (``pyqtgraph``, ``pgplot``)
+HIPERCAM_PLOT_BACKEND       plotting backend to use (``auto``, ``pyqtgraph``,
+                            ``pgplot``, ``null``)
 HIPERCAM_PLOT_DIR           directory for the plot server's socket, key and log
 HIPERCAM_PLOT_FSCALE        scale factor for all text sizes (default 1)
 HIPERCAM_PLOT_OPENGL        ``1`` / ``0`` to force OpenGL drawing on / off. By
@@ -150,6 +154,5 @@ to give them a shape that suits their plots.
 
 Overlays are lists of simple primitives (``hipercam.plotting.primitives``).
 New backends implement the classes in ``hipercam.plotting.base`` and are
-registered either with ``hipercam.plotting.register_backend`` or through the
-``hipercam.plot_backends`` entry point group. See the module documentation for
-details.
+added to the table of backends in ``hipercam.plotting``. See the module
+documentation for details.

@@ -3,6 +3,7 @@ Tests of the backend-independent parts of hipercam.plotting, the null
 backend and (if PGPLOT is available) the PGPLOT backend.
 """
 
+import importlib
 import os
 import tempfile
 import time
@@ -45,59 +46,95 @@ class TestDeviceNames(unittest.TestCase):
         self.assertEqual(plotting.parse_device("a/b/plot.png/png"), ("a/b/plot.png", "png"))
         self.assertEqual(plotting.parse_device("xs"), ("", "xs"))
 
-    def test_backend_for(self):
-        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_BACKEND": ""}):
-            self.assertEqual(plotting.backend_for("null"), "null")
-            self.assertEqual(
-                plotting.backend_for("xs"), plotting.DEFAULT_INTERACTIVE_BACKEND
-            )
-            self.assertEqual(plotting.backend_for("cps"), "pgplot")
-        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_BACKEND": "pgplot"}):
-            self.assertEqual(plotting.backend_for("xs"), "pgplot")
+
+class TestBackendChoice(unittest.TestCase):
+    """How open_figure picks a backend; factories are replaced by a recorder."""
+
+    def setUp(self):
+        from hipercam.plotting.backends.null import NullFigure
+
+        self.calls = []
+
+        def factory(name):
+            def make(spec, dname, kind, width, height, title, **kwargs):
+                self.calls.append((name, spec, dname, kind, width, height, title, kwargs))
+                return NullFigure()
+
+            return make
+
+        self.factory = factory
+        patches = [
+            mock.patch.dict(os.environ, {"HIPERCAM_PLOT_BACKEND": ""}),
+            mock.patch.object(plotting, "_load_backend", factory),
+        ]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def last(self):
+        return self.calls[-1][0]
+
+    def test_auto(self):
+        plotting.open_figure("1/xs")
+        self.assertEqual(self.last(), plotting.DEFAULT_BACKEND)
+        plotting.open_figure("p.svg/svg")
+        self.assertEqual(self.last(), plotting.DEFAULT_BACKEND)
+        # file types the default backend cannot write
+        plotting.open_figure("p.ps/cps")
+        self.assertEqual(self.last(), plotting.FALLBACK_BACKEND)
+
+    def test_choice(self):
+        plotting.open_figure("1/xs", backend="null")
+        self.assertEqual(self.last(), "null")
+        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_BACKEND": "PGPLOT"}):
+            plotting.open_figure("1/xs")
+            self.assertEqual(self.last(), "pgplot")
+            # an explicit backend beats the environment
+            plotting.open_figure("1/xs", backend="null")
+            self.assertEqual(self.last(), "null")
             # /null is never overridden
-            self.assertEqual(plotting.backend_for("null"), "null")
+            plotting.open_figure("/null", backend="pyqtgraph")
+            self.assertEqual(self.last(), "null")
 
     def test_unknown_backend(self):
         with self.assertRaises(ValueError):
             plotting.open_figure("/xs", backend="no-such-backend")
 
+    def test_factory_arguments(self):
+        plotting.open_figure("3/xs", 5, 4, "hello", default_size=(6, 3))
+        self.assertEqual(
+            self.calls[-1][1:], ("3/xs", "3", "xs", 5.0, 4.0, "hello", {"default_size": (6.0, 3.0)})
+        )
+        # width without height is ignored
+        plotting.open_figure("3/xs", 5, 0)
+        self.assertEqual(self.calls[-1][4:6], (0.0, 0.0))
+
     def test_fallback(self):
-        from hipercam.plotting.backends.null import NullFigure
+        def load(name):
+            if name == plotting.DEFAULT_BACKEND:
+                raise ImportError("not here")
+            return self.factory(name)
 
-        made = []
-
-        def factory(*args):
-            made.append(args)
-            return NullFigure()
-
-        plotting.register_backend("test-fallback", factory)
-        broken = {"pyqtgraph": "no_such_module_for_test:factory"}
-        with mock.patch.dict(plotting._BACKENDS, broken), mock.patch.object(
-            plotting, "FALLBACK_BACKEND", "test-fallback"
-        ), mock.patch.dict(os.environ, {"HIPERCAM_PLOT_BACKEND": ""}):
+        with mock.patch.object(plotting, "_load_backend", load):
             with self.assertWarns(UserWarning):
                 plotting.open_figure("1/xs")
-            self.assertEqual(len(made), 1)
-            # no fallback if the backend was asked for explicitly
+            self.assertEqual(self.last(), plotting.FALLBACK_BACKEND)
+            # no fallback if the backend was asked for explicitly, or for a
+            # file type the fallback cannot write
             with self.assertRaises(ImportError):
-                plotting.open_figure("1/xs", backend="pyqtgraph")
+                plotting.open_figure("1/xs", backend=plotting.DEFAULT_BACKEND)
+            with self.assertRaises(ImportError):
+                plotting.open_figure("p.svg/svg")
 
-    def test_register_backend(self):
-        calls = []
-
-        def factory(spec, name, kind, width, height, title):
-            calls.append((spec, name, kind, width, height, title))
-            return plotting.backends.null.NullFigure()
-
-        import hipercam.plotting.backends.null  # noqa: F401
-
-        plotting.register_backend("test-backend", factory)
-        fig = plotting.open_figure("3/xs", 5, 4, "hello", backend="test-backend")
-        self.assertIsInstance(fig, plotting.Figure)
-        self.assertEqual(calls, [("3/xs", "3", "xs", 5.0, 4.0, "hello")])
-        # width without height is ignored
-        plotting.open_figure("3/xs", 5, 0, backend="test-backend")
-        self.assertEqual(calls[-1][3:5], (0.0, 0.0))
+    def test_backends_exist(self):
+        # every backend's factory is where _BACKENDS says
+        for name, target in plotting._BACKENDS.items():
+            module, attr = target.split(":")
+            if name == "pgplot" and not HAVE_PGPLOT:
+                continue
+            if name == "pyqtgraph" and not HAVE_PYQTGRAPH:
+                continue
+            self.assertTrue(callable(getattr(importlib.import_module(module), attr)))
 
 
 class TestStyleLayout(unittest.TestCase):
