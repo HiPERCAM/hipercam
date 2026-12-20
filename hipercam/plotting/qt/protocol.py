@@ -67,7 +67,7 @@ import threading
 import time
 
 #: bump whenever the messages change incompatibly
-PROTOCOL_VERSION = 9
+PROTOCOL_VERSION = 10
 
 COALESCED = ("frame", "resample", "xy_draw", "limits")
 

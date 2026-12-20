@@ -14,6 +14,8 @@ from typing import NamedTuple, Any
 
 import numpy as np
 
+from .style import LineStyle, Symbol
+
 __all__ = ("Polyline", "Circle", "Arrow", "Markers", "Text", "rect")
 
 
@@ -22,7 +24,7 @@ class Polyline(NamedTuple):
     y: Any  # array of y values
     col: Any = "black"
     lw: float = 1
-    ls: int = 1
+    ls: LineStyle = LineStyle.SOLID
 
 
 class Circle(NamedTuple):
@@ -31,7 +33,7 @@ class Circle(NamedTuple):
     r: float
     col: Any = "black"
     lw: float = 1
-    ls: int = 1
+    ls: LineStyle = LineStyle.SOLID
 
 
 class Arrow(NamedTuple):
@@ -46,7 +48,7 @@ class Arrow(NamedTuple):
 class Markers(NamedTuple):
     x: Any  # array
     y: Any  # array
-    symbol: int = 17
+    symbol: Symbol = Symbol.FILLED_CIRCLE
     ms: float = 5.0  # width, points
     col: Any = "black"
 
@@ -67,7 +69,7 @@ class Text(NamedTuple):
     bold: bool = False
 
 
-def rect(xlo, xhi, ylo, yhi, col="black", lw=1, ls=1):
+def rect(xlo, xhi, ylo, yhi, col="black", lw=1, ls=LineStyle.SOLID):
     """Rectangle outline as a closed Polyline."""
     return Polyline(
         np.array([xlo, xhi, xhi, xlo, xlo], dtype=float),

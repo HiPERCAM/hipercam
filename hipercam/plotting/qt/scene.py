@@ -18,7 +18,7 @@ from pyqtgraph.Qt import QtCore, QtGui, QtWidgets
 from ..buffers import SeriesData
 from ..cmaps import GREY, to_argb32
 from ..primitives import Arrow, Circle, Markers, Polyline, Text
-from ..style import Params, Symbol, rgb
+from ..style import LineStyle, Params, Symbol, rgb
 from .app import offscreen_platform
 from .fastitems import DotsItem, FastImageItem, stride_slice
 
@@ -41,12 +41,12 @@ MAX_EVENTS = 100
 #: or a window drag is reported once rather than at every step
 VIEW_DELAY_MS = 50
 
+#: Qt's pen styles for the style's line styles
 _PEN_STYLES = {
-    1: Qt.PenStyle.SolidLine,
-    2: Qt.PenStyle.DashLine,
-    3: Qt.PenStyle.DashDotLine,
-    4: Qt.PenStyle.DotLine,
-    5: Qt.PenStyle.DashDotDotLine,
+    LineStyle.SOLID: Qt.PenStyle.SolidLine,
+    LineStyle.DASHED: Qt.PenStyle.DashLine,
+    LineStyle.DOT_DASH: Qt.PenStyle.DashDotLine,
+    LineStyle.DOTTED: Qt.PenStyle.DotLine,
 }
 
 
@@ -63,12 +63,12 @@ def pt_px(pt):
     return pt * dpi / 72
 
 
-def qpen(colour, lw=1, ls=1):
+def qpen(colour, lw=1, ls=LineStyle.SOLID):
     """A pen of width 'lw' points (at least a pixel)."""
     pen = QtGui.QPen(qcolor(colour))
     pen.setCosmetic(True)
     pen.setWidthF(max(1.0, pt_px(lw)))
-    pen.setStyle(_PEN_STYLES.get(int(ls), Qt.PenStyle.SolidLine))
+    pen.setStyle(_PEN_STYLES[ls])
     return pen
 
 
@@ -80,8 +80,8 @@ def qfont(fs, bold=False):
     return font
 
 
-#: PGPLOT marker number -> (pyqtgraph symbol, filled); others are drawn as
-#: filled circles
+#: pyqtgraph's symbols for the style's (and whether they are filled), all
+#: but Symbol.DOT (see symbol_style)
 _SYMBOLS = {
     Symbol.FILLED_CIRCLE: ("o", True),
     Symbol.CROSS: ("x", True),
@@ -93,16 +93,16 @@ _SYMBOLS = {
 }
 
 
-def symbol_style(code, ms, colour):
-    """pyqtgraph symbol options for a PGPLOT marker number, 'ms' points wide."""
+def symbol_style(symbol, ms, colour):
+    """pyqtgraph symbol options for a :class:`Symbol`, 'ms' points wide."""
     col = qcolor(colour)
     brush = pg.mkBrush(col)
-    if int(code) == Symbol.DOT:
+    if symbol == Symbol.DOT:
         # a single pixel, as in PGPLOT (2 px so that it can be seen)
         return dict(symbol="s", size=2, pen=None, brush=brush)
-    symbol, filled = _SYMBOLS.get(int(code), ("o", True))
+    pg_symbol, filled = _SYMBOLS[symbol]
     return dict(
-        symbol=symbol,
+        symbol=pg_symbol,
         size=max(2.0, pt_px(ms)),
         pen=pg.mkPen(col),
         brush=brush if filled else None,
@@ -161,7 +161,7 @@ def draw_primitives(plot, prims):
     paths = {}
 
     def path_for(colour, lw, ls):
-        key = (tuple(rgb(colour)), float(lw), int(ls))
+        key = (tuple(rgb(colour)), float(lw), LineStyle(ls))
         return paths.setdefault(key, QtGui.QPainterPath())
 
     for p in prims:
@@ -175,7 +175,7 @@ def draw_primitives(plot, prims):
             path_for(p.col, p.lw, p.ls).addEllipse(QtCore.QPointF(p.x, p.y), p.r, p.r)
 
         elif isinstance(p, Arrow):
-            path = path_for(p.col, p.lw, 1)
+            path = path_for(p.col, p.lw, LineStyle.SOLID)
             path.moveTo(p.x1, p.y1)
             path.lineTo(p.x2, p.y2)
             col = qcolor(p.col)
@@ -468,14 +468,14 @@ class SeriesView:
             panel.plot.addItem(self.err_item)
         self.dirty = False
 
-    def _scatter(self, code):
-        if code not in self.others:
-            style = symbol_style(code, self.ms, self.dcol)
+    def _scatter(self, symbol):
+        if symbol not in self.others:
+            style = symbol_style(symbol, self.ms, self.dcol)
             item = pg.ScatterPlotItem(pxMode=True, **style)
             item.setZValue(2)
             self.panel.plot.addItem(item)
-            self.others[code] = item
-        return self.others[code]
+            self.others[symbol] = item
+        return self.others[symbol]
 
     def append(self, t, f, fe, symb):
         self.data.append(t, f, fe, symb)
@@ -512,14 +512,14 @@ class SeriesView:
         self.main.set_points(ts[main], fs[main])
 
         # other symbols (also emptied if no longer visible)
-        for code in set(np.unique(symb).tolist()) | set(self.others):
-            if code != Symbol.FILLED_CIRCLE:
-                ok = symb == code
+        for symbol in set(np.unique(symb).tolist()) | set(self.others):
+            if symbol != Symbol.FILLED_CIRCLE:
+                ok = symb == symbol
                 if ok.sum() <= nmax:
-                    self._scatter(int(code)).setData(x=t[ok], y=f[ok])
+                    self._scatter(Symbol(symbol)).setData(x=t[ok], y=f[ok])
                 else:
-                    ok = ss == code
-                    self._scatter(int(code)).setData(x=ts[ok], y=fs[ok])
+                    ok = ss == symbol
+                    self._scatter(Symbol(symbol)).setData(x=ts[ok], y=fs[ok])
 
         if self.err_item is not None:
             # pairs of points (t, f - fe), (t, f + fe), drawn connect="pairs"

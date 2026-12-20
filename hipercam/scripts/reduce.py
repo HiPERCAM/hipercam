@@ -10,7 +10,7 @@ import hipercam as hcam
 from hipercam import spooler
 from hipercam.cline import Cline
 from hipercam import plotting
-from hipercam.plotting import PanelSpec, cmaps
+from hipercam.plotting import PanelSpec, Symbol, cmaps
 from hipercam.instruments import available_instruments
 from hipercam.reduction import (
     ccdproc,
@@ -1368,14 +1368,13 @@ class LightCurve(BaseBuffer):
                 self.fe.append(fe)
                 if saturated:
                     # mark saturated data with cross
-                    self.symb.append(5)
+                    self.symb.append(Symbol.CROSS)
                 elif nonlinear:
                     # mark nonlinear data with triangle
-                    self.symb.append(7)
+                    self.symb.append(Symbol.OPEN_TRIANGLE)
                 else:
                     # blob if OK
-                    self.symb.append(17)
-
+                    self.symb.append(Symbol.FILLED_CIRCLE)
 
                 # track the limits
                 tmax = tmins if tmax is None else max(tmins, tmax)
@@ -1455,14 +1454,13 @@ class Xposition(BaseBuffer):
                 self.fe.append(xe)
                 if targ["flag"] & hcam.TARGET_SATURATED:
                     # mark saturated data with cross
-                    self.symb.append(5)
+                    self.symb.append(Symbol.CROSS)
                 elif targ["flag"] & hcam.TARGET_NONLINEAR:
                     # mark nonlinear data with triangle
-                    self.symb.append(7)
+                    self.symb.append(Symbol.OPEN_TRIANGLE)
                 else:
                     # blob if OK
-                    self.symb.append(17)
-
+                    self.symb.append(Symbol.FILLED_CIRCLE)
 
                 # track the limits
                 tmax = tmins if tmax is None else max(tmins, tmax)
@@ -1542,14 +1540,13 @@ class Yposition(BaseBuffer):
                 self.fe.append(ye)
                 if targ["flag"] & hcam.TARGET_SATURATED:
                     # mark saturated data with cross
-                    self.symb.append(5)
+                    self.symb.append(Symbol.CROSS)
                 elif targ["flag"] & hcam.TARGET_NONLINEAR:
                     # mark nonlinear data with triangle
-                    self.symb.append(7)
+                    self.symb.append(Symbol.OPEN_TRIANGLE)
                 else:
                     # blob if OK
-                    self.symb.append(17)
-
+                    self.symb.append(Symbol.FILLED_CIRCLE)
 
                 # track the limits
                 tmax = tmins if tmax is None else max(tmins, tmax)
@@ -1631,13 +1628,13 @@ class Transmission(BaseBuffer):
                 self.fe.append(fe)
                 if targ["flag"] & hcam.TARGET_SATURATED:
                     # mark saturated data with cross
-                    self.symb.append(5)
+                    self.symb.append(Symbol.CROSS)
                 elif targ["flag"] & hcam.TARGET_NONLINEAR:
                     # mark nonlinear data with triangle
-                    self.symb.append(7)
+                    self.symb.append(Symbol.OPEN_TRIANGLE)
                 else:
                     # blob if OK
-                    self.symb.append(17)
+                    self.symb.append(Symbol.FILLED_CIRCLE)
 
                 if self.fmax is None:
                     # initialise the maximum flux
@@ -1645,7 +1642,6 @@ class Transmission(BaseBuffer):
 
                 f *= 100 / self.fmax
                 fe *= 100 / self.fmax
-
 
                 # track the limits
                 tmax = tmins if tmax is None else max(tmins, tmax)
@@ -1704,14 +1700,13 @@ class Seeing(BaseBuffer):
                 self.fe.append(fe)
                 if targ["flag"] & hcam.TARGET_SATURATED:
                     # mark saturated data with cross
-                    self.symb.append(5)
+                    self.symb.append(Symbol.CROSS)
                 elif targ["flag"] & hcam.TARGET_NONLINEAR:
                     # mark nonlinear data with triangle
-                    self.symb.append(7)
+                    self.symb.append(Symbol.OPEN_TRIANGLE)
                 else:
                     # blob if OK
-                    self.symb.append(17)
-
+                    self.symb.append(Symbol.FILLED_CIRCLE)
 
                 # track the limits
                 tmax = tmins if tmax is None else max(tmins, tmax)

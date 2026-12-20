@@ -104,7 +104,9 @@ Params = {
 
 
 class Symbol(IntEnum):
-    """Marker symbols, numbered as in PGPLOT."""
+    """Marker symbols. Use them by name: each backend has a table of its
+    own markers for them. They are small integers so that arrays of them
+    (one per light curve point) are compact."""
 
     DOT = 1
     PLUS = 2
@@ -113,11 +115,12 @@ class Symbol(IntEnum):
     CROSS = 5
     SQUARE = 6
     OPEN_TRIANGLE = 7
-    FILLED_CIRCLE = 17
+    FILLED_CIRCLE = 8
 
 
 class LineStyle(IntEnum):
-    """Line styles, numbered as in PGPLOT."""
+    """Line styles. Use them by name: each backend has a table of its own
+    line styles for them."""
 
     SOLID = 1
     DASHED = 2

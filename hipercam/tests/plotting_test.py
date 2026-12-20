@@ -332,23 +332,23 @@ class TestSeriesData(unittest.TestCase):
         d.append([5.0, 6.0], [10.0, 12.0], [0.1, 0.2], [Symbol.CROSS, Symbol.CROSS])
         self.assertEqual(len(d), 7)
         self.assertTrue(d.monotonic)
-        self.assertEqual(list(d.symb[-2:]), [5, 5])
+        self.assertEqual(list(d.symb[-2:]), [Symbol.CROSS, Symbol.CROSS])
         d.trim(2.5)
         self.assertEqual(list(d.t), [3.0, 4.0, 5.0, 6.0])
         self.assertEqual(list(d.f), [6.0, 8.0, 10.0, 12.0])
         self.assertEqual(d.visible_slice(4.0, 4.5), slice(0, 3))
         self.assertEqual(d.ntrimmed, 3)
-        d.set([1.0], [1.0], 0, 17)
+        d.set([1.0], [1.0], 0, Symbol.FILLED_CIRCLE)
         self.assertEqual(d.ntrimmed, 0)
 
     def test_non_monotonic(self):
         d = SeriesData()
-        d.append([1.0, 3.0, 2.0], [1, 2, 3], 0, 17)
+        d.append([1.0, 3.0, 2.0], [1, 2, 3], 0, Symbol.FILLED_CIRCLE)
         self.assertFalse(d.monotonic)
         self.assertEqual(d.visible_slice(0, 1), slice(0, 3))
         d.trim(2.0)
         self.assertEqual(list(d.t), [3.0, 2.0])
-        d.set([1.0, 2.0], [1, 2], 0, 17)
+        d.set([1.0, 2.0], [1, 2], 0, Symbol.FILLED_CIRCLE)
         self.assertTrue(d.monotonic)
 
 
@@ -362,7 +362,7 @@ class TestNullBackend(unittest.TestCase):
         self.assertEqual(panels[0].cursor(1, 2), (1, 2, "q"))
         (xy,) = fig.xy_panels([PanelSpec("Y", 0, 1, 0, 1)], "X")
         s = xy.series("red", "green")
-        s.append([1.0], [2.0], [0.1], [17])
+        s.append([1.0], [2.0], [0.1], [Symbol.FILLED_CIRCLE])
         xy.set_limits(y2=4)
         fig.refresh()
         fig.idle(0)
@@ -737,6 +737,28 @@ class TestPgplotBackend(unittest.TestCase):
             [c.args for c in fake.pgslw.call_args_list][:3], [(pgb.BOLD_LW,), (1,), (5,)]
         )
 
+    def test_symbols_and_line_styles(self):
+        # every symbol and line style has a PGPLOT number, used when drawing
+        import hipercam.plotting.backends.pgplot_ as pgb
+
+        self.assertEqual(set(pgb.PG_SYMBOLS), set(Symbol))
+        self.assertEqual(set(pgb.PG_LINE_STYLES), set(LineStyle))
+        fake = mock.MagicMock()
+        fake.pgqvp.return_value = (0.1, 0.9, 0.1, 0.9)
+        with mock.patch.object(pgb, "pg", fake):
+            fig = pgb.PgplotFigure("/null", False, 0, 0)
+            fig._draw([
+                primitives.Markers([1], [2], Symbol.OPEN_TRIANGLE),
+                primitives.Circle(1, 2, 3, ls=LineStyle.DOT_DASH),
+            ])
+            (panel,) = fig.xy_panels([PanelSpec("Flux", 0, 10, 0, 1)])
+            series = panel.series("red")
+            series.append([1.0, 2.0], [1.0, 2.0], 0.1, [Symbol.FILLED_CIRCLE, Symbol.CROSS])
+            fake.pgpt.reset_mock()
+            series._draw(0)
+        self.assertEqual(sorted(c.args[2] for c in fake.pgpt.call_args_list), [5, 17])
+        self.assertIn(mock.call(3), fake.pgsls.call_args_list)
+
     def test_figure_cursor_maps_panels(self):
         # pgcurs reports positions in the frame of the starting panel; the
         # figure's cursor maps them to the panel the cursor is over
@@ -780,7 +802,7 @@ class TestPgplotBackend(unittest.TestCase):
             "Time",
         )
         s = top.series("red", "green")
-        s.append(np.arange(5.0), np.linspace(0.1, 0.9, 5), 0.05, 17)
+        s.append(np.arange(5.0), np.linspace(0.1, 0.9, 5), 0.05, Symbol.FILLED_CIRCLE)
         fig.refresh()
         self.assertEqual(s._ndrawn, 5)
         self.assertFalse(fig._dirty)
@@ -803,7 +825,7 @@ class TestOutbox(unittest.TestCase):
         box = Outbox()
         box.put(("open", "t", "1", "", 0, 0, False))
         box.put(("frame", "t", 0, "img1", 1, 2, True, ["a"]))
-        box.put(("append", "t", 0, [1], [1], [0], [17]))
+        box.put(("append", "t", 0, [1], [1], [0], [Symbol.FILLED_CIRCLE]))
         box.put(("frame", "t", 0, None, None, None, False, ["b"]))
         box.put(("frame", "t", 1, "imgX", 1, 2, True, []))
         box.put(("frame", "t", 0, "img2", 3, 4, True, ["c"]))
@@ -897,7 +919,9 @@ class TestQtBackend(unittest.TestCase):
     def test_svg(self):
         fig = plotting.open_figure("test", (6, 4), "lc.svg")
         (panel,) = fig.xy_panels([PanelSpec("Flux", 0, 10, 0, 1)], "Time")
-        panel.series("red", "green").append(np.arange(10.0), np.linspace(0, 1, 10), 0.05, 17)
+        panel.series("red", "green").append(
+            np.arange(10.0), np.linspace(0, 1, 10), 0.05, Symbol.FILLED_CIRCLE
+        )
         fig.close()
         with open("lc.svg") as fin:
             self.assertIn("<svg", fin.read(1000))
@@ -1559,6 +1583,15 @@ class TestQtBackend(unittest.TestCase):
         self.assertAlmostEqual(views[0].viewRange()[0][0], x1 + 30, 3)
         self.assertAlmostEqual(views[1].viewRange()[1][0], y1 - 20, 3)
         fig.close()
+
+    def test_symbols_and_line_styles(self):
+        # every symbol and line style has a Qt equivalent
+        from hipercam.plotting.qt import scene
+
+        self.assertEqual(set(scene._SYMBOLS) | {Symbol.DOT}, set(Symbol))
+        self.assertEqual(set(scene._PEN_STYLES), set(LineStyle))
+        for symbol in Symbol:
+            self.assertIn("symbol", scene.symbol_style(symbol, 5, "red"))
 
     def test_fixed_sizes(self):
         # text has the style's size in points whatever the number of panels

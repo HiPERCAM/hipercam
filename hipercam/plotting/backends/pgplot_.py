@@ -30,13 +30,33 @@ from ..cmaps import is_default
 from ..layout import grid_shape
 from ..primitives import Polyline, Circle, Arrow, Markers, Text
 from ..scaling import ccd_image
-from ..style import COLOURS, Params, rgb
+from ..style import COLOURS, LineStyle, Params, Symbol, rgb
 
 #: pgcurs reports mouse buttons as these keys
 BUTTONS = {"A": "left", "D": "middle", "X": "right"}
 
 #: PGPLOT device types for the file types it can write
 FILE_DEVICES = {"png": "png", "ps": "cps"}
+
+#: PGPLOT's marker numbers for the style's symbols
+PG_SYMBOLS = {
+    Symbol.DOT: 1,
+    Symbol.PLUS: 2,
+    Symbol.STAR: 3,
+    Symbol.CIRCLE: 4,
+    Symbol.CROSS: 5,
+    Symbol.SQUARE: 6,
+    Symbol.OPEN_TRIANGLE: 7,
+    Symbol.FILLED_CIRCLE: 17,
+}
+
+#: PGPLOT's line styles for the style's line styles
+PG_LINE_STYLES = {
+    LineStyle.SOLID: 1,
+    LineStyle.DASHED: 2,
+    LineStyle.DOT_DASH: 3,
+    LineStyle.DOTTED: 4,
+}
 
 #: points per unit of PGPLOT character height, for text: PGPLOT's characters
 #: are 1/40 of the height of the view surface, roughly 10 points in a window
@@ -208,13 +228,13 @@ class PgplotFigure(Figure):
             if isinstance(p, Polyline):
                 pg.pgsci(self._ci(p.col))
                 pg.pgslw(_lw(p.lw))
-                pg.pgsls(int(p.ls))
+                pg.pgsls(PG_LINE_STYLES[p.ls])
                 pg.pgline(_f32(p.x), _f32(p.y))
             elif isinstance(p, Circle):
                 pg.pgsfs(2)
                 pg.pgsci(self._ci(p.col))
                 pg.pgslw(_lw(p.lw))
-                pg.pgsls(int(p.ls))
+                pg.pgsls(PG_LINE_STYLES[p.ls])
                 pg.pgcirc(p.x, p.y, p.r)
             elif isinstance(p, Arrow):
                 pg.pgsci(self._ci(p.col))
@@ -225,7 +245,7 @@ class PgplotFigure(Figure):
                 pg.pgsci(self._ci(p.col))
                 pg.pgsch(_mch(p.ms))
                 pg.pgslw(1)
-                pg.pgpt(_f32(p.x), _f32(p.y), int(p.symbol))
+                pg.pgpt(_f32(p.x), _f32(p.y), PG_SYMBOLS[p.symbol])
             elif isinstance(p, Text):
                 pg.pgsci(self._ci(p.col))
                 pg.pgsch(_ch(p.fs))
@@ -430,7 +450,7 @@ class PgplotSeries(Series):
             pg.pgsch(_mch(self.ms))
             for s in np.unique(symb):
                 ok = symb == s
-                pg.pgpt(t[ok], f[ok], int(s))
+                pg.pgpt(t[ok], f[ok], PG_SYMBOLS[int(s)])
         self._ndrawn = len(d)
 
 

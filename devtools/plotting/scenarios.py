@@ -16,6 +16,7 @@ import numpy as np
 from hipercam import plotting
 from hipercam.plotting import PanelSpec
 from hipercam.plotting.primitives import Markers, Polyline
+from hipercam.plotting.style import Symbol
 from hipercam.tests import plotting_data as pdat
 
 
@@ -56,8 +57,8 @@ def scenario_fit(backend, outdir, ext="png"):
     )
     r = np.linspace(0, R.max(), 400)
     panel.draw([
-        Markers(R[ok], data[ok], 1, col="black"),
-        Markers(R[~ok], data[~ok], 5, col="red"),
+        Markers(R[ok], data[ok], Symbol.DOT, col="black"),
+        Markers(R[~ok], data[~ok], Symbol.CROSS, col="red"),
         Polyline(r, sky + height * np.exp(-alpha * r**2), "green"),
     ])
     fig.close()
