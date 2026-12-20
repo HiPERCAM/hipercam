@@ -2,9 +2,10 @@
 Applies protocol messages (see protocol.py) to plot windows. Shared by the
 plot server and the in-process host.
 
-Windows are identified by name (the '1' of '1/xs') and survive the devices
-that use them: opening a device on an existing window clears it and makes
-the new device its owner; messages from any previous owner are ignored.
+Windows are identified by name (the title of an on-screen window, the path
+of a hardcopy file) and survive the figures that use them: opening a figure
+on an existing window clears it and makes the new figure its owner; messages
+from any previous owner are ignored.
 """
 
 import functools
@@ -22,8 +23,8 @@ HARDCOPY_SIZE = (850, 680)
 def _owned(handler):
     """Decorates a message handler that just draws in the window of the
     message's token: it is called as handler(self, win, *args) in place of
-    handler(self, reply, token, *args), and not at all if the device no
-    longer owns a window (a later device took it over, or it was closed)."""
+    handler(self, reply, token, *args), and not at all if the figure no
+    longer owns a window (a later figure took it over, or it was closed)."""
 
     @functools.wraps(handler)
     def wrapper(self, reply, token, *args):
@@ -38,7 +39,7 @@ class Dispatcher:
     def __init__(self, hidden=False):
         self.hidden = hidden
         self.use_gl = use_opengl() and not hidden
-        # windows by name, and the window each device token owns (or last
+        # windows by name, and the window each figure's token owns (or last
         # owned)
         self.windows = {}
         self.owners = {}
@@ -72,7 +73,7 @@ class Dispatcher:
         ]
 
     def _window(self, token):
-        """The open window owned by a device, or None."""
+        """The open window owned by a figure, or None."""
         win = self.owners.get(token)
         if win is None or win.owner != token or win.closed:
             return None
@@ -88,7 +89,6 @@ class Dispatcher:
 
     # message handlers (see protocol.py for the messages)
     def _open(self, reply, token, name, title, width, height, hidden, default_size):
-        name = name or "1"
         win = self.windows.get(name)
         new = win is None or win.closed
         if new:
@@ -99,7 +99,7 @@ class Dispatcher:
             win.reset()
             win.set_title(title)
         win.owner = token
-        # messages to the device that are not replies, e.g. the scale of an
+        # messages to the figure that are not replies, e.g. the scale of an
         # image panel
         win.notify = reply
         self.owners[token] = win
@@ -167,7 +167,7 @@ class Dispatcher:
     def _trim(self, win, sid, tmin):
         win.series[sid].trim(tmin)
 
-    # handlers that reply (whether or not the device still owns a window, as
+    # handlers that reply (whether or not the figure still owns a window, as
     # the client waits for the reply)
     def _cursor(self, reply, token, pid, x, y, anywhere):
         win = self._window(token)
@@ -200,7 +200,7 @@ class Dispatcher:
     def _close(self, reply, token):
         win = self.owners.pop(token, None)
         if win is not None and win.owner == token:
-            # on-screen windows stay up for the user (and the next device);
+            # on-screen windows stay up for the user (and the next figure);
             # hidden (hardcopy) ones are no further use
             win.owner = None
             win.notify = None

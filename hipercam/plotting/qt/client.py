@@ -44,8 +44,8 @@ from ..scaling import CcdImage, WindowImage, ccd_levels
 from .app import exec_loop
 from .protocol import PROTOCOL_VERSION, Outbox, recv_msg, send_msg, tune_connection
 
-INTERACTIVE_KINDS = ("xs", "xw", "xwin", "xserve", "qt")
-HARDCOPY_KINDS = ("png", "svg")
+#: file types that the pyqtgraph backend can write
+FILE_TYPES = ("png", "svg")
 
 # draw on-screen windows in this process rather than in the plot server
 # (for tests and debugging; read when each device is opened)
@@ -723,23 +723,18 @@ def socket_transport():
     return _socket
 
 
-def open_qt_figure(spec, name, kind, width, height, title, default_size=None):
-    """Factory for the 'pyqtgraph' backend (see hipercam.plotting)."""
-    if kind in HARDCOPY_KINDS:
-        path = os.path.abspath(name or f"hipercam.{kind}")
-        if not path.lower().endswith("." + kind):
-            path += "." + kind
+def open_qt_figure(title, width, height, plotfile=None, default_size=None):
+    """Factory for the 'pyqtgraph' backend (see hipercam.plotting). Windows
+    are identified by their title, files by their path."""
+    if plotfile is not None:
+        if os.path.splitext(plotfile)[1][1:].lower() not in FILE_TYPES:
+            raise ValueError(
+                f"the pyqtgraph plotting backend cannot write '{plotfile}': its"
+                f" file types are {', '.join(FILE_TYPES)}"
+            )
+        path = os.path.abspath(plotfile)
         return QtFigure(
             inprocess_transport(True), path, title, width, height, path, default_size
         )
-
-    if kind in INTERACTIVE_KINDS:
-        transport = inprocess_transport(False) if INPROCESS else socket_transport()
-        return QtFigure(
-            transport, name or "1", title, width, height, default_size=default_size
-        )
-
-    raise ValueError(
-        f"the pyqtgraph plotting backend cannot handle device '{spec}'; use e.g."
-        f" '1/xs' for a window or 'plot.png/png' or 'plot.svg/svg' for a file"
-    )
+    transport = inprocess_transport(False) if INPROCESS else socket_transport()
+    return QtFigure(transport, title, title, width, height, default_size=default_size)

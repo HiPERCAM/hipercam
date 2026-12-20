@@ -4,8 +4,8 @@
 
 .. _plotting:
 
-Plot windows and devices
-************************
+Plot windows
+************
 
 |hiper| plots in two ways:
 
@@ -17,22 +17,26 @@ Plot windows and devices
   so you get its usual pan, zoom and save tools. Nothing on this page affects
   them.
 
-Plot devices
+Plot windows
 ============
 
-Plot devices are named as they were when |hiper| used PGPLOT, so existing
-reduce files and command lines carry on working:
+Each plot window has a title, which also identifies it:
 
-==================  ===========================================================
-Device              Meaning
-==================  ===========================================================
-``1/xs``            window number 1 (``2/xs`` window 2, and so on; ``/xs`` is
-                    the same as ``1/xs``)
-``/null``           no plot at all
-``lc.png/png``      write the plot to the PNG file ``lc.png`` when the program
-                    finishes (``lc.svg/svg`` for SVG)
-``lc.ps/cps``       colour PostScript; needs the PGPLOT backend (see below)
-==================  ===========================================================
+==========================  ====================================================
+Window                      Contents
+==========================  ====================================================
+``reduce: images``          |reduce|'s images, with the apertures
+``reduce: PSF residuals``   |reduce|'s PSF photometry residuals
+``reduce: light curves``    |reduce|'s light curves, positions, transmission and
+                            seeing
+``rtplot: images``          |rtplot|'s images
+``rtplot: profile fits``    |rtplot|'s profile fits of the targets selected
+``rtplot: FWHM history``    |rtplot|'s FWHMs of those targets, frame by frame
+==========================  ====================================================
+
+A command that opens a window with the title of one that is already open
+takes it over, so running |rtplot| again re-uses its windows, and two copies
+of |rtplot| running at once share them.
 
 The plot width and height parameters of the commands are in inches; leave them
 at 0 to let the program choose.
@@ -44,7 +48,7 @@ On-screen windows are drawn by a separate *plot server* process, which the
 first command that needs it starts automatically. This has some advantages:
 
 * windows stay up after the command has finished, and the next command
-  plotting to the same window (e.g. ``1/xs``) re-uses it, keeping its size
+  plotting to the same window (e.g. ``rtplot: images``) re-uses it, keeping its size
   and position;
 * the windows stay responsive (you can pan, zoom and resize them) while a
   reduction is busy;
@@ -82,8 +86,8 @@ Over ``ssh -X`` the server runs on the remote machine and its windows are
 forwarded like any other X application. OpenGL is switched off automatically
 in this case because it tends to be slow or broken over X forwarding.
 
-On machines without a display, use ``/null`` or file devices (PNG/SVG); these
-never need a display.
+On machines without a display, set ``HIPERCAM_PLOT_BACKEND=null`` (see
+below) to switch plotting off.
 
 Choosing the plotting backend
 =============================
@@ -99,7 +103,8 @@ The plotting is "pluggable". Three backends are supplied:
    The original PGPLOT plotting. Requires PGPLOT and ``trm.pgplot`` (see the
    README). Use it for PostScript output, or to get exactly the old behaviour.
    It cannot show colour maps (images are always greyscale), or report keys
-   pressed while a command runs.
+   pressed while a command runs. Its windows are numbered in the order they
+   are first opened.
 
 ``null``
    No plots at all.
@@ -136,7 +141,7 @@ that take plain data, e.g.::
 
   from hipercam import plotting
 
-  fig = plotting.open_figure("1/xs", title="example")
+  fig = plotting.open_figure("example", (8, 6))
   panels = fig.image_panels(["CCD 1", "CCD 2"], 2, xlo, xhi, ylo, yhi)
   vmin, vmax = panels[0].plot_ccd(mccd["1"], "p", 5, 99)
   panels[0].apertures(ccd_aper)
@@ -149,8 +154,12 @@ number, position and key; ``fig.events()`` returns, without waiting, the keys
 pressed over image panels since it was last called. ``XYPanel.set_limits``
 resets only the axes it is given, and ``XYPanel.pan(dx)`` scrolls the X
 range, so neither undoes zooming by the user in the other axis.
-``open_figure`` takes an optional ``default_size`` (inches) for new windows,
-to give them a shape that suits their plots.
+``open_figure`` takes the window's title, which identifies it, and optionally
+its size in inches; ``default_size`` gives new windows a shape that suits
+their plots when no size is given. ``plotfile="lc.png"`` writes the plot to a
+file when the figure is closed instead of showing a window: PNG or SVG with
+pyqtgraph, PNG or PostScript (``.ps``) with PGPLOT. ``backend`` overrides
+``HIPERCAM_PLOT_BACKEND``.
 
 Overlays are lists of simple primitives (``hipercam.plotting.primitives``).
 New backends implement the classes in ``hipercam.plotting.base`` and are

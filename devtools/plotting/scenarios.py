@@ -19,14 +19,14 @@ from hipercam.plotting.primitives import Markers, Polyline
 from hipercam.tests import plotting_data as pdat
 
 
-def _dev(backend, outdir, name, ext, width, height):
-    path = os.path.join(outdir, f"{name}.{ext}/{ext}")
-    return plotting.open_figure(path, width, height, backend=backend)
+def _fig(backend, outdir, name, ext, width, height):
+    path = os.path.join(outdir, f"{name}.{ext}")
+    return plotting.open_figure(name, (width, height), path, backend=backend)
 
 
 def scenario_images(backend, outdir, ext="png"):
     mccd = pdat.make_mccd()
-    fig = _dev(backend, outdir, "images", ext, 10, 5)
+    fig = _fig(backend, outdir, "images", ext, 10, 5)
     p1, p2 = fig.image_panels(["CCD 1", "CCD 2"], 2, 0.5, 512.5, 0.5, 384.5)
     vmin, vmax = plotting.intensity_limits(mccd["1"], "p", 5.0, 99.5)
     p1.show_ccd(mccd["1"], vmin, vmax)
@@ -49,7 +49,7 @@ def scenario_fit(backend, outdir, ext="png"):
     vmax = max(sky, sky + height, data.max())
     extent = vmax - vmin
 
-    fig = _dev(backend, outdir, "fit", ext, 8, 6)
+    fig = _fig(backend, outdir, "fit", ext, 8, 6)
     (panel,) = fig.xy_panels(
         [PanelSpec("Counts", 0, R.max(), vmin - 0.05 * extent, vmax + 0.05 * extent)],
         "Radial distance [unbinned pixels]",
@@ -66,15 +66,15 @@ def scenario_fit(backend, outdir, ext="png"):
 def _reduce(backend, outdir, ext, name, rfile, nframes, ngroup, tkeep, implot):
     from hipercam.scripts.reduce import ReductionPlotter
 
-    devices = dict(lcdevice=os.path.join(outdir, f"{name}.{ext}/{ext}"))
+    plotfiles = dict(lc=os.path.join(outdir, f"{name}.{ext}"))
     if implot:
-        devices["imdevice"] = os.path.join(outdir, f"{name}_image.{ext}/{ext}")
+        plotfiles["im"] = os.path.join(outdir, f"{name}_image.{ext}")
     ccds = ["1", "2"]
     mccd = pdat.make_mccd()
     plotter = ReductionPlotter(
         rfile, ccds, 2, (0.5, 512.5, 0.5, 384.5), implot=implot, lplot=True,
         psfplot=False, msub=False, iset="p", plo=5.0, phi=99.5, ilo=0.0, ihi=1000.0,
-        tkeep=tkeep, backend=backend, **devices,
+        tkeep=tkeep, backend=backend, plotfiles=plotfiles,
     )
     for results in pdat.make_results(nframes, ngroup):
         plotter.update(results, mccd.copy())

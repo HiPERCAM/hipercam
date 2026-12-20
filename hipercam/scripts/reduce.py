@@ -492,27 +492,8 @@ def reduce(args=None):
                     )
 
                     if give_up:
-                        # Giving up, but need to handle any partially filled
-                        # frame group
-
-                        if len(mccds):
-                            # finish processing remaining frames. This step
-                            # will only occur if we have at least once passed
-                            # to later stages during which read and gain will
-                            # be set up
-                            results = processor(pccds, bccds, mccds, nframes)
-
-                            # write out results to the log file
-                            alerts = logfile.write_results(results)
-
-                            # print out any accumulated alert messages
-                            if len(alerts):
-                                print("\n".join(alerts))
-
-                            plotter.update(results, pccd)
-                            mccds = []
-
-                        print("reduce finished")
+                        # any partially filled frame group is processed
+                        # after the loop
                         break
 
                     elif try_again:
@@ -533,23 +514,7 @@ def reduce(args=None):
 
                 if source != "hf" and last and nframe > last:
                     # finite last frame number
-
-                    if len(mccds):
-                        # finish processing remaining frames
-                        results = processor(pccds, bccds, mccds, nframes)
-
-                        # write out results to the log file
-                        alerts = logfile.write_results(results)
-
-                        # print out any accumulated alert messages
-                        if len(alerts):
-                            print("\n".join(alerts))
-
-                        plotter.update(results, pccd)
-                        mccds = []
-
                     print("\nHave reduced up to the last frame set.")
-                    print("reduce finished")
                     break
 
                 print(
@@ -695,9 +660,9 @@ def reduce(args=None):
                     # Reset the frame buffers
                     pccds, bccds, mccds, nframes = [], [], [], []
 
+        # Out of the loop now. If ngroup > 1, there may be frames left over
+        # that haven't been processed yet. If so, process them now.
         if len(mccds):
-            # out of loop now. Finish processing any remaining
-            # frames.
             results = processor(pccds, bccds, mccds, nframes)
 
             # write out results to the log file
@@ -709,7 +674,7 @@ def reduce(args=None):
 
             plotter.update(results, pccd)
 
-            print("reduce finished")
+        print("reduce finished")
 
     # give the plotting the chance to keep windows up, then close
     plotter.hold()
@@ -719,13 +684,6 @@ def reduce(args=None):
 #
 # Plotting
 #
-
-# Plot devices. Reduce files no longer set them (old files' 'ldevice',
-# 'idevice' and 'psfdevice' are ignored); these were genred's defaults.
-LC_DEVICE = "1/xs"
-IM_DEVICE = "2/xs"
-PSF_DEVICE = "3/xs"
-
 
 class ReductionPlotter:
     """Manages the image, PSF-residual and light curve plots of reduce.
@@ -769,16 +727,15 @@ class ReductionPlotter:
        cmap : str | None
           matplotlib colour map for the images, None for greyscale
 
-       lcdevice, imdevice, psfdevice : str
-          plot devices for the light curves, images and PSF residuals (e.g.
-          '/null' in tests)
+       plotfiles : dict | None
+          for tests: files to write plots to instead of opening windows,
+          keyed by 'lc', 'im' or 'psf'. Plots not named are shown as usual.
     """
 
     def __init__(
         self, rfile, ccds, nx, plot_lims, implot=True, lplot=True, psfplot=False,
         msub=False, iset="p", plo=5.0, phi=95.0, ilo=0.0, ihi=1000.0, tkeep=0.0,
-        backend=None, cmap=None, lcdevice=LC_DEVICE, imdevice=IM_DEVICE,
-        psfdevice=PSF_DEVICE,
+        backend=None, cmap=None, plotfiles=None,
     ):
         self.rfile = rfile
         self.ccds = ccds
@@ -791,33 +748,36 @@ class ReductionPlotter:
             plot_lims = (None, None, None, None)
         self.xlo, self.xhi, self.ylo, self.yhi = plot_lims
 
-        self.devices = []
+        self.plotfiles = plotfiles or {}
+        self.figures = []
         self.imfig = self.psffig = self.lcfig = None
 
         if implot:
-            self.imfig = self._open(imdevice, "reduce: images", backend)
+            self.imfig = self._open("im", "reduce: images", backend)
             self.impanels = self.imfig.image_panels(
                 ["CCD {:s}".format(cnam) for cnam in ccds], nx, *plot_lims, cmap
             )
 
         if psfplot:
-            self.psffig = self._open(psfdevice, "reduce: PSF residuals", backend)
+            self.psffig = self._open("psf", "reduce: PSF residuals", backend)
             self.psfpanels = self.psffig.image_panels(
                 ["CCD {:s}".format(cnam) for cnam in ccds], nx, *plot_lims, cmap
             )
 
         if lplot:
-            self._setup_lightcurves(lcdevice, backend)
+            self._setup_lightcurves(backend)
 
-    def _open(self, spec, title, backend):
-        # width and height 0: the backend's default size
-        fig = plotting.open_figure(spec, 0, 0, title, backend)
-        self.devices.append(fig)
+    def _open(self, key, title, backend):
+        # no geometry: the backend's default size
+        fig = plotting.open_figure(
+            title, plotfile=self.plotfiles.get(key), backend=backend
+        )
+        self.figures.append(fig)
         return fig
 
-    def _setup_lightcurves(self, lcdevice, backend):
+    def _setup_lightcurves(self, backend):
         rf = self.rfile
-        self.lcfig = self._open(lcdevice, "reduce: light curves", backend)
+        self.lcfig = self._open("lc", "reduce: light curves", backend)
 
         # Panels from the top down. The light curve panel is always present,
         # with unit height; the others are optional.
@@ -850,7 +810,7 @@ class ReductionPlotter:
         self.panels = dict(zip(keys, panels))
 
         # current limits [x1, x2, y1, y2] of each panel, and those last sent
-        # to the plot device
+        # to the plot
         self.limits = {k: [s.x1, s.x2, s.y1, s.y2] for k, s in zip(keys, specs)}
         self._sent = {k: list(v) for k, v in self.limits.items()}
 
@@ -897,19 +857,19 @@ class ReductionPlotter:
             self._plot_lightcurves(results)
 
     def refresh(self):
-        """Refreshes all plot devices (keeps windows responsive while
-        waiting)."""
-        for fig in self.devices:
+        """Refreshes all plots (keeps windows responsive while waiting)."""
+        for fig in self.figures:
             fig.refresh()
 
     def hold(self):
         """To be called at the end of reduce: gives backends whose windows
         would vanish when the program ends the chance to keep them up."""
-        for fig in self.devices:
+        for fig in self.figures:
             fig.hold()
 
     def close(self):
-        for fig in self.devices:
+        """Closes all plots."""
+        for fig in self.figures:
             fig.close()
 
     def _apertures(self, results, cnam):

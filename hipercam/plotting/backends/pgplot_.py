@@ -14,6 +14,7 @@ change, as the original light-curve plotting did.
 """
 
 import math
+import os
 import time
 import warnings
 
@@ -28,7 +29,12 @@ from ..primitives import Polyline, Circle, Arrow, Markers, Text
 from ..scaling import ccd_image
 from ..style import _CIS as CIS, Params, rgb
 
-INTERACTIVE = ("xs", "xw", "xwin", "xserve")
+#: PGPLOT device types for the file types it can write
+FILE_DEVICES = {"png": "png", "ps": "cps"}
+
+#: numbers of the on-screen windows (PGPLOT's '1/xs', '2/xs', ...) by title,
+#: given in the order the titles are first used
+_windows = {}
 
 
 def _f32(a):
@@ -36,8 +42,10 @@ def _f32(a):
 
 
 class PgplotFigure(Figure):
-    def __init__(self, spec, kind, width, height, default_size=None):
-        self.interactive = kind in INTERACTIVE
+    """A PGPLOT window or file. 'spec' is the PGPLOT device name."""
+
+    def __init__(self, spec, interactive, width, height, default_size=None):
+        self.interactive = interactive
         # PGdevice keeps track of the device id (for select / close)
         self._dev = pg.PGdevice(spec)
         # hipercam's standard colour table
@@ -388,5 +396,19 @@ class PgplotSeries(Series):
         self._ndrawn = len(d)
 
 
-def open_pgplot_figure(spec, name, kind, width, height, title, default_size=None):
-    return PgplotFigure(spec, kind, width, height, default_size)
+def open_pgplot_figure(title, width, height, plotfile=None, default_size=None):
+    """Factory for the 'pgplot' backend (see hipercam.plotting). PGPLOT
+    cannot title its windows, so each title is given a window number of its
+    own instead."""
+    if plotfile is None:
+        number = _windows.setdefault(title, len(_windows) + 1)
+        return PgplotFigure(f"{number}/xs", True, width, height, default_size)
+    ftype = os.path.splitext(plotfile)[1][1:].lower()
+    if ftype not in FILE_DEVICES:
+        raise ValueError(
+            f"the pgplot plotting backend cannot write '{plotfile}': its file"
+            f" types are {', '.join(FILE_DEVICES)}"
+        )
+    return PgplotFigure(
+        f"{plotfile}/{FILE_DEVICES[ftype]}", False, width, height, default_size
+    )

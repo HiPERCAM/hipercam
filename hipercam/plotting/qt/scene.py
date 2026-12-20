@@ -668,9 +668,7 @@ class PlotWindow(pg.GraphicsView):
         QtGui.QShortcut(QtGui.QKeySequence("Ctrl+W"), self, self.close)
 
     def set_title(self, title):
-        self.setWindowTitle(
-            f"hipercam {self.name}: {title}" if title else f"hipercam {self.name}"
-        )
+        self.setWindowTitle(title or self.name)
 
     def reset(self):
         """Removes all panels (keeping the window, its size and position)."""

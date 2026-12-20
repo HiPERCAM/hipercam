@@ -5,13 +5,15 @@ server, and the queue used to hold them.
 Messages are tuples whose first element names the operation. Everything in
 them is plain data (numbers, strings, numpy arrays, CcdImage and
 primitives) so they can be pickled. Figures are identified by a 'token'
-unique to each opened device; panels and series by integers.
+unique to each opened figure; panels and series by integers.
 
 Client -> server (no reply unless noted)::
 
   ("hello", version)                                  -> ("ok", version) or
                                                          ("mismatch", version)
   ("open", token, name, title, width, height, hidden, default_size)
+      (name identifies the window: its title on screen, the file's path
+      for hardcopy)
   ("image_panels", token, titles, nx, ny, limits, lut)
   ("xy_panels", token, specs, xlabel)
   ("frame", token, pid, image, vmin, vmax, clear, prims)   [coalesced]
@@ -57,7 +59,7 @@ import threading
 import time
 
 #: bump whenever the messages change incompatibly
-PROTOCOL_VERSION = 4
+PROTOCOL_VERSION = 5
 
 COALESCED = ("frame", "resample", "xy_draw", "limits")
 

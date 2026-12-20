@@ -1,16 +1,10 @@
 """
 Pluggable plotting for hipercam.
 
-Programs open a :class:`Figure` (a plot window or file) with
-:func:`open_figure`, giving a PGPLOT-style device name, which keeps existing
-reduce files and command lines valid:
-
-=================  ============================================================
-``1/xs``, ``/xs``  on-screen window '1' (``/xs`` is the same as ``1/xs``)
-``/null``          no plotting at all
-``f.png/png``      PNG hardcopy (``f.svg/svg`` for SVG)
-``f.ps/cps``       PostScript (PGPLOT backend only)
-=================  ============================================================
+Programs open a :class:`Figure` with :func:`open_figure`: either an
+on-screen window, identified by its title, so that a program run again
+finds its own windows, or a file, written when the figure is closed. A
+program that plots nothing opens no figure.
 
 The backend is chosen by the 'backend' argument of :func:`open_figure`,
 else by the environment variable ``HIPERCAM_PLOT_BACKEND``:
@@ -25,10 +19,6 @@ else by the environment variable ``HIPERCAM_PLOT_BACKEND``:
 =============  ==============================================================
 
 With ``auto``, files of other types than png and svg are drawn with PGPLOT.
-``/null`` always uses the 'null' backend.
-
-The backends are fixed: a new one implements the classes in
-:mod:`hipercam.plotting.base` and is added to the table ``_BACKENDS`` here.
 
 Backends are imported only when first used, so importing this package does
 not require PGPLOT or Qt.
@@ -76,8 +66,14 @@ __all__ = (
     "style",
 )
 
-#: kinds of device name that mean "an on-screen window"
-INTERACTIVE_KINDS = ("xs", "xw", "xwin", "xserve", "qt")
+#: the backends, as "module:factory" strings, loaded when first used. Each
+#: factory is called as factory(title, width, height, plotfile, default_size)
+#: and returns a Figure.
+_BACKENDS = {
+    "null": "hipercam.plotting.backends.null:open_null_figure",
+    "pgplot": "hipercam.plotting.backends.pgplot_:open_pgplot_figure",
+    "pyqtgraph": "hipercam.plotting.qt.client:open_qt_figure",
+}
 
 #: the backend 'auto' uses, and the one it falls back to if that cannot be
 #: imported
@@ -88,96 +84,84 @@ FALLBACK_BACKEND = "pgplot"
 #: FALLBACK_BACKEND
 DEFAULT_FILE_TYPES = ("png", "svg")
 
-#: the backends, as "module:attribute" of their factories, which are imported
-#: when first used. Each factory is called as factory(spec, name, kind,
-#: width, height, title), with the keyword argument default_size=(width,
-#: height) as well if open_figure was given it, where spec is the full device
-#: name, (name, kind) are from :func:`parse_device`, width and height are in
-#: inches (0 to let the backend choose) and title is a window title. It
-#: returns a :class:`Figure`.
-_BACKENDS = {
-    "null": "hipercam.plotting.backends.null:open_null_figure",
-    "pgplot": "hipercam.plotting.backends.pgplot_:open_pgplot_figure",
-    "pyqtgraph": "hipercam.plotting.qt.client:open_qt_figure",
-}
-
 
 def _load_backend(name):
     module, attr = _BACKENDS[name].split(":")
     return getattr(importlib.import_module(module), attr)
 
 
-def parse_device(spec):
-    """Splits a PGPLOT-style device name into (name, kind), e.g. '1/xs' ->
-    ('1', 'xs'), '/null' -> ('', 'null'), 'plot.png/png' -> ('plot.png', 'png').
-    The kind is lower-cased. A name without a '/' is taken to be a kind."""
-    spec = spec.strip()
-    slash = spec.rfind("/")
-    if slash < 0:
-        return "", spec.lower()
-    return spec[:slash].strip(), spec[slash + 1 :].strip().lower()
+def file_type(plotfile):
+    """The type of a plot file: its extension, in lower case."""
+    ext = os.path.splitext(plotfile)[1][1:].lower()
+    if not ext:
+        raise ValueError(f"plot file '{plotfile}' needs an extension to give its type")
+    return ext
 
 
-def open_figure(
-    spec, width=0.0, height=0.0, title=None, backend=None, default_size=None
-):
-    """Opens a figure: a plot window, or a file written when it is closed.
+def open_figure(title, geometry=None, plotfile=None, backend=None, default_size=None):
+    """Opens a figure: an on-screen window, or a file written when the figure
+    is closed.
 
     Arguments::
 
-      spec : str
-          PGPLOT-style device name, e.g. '1/xs', '/null', 'plot.png/png'
+      title : str
+          title of the window. It also identifies the window: a figure
+          opened with the title of a window that is still open takes it
+          over (with the pyqtgraph backend, whose windows outlive the
+          programs that drew them).
 
-      width, height : float
-          size in inches; 0 to let the backend choose. Both must be > 0 to
-          have an effect.
+      geometry : (float, float) | None
+          (width, height) in inches; None, or either one 0 or None, to let
+          the backend choose.
 
-      title : str | None
-          window title
+      plotfile : str | None
+          file to write instead of showing a window, its type given by its
+          extension (e.g. 'plot.png')
 
       backend : str | None
           'auto', 'pyqtgraph', 'pgplot' or 'null'; None for the environment
-          variable HIPERCAM_PLOT_BACKEND, else 'auto'. '/null' always uses
-          the 'null' backend.
+          variable HIPERCAM_PLOT_BACKEND, else 'auto'
 
       default_size : (float, float) | None
-          (width, height) in inches for a new window if width and height
-          are 0, to suit what will be plotted. Windows that are already
-          open keep their size.
+          (width, height) in inches for a new window if geometry gives no
+          size, to suit what will be plotted. Windows that are already open
+          keep their size.
 
     Returns a :class:`Figure`.
     """
-    name, kind = parse_device(spec)
-    if kind == "null":
-        backend = "null"
-    backend = (backend or os.environ.get("HIPERCAM_PLOT_BACKEND", "") or "auto")
-    backend = backend.strip().lower()
-    if backend != "auto" and backend not in _BACKENDS:
+    if not title:
+        raise ValueError("a figure needs a title")
+    name = (backend or os.environ.get("HIPERCAM_PLOT_BACKEND", "") or "auto")
+    name = name.strip().lower()
+    if name != "auto" and name not in _BACKENDS:
         raise ValueError(
-            f"unknown plotting backend '{backend}'; use one of auto, "
+            f"unknown plotting backend '{name}'; use one of auto, "
             f"{', '.join(sorted(_BACKENDS))}"
         )
-    auto = backend == "auto"
+    ftype = None if plotfile is None else file_type(plotfile)
+    auto = name == "auto"
     if auto:
-        backend = (
-            DEFAULT_BACKEND if kind in INTERACTIVE_KINDS or kind in DEFAULT_FILE_TYPES
+        name = (
+            DEFAULT_BACKEND if ftype is None or ftype in DEFAULT_FILE_TYPES
             else FALLBACK_BACKEND
         )
     try:
-        factory = _load_backend(backend)
+        factory = _load_backend(name)
     except ImportError as err:
-        if not auto or backend == FALLBACK_BACKEND or kind == "svg":
+        if not auto or name == FALLBACK_BACKEND or ftype == "svg":
             raise
         import warnings
 
         warnings.warn(
-            f"could not use the '{backend}' plotting backend ({err}); "
+            f"could not use the '{name}' plotting backend ({err}); "
             f"trying '{FALLBACK_BACKEND}'"
         )
         factory = _load_backend(FALLBACK_BACKEND)
+
+    width, height = (None, None) if geometry is None else geometry
+    width, height = float(width or 0), float(height or 0)
     if not (width > 0 and height > 0):
         width = height = 0.0
-    kwargs = {}
     if default_size is not None:
-        kwargs["default_size"] = tuple(float(v) for v in default_size)
-    return factory(spec, name, kind, float(width), float(height), title or "", **kwargs)
+        default_size = tuple(float(v) for v in default_size)
+    return factory(title, width, height, plotfile, default_size)

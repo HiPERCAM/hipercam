@@ -2,14 +2,15 @@
 Benchmarks of hipercam.plotting backends (comparable with the timings of
 the original PGPLOT code in RESULTS.md).
 
-    PYTHONPATH=. python devtools/plotting/bench_plotting.py MODE [DEVICE]
+    PYTHONPATH=. python devtools/plotting/bench_plotting.py MODE [PLOTFILE]
 
 MODE is one of
   pgplot      the PGPLOT backend
   server      the pyqtgraph backend via the plot server (the default use)
   inprocess   the pyqtgraph backend drawing in this process
 
-DEVICE defaults to '7/xs'. Results are printed as JSON lines:
+PLOTFILE, e.g. 'bench.png', draws to a file instead of a window. Results
+are printed as JSON lines:
 
   client_ms_per_frame   time the calling program spends per frame (what a
                         reduction pays)
@@ -52,11 +53,11 @@ def finish(fig):
         fig.refresh()
 
 
-def bench_images(mode, device, nccd, nframes=40):
+def bench_images(mode, plotfile, nccd, nframes=40):
     ccds = [pdat.make_fullframe_ccd(seed=n + 1) for n in range(nccd)]
     lims = [ccd.percentile((5.0, 99.5)) for ccd in ccds]
     backend = "pgplot" if mode == "pgplot" else "pyqtgraph"
-    fig = plotting.open_figure(device, 12, 7.2, "bench", backend=backend)
+    fig = plotting.open_figure("bench: images", (12, 7.2), plotfile, backend=backend)
     nx = min(nccd, 3)
     panels = fig.image_panels([f"CCD {n + 1}" for n in range(nccd)], nx,
                               0.5, 2048.5, 0.5, 1024.5)
@@ -89,7 +90,7 @@ def bench_images(mode, device, nccd, nframes=40):
     t4 = time.perf_counter()
     fig.close()
     return dict(
-        test="images", mode=mode, device=device, nccd=nccd,
+        test="images", mode=mode, plotfile=plotfile, nccd=nccd,
         client_ms_per_frame=1000 * (t1 - t0) / nframes,
         frames_drawn_of_sent=f"{drawn:.0f}/{nframes}",
         display_ms_per_frame=1000 * (t4 - t3) / nsync,
@@ -98,12 +99,13 @@ def bench_images(mode, device, nccd, nframes=40):
     )
 
 
-def bench_lightcurve(mode, device, nframes=10000, checkpoints=(1000, 5000, 10000)):
+def bench_lightcurve(mode, plotfile, nframes=10000, checkpoints=(1000, 5000, 10000)):
     backend = "pgplot" if mode == "pgplot" else "pyqtgraph"
     rfile = pdat.make_rfile(linear=False)
     rfile["lcplot"]["extend_x"] = 1000.0
     plotter = ReductionPlotter(rfile, ["1", "2"], 2, None, implot=False, lplot=True,
-                               psfplot=False, backend=backend, lcdevice=device)
+                               psfplot=False, backend=backend,
+                               plotfiles={"lc": plotfile} if plotfile else None)
     allres = pdat.make_results(nframes, 1)
     times = []
     t0 = time.perf_counter()
@@ -119,24 +121,24 @@ def bench_lightcurve(mode, device, nframes=10000, checkpoints=(1000, 5000, 10000
     out = []
     for c in checkpoints:
         seg = times[max(0, c - 500):c]
-        out.append(dict(test="lightcurve", mode=mode, device=device,
+        out.append(dict(test="lightcurve", mode=mode, plotfile=plotfile,
                         points_per_series=c, mean_update_ms=1000 * seg.mean(),
                         max_update_ms=1000 * seg.max()))
-    out.append(dict(test="lightcurve_total", mode=mode, device=device, updates=nframes,
+    out.append(dict(test="lightcurve_total", mode=mode, plotfile=plotfile, updates=nframes,
                     client_s=t1 - t0, until_drawn_s=t2 - t0))
     return out
 
 
 if __name__ == "__main__":
     mode = sys.argv[1]
-    device = sys.argv[2] if len(sys.argv) > 2 else "7/xs"
+    plotfile = sys.argv[2] if len(sys.argv) > 2 else None
     if mode == "inprocess":
         from hipercam.plotting.qt import client
 
         client.INPROCESS = True
     for nccd in (1, 5):
-        print(json.dumps(bench_images(mode, device, nccd)), flush=True)
-    for r in bench_lightcurve(mode, device):
+        print(json.dumps(bench_images(mode, plotfile, nccd)), flush=True)
+    for r in bench_lightcurve(mode, plotfile):
         print(json.dumps(r), flush=True)
     if mode == "server":
         from hipercam.plotting.qt.client import stop_server

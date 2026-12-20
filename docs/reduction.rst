@@ -639,10 +639,10 @@ whatever target they are linked to).
 Problems with plot windows
 --------------------------
 
-|reduce| plots images and light curves in two windows ("1/xs" and "2/xs")
-drawn by the plot server (see :ref:`plotting`). If another command such as
-|rtplot| is plotting to the same window, the most recent one to start takes
-it over; use different window numbers to keep both. If windows do not appear,
+|reduce| plots images and light curves in windows titled "reduce: images"
+and "reduce: light curves", drawn by the plot server (see :ref:`plotting`).
+If another copy of |reduce| is plotting to the same windows, the most recent
+one to start takes them over. If windows do not appear,
 look at the plot server's log file and, if need be, stop the server with
 ``python -m hipercam.plotting.qt.server --stop``; it will be restarted when
 next needed. If you are using the PGPLOT backend and see messages such as::

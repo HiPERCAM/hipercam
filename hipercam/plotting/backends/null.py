@@ -1,5 +1,5 @@
 """
-A backend that draws nothing (device '/null'). Never imports a graphics
+A backend that draws nothing ('null'). Never imports a graphics
 library, so it is safe on headless machines and in tests.
 """
 
@@ -71,5 +71,7 @@ class NullFigure(Figure):
         pass
 
 
-def open_null_figure(spec, name, kind, width, height, title, default_size=None):
+def open_null_figure(title, width, height, plotfile=None, default_size=None):
+    """Factory for the 'null' backend (see hipercam.plotting): no window,
+    and no file is written."""
     return NullFigure()

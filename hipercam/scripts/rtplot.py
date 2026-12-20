@@ -48,11 +48,11 @@ FWHM_SIZE = (11.8, 5.2)
 
 
 def rtplot(args=None):
-    """``rtplot [source device width height] (run first [twait tmax] |
+    """``rtplot [source width height] (run first [twait tmax] |
     flist) trim ([ncol nrow]) (ccd (nx)) [pause plotall] bias [lowlevel
     highlevel] dark flat fmap (fpair [nhalf rmin rmax]) defect setup
     [drurl cmap] msub iset (ilo ihi | plo phi) xlo xhi ylo yhi profit
-    ([fdevice fwidth fheight fwdevice fwnmax fwymax fwwidth fwheight])
+    ([fwidth fheight fwnmax fwymax fwwidth fwheight])
     [method beta fwhm fwhm_min shbox smooth splot fhbox hmin read gain
     thresh] [fcosmic (crthresh nrthresh sathresh readout)]``
 
@@ -108,10 +108,6 @@ def rtplot(args=None):
 
            Any instruments installed via plugins can be used as a source by
            specifying either ``<instrument>:local`` or ``<instrument>:server``.
-
-        device : str [hidden]
-          Plot device, a PGPLOT-style name, e.g. '/xs', '1/xs' (see
-          hipercam.plotting).
 
         width : float [hidden]
            plot width (inches). Set = 0 to let the program choose.
@@ -285,20 +281,12 @@ def rtplot(args=None):
            invoke the command with 'prompt' the first time you try profile
            fitting.
 
-        fdevice : str [if profit; hidden]
-           plot device for the radial profiles of the targets fitted,
-           PGPLOT-style name, e.g. '/xs', '2/xs' etc.
-
         fwidth : float [if profit; hidden]
            fit plot width (inches). Set = 0 to let the program choose.
 
         fheight : float [if profit; hidden]
            fit plot height (inches). Set = 0 to let the program choose.
            BOTH fwidth AND fheight must be non-zero to have any effect
-
-        fwdevice : str [if profit; hidden]
-           plot device for the history of the FWHMs of the targets,
-           PGPLOT-style name, e.g. '3/xs'.
 
         fwnmax : int [if profit; hidden]
            maximum number of frames to show in the FWHM plot (< 2 ==> no
@@ -417,7 +405,6 @@ def rtplot(args=None):
 
         # register parameters
         cl.register("source", Cline.GLOBAL, Cline.HIDE)
-        cl.register("device", Cline.LOCAL, Cline.HIDE)
         cl.register("width", Cline.LOCAL, Cline.HIDE)
         cl.register("height", Cline.LOCAL, Cline.HIDE)
         cl.register("run", Cline.GLOBAL, Cline.PROMPT)
@@ -457,10 +444,8 @@ def rtplot(args=None):
         cl.register("ylo", Cline.GLOBAL, Cline.PROMPT)
         cl.register("yhi", Cline.GLOBAL, Cline.PROMPT)
         cl.register("profit", Cline.LOCAL, Cline.PROMPT)
-        cl.register("fdevice", Cline.LOCAL, Cline.HIDE)
         cl.register("fwidth", Cline.LOCAL, Cline.HIDE)
         cl.register("fheight", Cline.LOCAL, Cline.HIDE)
-        cl.register("fwdevice", Cline.LOCAL, Cline.HIDE)
         cl.register("fwnmax", Cline.LOCAL, Cline.HIDE)
         cl.register("fwymax", Cline.LOCAL, Cline.HIDE)
         cl.register("fwwidth", Cline.LOCAL, Cline.HIDE)
@@ -495,8 +480,7 @@ def rtplot(args=None):
         # set some flags
         server_or_local = source.endswith("s") or source.endswith("l")
 
-        # plot device stuff
-        device = cl.get_value("device", "plot device", "1/xs")
+        # plot size
         width = cl.get_value("width", "plot width (inches)", 0.0)
         height = cl.get_value("height", "plot height (inches)", 0.0)
 
@@ -695,10 +679,8 @@ def rtplot(args=None):
         profit = cl.get_value("profit", "do you want profile fits?", False)
 
         if profit:
-            fdevice = cl.get_value("fdevice", "plot device for fits", "2/xs")
             fwidth = cl.get_value("fwidth", "fit plot width (inches)", 0.0)
             fheight = cl.get_value("fheight", "fit plot height (inches)", 0.0)
-            fwdevice = cl.get_value("fwdevice", "plot device for FWHM history", "3/xs")
             fwnmax = cl.get_value(
                 "fwnmax", "maximum number of frames to show in FWHM plot [< 2 for none]",
                 100, 0,
@@ -783,8 +765,8 @@ def rtplot(args=None):
 
     fitargs = (method, smooth, fhbox, hmin, fwhm_min, read, gain, thresh)
 
-    # open image plot device
-    imfig = plotting.open_figure(device, width, height, "rtplot")
+    # open the image plot
+    imfig = plotting.open_figure("rtplot: images", (width, height))
     panels = imfig.image_panels(
         ["CCD {:s}".format(cnam) for cnam in ccds], nx, xlo, xhi, ylo, yhi, cmap
     )
@@ -1093,8 +1075,8 @@ def rtplot(args=None):
                 )
                 if targets:
                     plots = ProfitPlots(
-                        targets, nfrm, fdevice, fwidth, fheight, fwdevice,
-                        fwnmax, fwymax, fwwidth, fwheight,
+                        targets, nfrm, fwidth, fheight, fwnmax, fwymax,
+                        fwwidth, fwheight,
                     )
 
             if targets:
@@ -1226,12 +1208,11 @@ class ProfitPlots:
     panel each) and, optionally, the history of their FWHMs."""
 
     def __init__(
-        self, targets, nfrm, fdevice, fwidth, fheight, fwdevice, fwnmax, fwymax,
-        fwwidth, fwheight,
+        self, targets, nfrm, fwidth, fheight, fwnmax, fwymax, fwwidth, fwheight,
     ):
         self.targets = targets
         self.pffig = plotting.open_figure(
-            fdevice, fwidth, fheight, "rtplot: profile fits", default_size=FIT_SIZE
+            "rtplot: profile fits", (fwidth, fheight), default_size=FIT_SIZE
         )
         self.fplots = self.pffig.xy_panels(
             [PanelSpec(f"Counts [{fpar.ntarg}]") for fpar in targets],
@@ -1241,7 +1222,7 @@ class ProfitPlots:
         self.fwfig = None
         if fwnmax > 1:
             self.fwfig = plotting.open_figure(
-                fwdevice, fwwidth, fwheight, "rtplot: FWHM history",
+                "rtplot: FWHM history", (fwwidth, fwheight),
                 default_size=FWHM_SIZE,
             )
             # x2: right-hand limit of the frames shown, ymax: top of the plot
