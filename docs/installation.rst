@@ -78,10 +78,12 @@ probably using a non-interactive backend. Choose one with the line
 
   python -c "import matplotlib; print(matplotlib.get_backend())"
 
-Commands that display an image (e.g. |setaper|, |rtplot|) remember the size
-and position of their window from one run to the next, unless you set the
-hidden parameter ``memory=no``. The size is remembered with any backend, but
-the position only with Qt, Tk and wx.
+Commands that display an image (e.g. |setaper|, |rtplot| or |reduce|),
+remember the size and position of their windows from one run to the next,
+unless you set the hidden parameter ``memory=no``. Windows drawn by the plot
+server (|rtplot|, |reduce|) remember both. With matplotlib, the size is
+remembered with any backend, but the position only with Qt, Tk and wx; with
+PGPLOT, nothing is remembered.
 
 Commands that make a single summary plot (e.g. |hist|, |makebias|, |pbands|)
 display it by default. To save it to a file instead, set the hidden parameter

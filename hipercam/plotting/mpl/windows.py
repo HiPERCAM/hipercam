@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 
-from ...cline import Cline, ClineError
+from ..memory import store_geometry
 from ..scaling import intensity_limits
 from .draw import plot_ccd, plot_ccd_defects
 
@@ -104,39 +104,11 @@ def store_window(fig, command, args, prefix="im"):
                 "imwidth", "imheight", "imxpos", "imypos"
 
     """
-    with Cline("HIPERCAM_ENV", ".hipercam", command, args) as cl:
-        # get config param names
-        width_param = f"{prefix}width"
-        height_param = f"{prefix}height"
-        xpos_param = f"{prefix}xpos"
-        ypos_param = f"{prefix}ypos"
-
-        # get and store the current figure size (in inches)
-        width = fig.get_figwidth()
-        height = fig.get_figheight()
-        cl.register(width_param, Cline.LOCAL, Cline.HIDE)
-        cl.register(height_param, Cline.LOCAL, Cline.HIDE)
-        cl.set_default(width_param, width)
-        cl.set_default(height_param, height)
-
-        # get and store the current screen position of the figure (in pixels)
-        cl.register(xpos_param, Cline.LOCAL, Cline.HIDE)
-        cl.register(ypos_param, Cline.LOCAL, Cline.HIDE)
-        position = get_window_position(fig)
-        if position is not None:
-            xpos, ypos = position
-            cl.set_default(xpos_param, xpos)
-            cl.set_default(ypos_param, ypos)
-        else:
-            # can't read the position with this backend, so leave the
-            # stored values unchanged (the size is still saved)
-            try:
-                xpos = cl.retrieve_value(xpos_param)
-                ypos = cl.retrieve_value(ypos_param)
-            except ClineError:
-                xpos, ypos = 0, 0
-
-    return width, height, xpos, ypos
+    # the size in inches, the position in screen pixels if the backend can
+    # tell (otherwise the stored position is kept)
+    position = get_window_position(fig) or (None, None)
+    geometry = (fig.get_figwidth(), fig.get_figheight(), *position)
+    return store_geometry(command, args, prefix, geometry)
 
 
 

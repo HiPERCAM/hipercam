@@ -66,6 +66,15 @@ class Figure(ABC):
         stop (or stop drawing in it). Backends that cannot tell report True."""
         return True
 
+    def geometry(self):
+        """The window's geometry, (width, height, xpos, ypos): its size in
+        inches and the position of its top-left corner in screen pixels,
+        positions None where the backend cannot tell. After the user has
+        closed the window, its geometry when it closed. None if there is no
+        window (a file, or no plotting) or nothing can be told, and once the
+        program has closed the figure. See :mod:`hipercam.plotting.memory`."""
+        return None
+
     @abstractmethod
     def image_panels(self, titles, nx, region, cmap=None):
         """Divides the figure into a grid nx panels across, one per title,

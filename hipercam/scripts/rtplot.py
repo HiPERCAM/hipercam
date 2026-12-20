@@ -1,3 +1,4 @@
+import atexit
 import os
 import warnings
 
@@ -13,6 +14,7 @@ from hipercam.ccd import crop_calib_frame_to
 from hipercam.cline import Cline
 from hipercam import spooler, defect, fringe, plotting
 from hipercam.plotting import PanelSpec, cmaps, overlays
+from hipercam.plotting.memory import remember, window_geometry
 from hipercam.plotting.primitives import Circle, Markers, Polyline, Text, rect
 from hipercam.plotting.style import LineStyle, Params, Symbol
 from hipercam.instruments import available_instruments
@@ -54,8 +56,9 @@ def rtplot(args=None):
     """``rtplot [source] (run first [twait tmax] | flist) trim ([ncol
     nrow]) (ccd (nx)) [pause tupdate plotall] bias [lowlevel highlevel]
     dark flat fmap (fpair [nhalf rmin rmax]) defect setup [drurl cmap
-    imwidth imheight] msub iset (ilo ihi | plo phi) xlo xhi ylo yhi profit
-    ([pfwidth pfheight fwnmax fwymax fwwidth fwheight])
+    imwidth imheight imxpos imypos memory] msub iset (ilo ihi | plo phi) xlo
+    xhi ylo yhi profit ([pfwidth pfheight pfxpos pfypos fwnmax fwymax
+    fwwidth fwheight fwxpos fwypos])
     [method beta fwhm fwhm_min shbox smooth splot fhbox hmin read gain
     thresh] [fcosmic (crthresh nbthresh sathresh readout)]``
 
@@ -238,6 +241,19 @@ def rtplot(args=None):
            image plot height (inches). Set = 0 to let the program choose.
            BOTH imwidth AND imheight must be non-zero to have any effect
 
+        imxpos : int [hidden]
+           image plot X position (screen pixels). imxpos = imypos = 0 leaves
+           it to the window manager.
+
+        imypos : int [hidden]
+           image plot Y position (screen pixels)
+
+        memory : bool [hidden]
+           store the size and position of the plot windows at the end as the
+           defaults for next time, so that they reopen where they were. With
+           the pyqtgraph backend, windows still open from a previous run keep
+           their size and position anyway.
+
         msub : bool
            subtract the median from each window before scaling for the
            image display or not. This happens after any bias subtraction.
@@ -299,6 +315,13 @@ def rtplot(args=None):
            choose. BOTH pfwidth AND pfheight must be non-zero to have any
            effect
 
+        pfxpos : int [if profit; hidden]
+           profile fits plot X position (screen pixels). pfxpos = pfypos = 0
+           leaves it to the window manager.
+
+        pfypos : int [if profit; hidden]
+           profile fits plot Y position (screen pixels)
+
         fwnmax : int [if profit; hidden]
            maximum number of frames to show in the FWHM plot (< 2 ==> no
            plot). The plot starts to scroll along once it is filled.
@@ -315,6 +338,13 @@ def rtplot(args=None):
         fwheight : float [if profit; hidden]
            FWHM plot height (inches). Set = 0 to let the program choose.
            BOTH fwwidth AND fwheight must be non-zero to have any effect
+
+        fwxpos : int [if profit; hidden]
+           FWHM plot X position (screen pixels). fwxpos = fwypos = 0 leaves
+           it to the window manager.
+
+        fwypos : int [if profit; hidden]
+           FWHM plot Y position (screen pixels)
 
         method : str [hidden]
            this defines the profile fitting method, either a gaussian or a
@@ -445,6 +475,9 @@ def rtplot(args=None):
         cl.register("cmap", Cline.LOCAL, Cline.HIDE)
         cl.register("imwidth", Cline.LOCAL, Cline.HIDE)
         cl.register("imheight", Cline.LOCAL, Cline.HIDE)
+        cl.register("imxpos", Cline.LOCAL, Cline.HIDE)
+        cl.register("imypos", Cline.LOCAL, Cline.HIDE)
+        cl.register("memory", Cline.LOCAL, Cline.HIDE)
         cl.register("msub", Cline.GLOBAL, Cline.PROMPT)
         cl.register("iset", Cline.GLOBAL, Cline.PROMPT)
         cl.register("ilo", Cline.GLOBAL, Cline.PROMPT)
@@ -458,10 +491,14 @@ def rtplot(args=None):
         cl.register("profit", Cline.LOCAL, Cline.PROMPT)
         cl.register("pfwidth", Cline.LOCAL, Cline.HIDE)
         cl.register("pfheight", Cline.LOCAL, Cline.HIDE)
+        cl.register("pfxpos", Cline.LOCAL, Cline.HIDE)
+        cl.register("pfypos", Cline.LOCAL, Cline.HIDE)
         cl.register("fwnmax", Cline.LOCAL, Cline.HIDE)
         cl.register("fwymax", Cline.LOCAL, Cline.HIDE)
         cl.register("fwwidth", Cline.LOCAL, Cline.HIDE)
         cl.register("fwheight", Cline.LOCAL, Cline.HIDE)
+        cl.register("fwxpos", Cline.LOCAL, Cline.HIDE)
+        cl.register("fwypos", Cline.LOCAL, Cline.HIDE)
         cl.register("method", Cline.LOCAL, Cline.HIDE)
         cl.register("beta", Cline.LOCAL, Cline.HIDE)
         cl.register("fwhm", Cline.LOCAL, Cline.HIDE)
@@ -652,6 +689,11 @@ def rtplot(args=None):
         imheight = cl.get_value(
             "imheight", "image plot height [inches, 0 for default]", 0.0, 0.0
         )
+        imxpos = cl.get_value("imxpos", "image plot X position [screen pixels]", 0)
+        imypos = cl.get_value("imypos", "image plot Y position [screen pixels]", 0)
+        memory = cl.get_value(
+            "memory", "remember final plot geometry for next time?", True
+        )
 
         # define the display intensities
         msub = cl.get_value("msub", "subtract median from each window?", True)
@@ -704,6 +746,12 @@ def rtplot(args=None):
             pfheight = cl.get_value(
                 "pfheight", "profile fits plot height [inches, 0 for default]", 0.0, 0.0
             )
+            pfxpos = cl.get_value(
+                "pfxpos", "profile fits plot X position [screen pixels]", 0
+            )
+            pfypos = cl.get_value(
+                "pfypos", "profile fits plot Y position [screen pixels]", 0
+            )
             fwnmax = cl.get_value(
                 "fwnmax", "maximum number of frames to show in FWHM plot [< 2 for none]",
                 100, 0,
@@ -712,8 +760,14 @@ def rtplot(args=None):
                 "fwymax", "maximum FWHM value to plot on Y-axis [unbinned pixels]",
                 10.0, 1.0,
             )
-            fwwidth = cl.get_value("fwwidth", "FWHM plot width (inches)", 0.0)
-            fwheight = cl.get_value("fwheight", "FWHM plot height (inches)", 0.0)
+            fwwidth = cl.get_value(
+                "fwwidth", "FWHM plot width [inches, 0 for default]", 0.0, 0.0
+            )
+            fwheight = cl.get_value(
+                "fwheight", "FWHM plot height [inches, 0 for default]", 0.0, 0.0
+            )
+            fwxpos = cl.get_value("fwxpos", "FWHM plot X position [screen pixels]", 0)
+            fwypos = cl.get_value("fwypos", "FWHM plot Y position [screen pixels]", 0)
 
         # parameters for profile fits, also used for one-off fits made with
         # the space bar
@@ -790,14 +844,27 @@ def rtplot(args=None):
     region = (xlo, xhi, ylo, yhi)
     ilim = (plo, phi) if iset == "p" else (ilo, ihi)
 
-    def open_images():
+    def open_images(geometry):
         """Opens the image plot, returning the figure and its panels."""
-        fig = plotting.open_figure("rtplot: images", (imwidth, imheight))
+        fig = plotting.open_figure("rtplot: images", geometry)
+        windows["im"] = fig
         return fig, fig.image_panels(
             ["CCD {:s}".format(cnam) for cnam in ccds], nx, region, cmap
         )
 
-    imfig, panels = open_images()
+    # window memory: the windows by parameter prefix, whose geometries are
+    # stored at the end, also if the program is stopped (Ctrl-C)
+    windows = {}
+
+    def store_windows():
+        if memory and windows:
+            remember(windows, command, args)
+        windows.clear()
+
+    imfig, panels = open_images(window_geometry(imwidth, imheight, imxpos, imypos))
+    # (after opening the window, so that it runs before the backend's own
+    # exit handlers)
+    atexit.register(store_windows)
     if imfig.live_events:
         print("(space bar over a target for a one-off profile fit)\n")
 
@@ -1100,9 +1167,13 @@ def rtplot(args=None):
                 )
                 if not imfig.is_open:
                     # closing the window ended the selection: carry on in a
-                    # new window showing the same frame
+                    # new window, where the closed one was, showing the same
+                    # frame
+                    geometry = imfig.geometry()
                     imfig.close()
-                    imfig, panels = open_images()
+                    imfig, panels = open_images(
+                        geometry or window_geometry(imwidth, imheight, imxpos, imypos)
+                    )
                     for panel, cnam in zip(panels, ccds):
                         if cnam in drawn:
                             vmin, vmax, prims = drawn[cnam]
@@ -1111,9 +1182,14 @@ def rtplot(args=None):
                     imfig.refresh()
                 if targets:
                     plots = ProfitPlots(
-                        targets, nfrm, pfwidth, pfheight, fwnmax, fwymax,
-                        fwwidth, fwheight,
+                        targets, nfrm,
+                        window_geometry(pfwidth, pfheight, pfxpos, pfypos),
+                        fwnmax, fwymax,
+                        window_geometry(fwwidth, fwheight, fwxpos, fwypos),
                     )
+                    windows["pf"] = plots.pffig
+                    if plots.fwfig is not None:
+                        windows["fw"] = plots.fwfig
 
             if targets:
                 # move the search boxes to the last fitted positions, and
@@ -1173,6 +1249,8 @@ def rtplot(args=None):
 
     # finish with the plots (hardcopy is written now)
     imfig.hold()
+    store_windows()
+    atexit.unregister(store_windows)
     imfig.close()
     if plots is not None:
         plots.close()
@@ -1256,12 +1334,10 @@ class ProfitPlots:
     """Plots of the profile fits: the radial profile of each target (one
     panel each) and, optionally, the history of their FWHMs."""
 
-    def __init__(
-        self, targets, nfrm, pfwidth, pfheight, fwnmax, fwymax, fwwidth, fwheight,
-    ):
+    def __init__(self, targets, nfrm, pfgeometry, fwnmax, fwymax, fwgeometry):
         self.targets = targets
         self.pffig = plotting.open_figure(
-            "rtplot: profile fits", (pfwidth, pfheight), default_size=FIT_SIZE
+            "rtplot: profile fits", pfgeometry, default_size=FIT_SIZE
         )
         self.fplots = self.pffig.xy_panels(
             [PanelSpec(f"Counts [{pfit.ntarg}]") for pfit in targets],
@@ -1271,8 +1347,7 @@ class ProfitPlots:
         self.fwfig = None
         if fwnmax > 1:
             self.fwfig = plotting.open_figure(
-                "rtplot: FWHM history", (fwwidth, fwheight),
-                default_size=FWHM_SIZE,
+                "rtplot: FWHM history", fwgeometry, default_size=FWHM_SIZE
             )
             # x2: right-hand limit of the frames shown, ymax: top of the plot
             self.fwnmax = fwnmax

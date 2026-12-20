@@ -66,8 +66,8 @@ class TestBackendChoice(unittest.TestCase):
         self.calls = []
 
         def factory(name):
-            def make(title, width, height, plotfile, default_size):
-                self.calls.append((name, title, width, height, plotfile, default_size))
+            def make(title, geometry, plotfile, default_size):
+                self.calls.append((name, title, geometry, plotfile, default_size))
                 return NullFigure()
 
             return make
@@ -116,12 +116,21 @@ class TestBackendChoice(unittest.TestCase):
 
     def test_geometry(self):
         plotting.open_figure("hello", (5, 4), "p.png", default_size=(6, 3))
-        self.assertEqual(self.calls[-1][1:], ("hello", 5.0, 4.0, "p.png", (6.0, 3.0)))
+        self.assertEqual(
+            self.calls[-1][1:], ("hello", (5.0, 4.0, None, None), "p.png", (6.0, 3.0))
+        )
         # width without height is ignored
         plotting.open_figure("hello", (5, 0))
-        self.assertEqual(self.calls[-1][2:4], (0.0, 0.0))
+        self.assertEqual(self.calls[-1][2], (0.0, 0.0, None, None))
         plotting.open_figure("hello")
-        self.assertEqual(self.calls[-1][2:5], (0.0, 0.0, None))
+        self.assertEqual(self.calls[-1][2:4], ((0.0, 0.0, None, None), None))
+        # positions, both or neither
+        plotting.open_figure("hello", (5, 4, 100.4, 50))
+        self.assertEqual(self.calls[-1][2], (5.0, 4.0, 100, 50))
+        plotting.open_figure("hello", (0, 0, 100, None))
+        self.assertEqual(self.calls[-1][2], (0.0, 0.0, None, None))
+        with self.assertRaises(ValueError):
+            plotting.open_figure("hello", (5, 4, 100))
 
     def test_fallback(self):
         def load(name):
@@ -165,7 +174,7 @@ class TestStyleLayout(unittest.TestCase):
             if key.endswith(".col"):
                 self.assertEqual(len(rgb(value)), 3)
         self.assertEqual(rgb((0.1, 0.2, 0.3)), (0.1, 0.2, 0.3))
-        # names from reduce files, as master's ctrans passes them on
+        # names from reduce files, as ctrans passes them on
         self.assertEqual(rgb("tab:blue"), (0.12156862745098039, 0.4666666666666667, 0.7058823529411765))
 
     def test_font_scale(self):
@@ -251,6 +260,85 @@ class TestOverlays(unittest.TestCase):
         self.assertEqual(r.col, "green")
         self.assertEqual(list(r.x), [1, 2, 2, 1, 1])
         self.assertEqual(list(r.y), [3, 3, 4, 4, 3])
+
+
+def stored_defaults(command, names):
+    """The stored defaults of a command's parameters (in HIPERCAM_ENV)."""
+    from hipercam.cline import Cline
+
+    with Cline("HIPERCAM_ENV", ".hipercam", command, []) as cl:
+        for name in names:
+            cl.register(name, Cline.LOCAL, Cline.HIDE)
+        return [cl.retrieve_value(name) for name in names]
+
+
+class TestWindowMemory(unittest.TestCase):
+    """Storing window geometries as a command's defaults."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        patch = mock.patch.dict(os.environ, {"HIPERCAM_ENV": self.tmp.name})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_window_geometry(self):
+        from hipercam.plotting.memory import window_geometry
+
+        # positions 0, 0 (the parameters' defaults) are left to the window manager
+        self.assertEqual(window_geometry(5, 4, 0, 0), (5, 4, None, None))
+        self.assertEqual(window_geometry(5, 4, 0, 10), (5, 4, 0, 10))
+
+    def test_store_geometry(self):
+        from hipercam.cline import Cline
+        from hipercam.plotting.memory import store_geometry
+
+        names = ["imwidth", "imheight", "imxpos", "imypos"]
+        with Cline("HIPERCAM_ENV", ".hipercam", "cmd", []) as cl:
+            cl.register("other", Cline.LOCAL, Cline.HIDE)
+            cl.set_default("other", "kept")
+        self.assertEqual(store_geometry("cmd", [], "im", (5.5, 4, 120, 80)),
+                         (5.5, 4, 120, 80))
+        self.assertEqual(stored_defaults("cmd", names), [5.5, 4.0, 120, 80])
+        # an unknown position keeps the stored one
+        self.assertEqual(store_geometry("cmd", [], "im", (6, 3, None, None)),
+                         (6, 3, 120, 80))
+        self.assertEqual(stored_defaults("cmd", names), [6.0, 3.0, 120, 80])
+        # other defaults are kept
+        self.assertEqual(stored_defaults("cmd", ["other"]), ["kept"])
+        # none stored yet: 0, 0
+        self.assertEqual(store_geometry("new", [], "fw", (6, 3, None, None)), (6, 3, 0, 0))
+
+    def test_store_window(self):
+        # store_window, for the matplotlib scripts: the Agg backend
+        # cannot tell the position, so only the size is stored
+        import matplotlib.pyplot as plt
+        from hipercam.plotting.mpl import store_window
+
+        fig = plt.figure(figsize=(4, 3))
+        try:
+            self.assertEqual(store_window(fig, "cmd", [], "fw"), (4.0, 3.0, 0, 0))
+        finally:
+            plt.close(fig)
+        self.assertEqual(stored_defaults("cmd", ["fwwidth", "fwheight"]), [4.0, 3.0])
+
+    def test_remember(self):
+        from hipercam.cline import ClineError
+        from hipercam.plotting.memory import remember
+
+        class Fig:
+            def __init__(self, geometry):
+                self._geometry = geometry
+
+            def geometry(self):
+                return self._geometry
+
+        with mock.patch("builtins.print"):
+            remember({"lc": Fig((7, 5, 10, 20)), "im": Fig(None)}, "cmd", [])
+        self.assertEqual(stored_defaults("cmd", ["lcwidth", "lcxpos"]), [7.0, 10])
+        # a window that cannot tell its geometry stores nothing
+        with self.assertRaises(ClineError):
+            stored_defaults("cmd", ["imwidth"])
 
 
 class TestScaling(unittest.TestCase):
@@ -420,7 +508,7 @@ class TestReductionPlotter(unittest.TestCase):
         # normalisation will have been increased at the start
         self.assertTrue(all(100 * b.f[0] / b.fmax <= 110 for b, s in p.buffers["trans"]))
 
-    def test_sizes(self):
+    def test_geometries(self):
         red = importlib.import_module("hipercam.scripts.reduce")
 
         opened = []
@@ -433,10 +521,12 @@ class TestReductionPlotter(unittest.TestCase):
         with mock.patch.object(red.plotting, "open_figure", record):
             red.ReductionPlotter(
                 pdat.make_rfile(), ["1", "2"], 2, (0.5, 512.5, 0.5, 384.5), backend="null",
-                sizes={"lc": (8, 6), "im": (10, 5)},
+                geometries={"lc": (8, 6, 10, 20), "im": (10, 5, None, None)},
             )
         self.assertEqual(
-            sorted(opened), [("reduce: images", (10, 5)), ("reduce: light curves", (8, 6))]
+            sorted(opened),
+            [("reduce: images", (10, 5, None, None)),
+             ("reduce: light curves", (8, 6, 10, 20))],
         )
 
     def test_closed_windows(self):
@@ -631,16 +721,17 @@ class TestScripts(unittest.TestCase):
         self.assertEqual(is_open.call_count, 2)
 
     def test_nrtplot_alias(self):
-        # nrtplot runs rtplot, dropping the parameters rtplot does not have
+        # nrtplot runs rtplot, dropping the parameter rtplot does not have
         nrt = importlib.import_module("hipercam.scripts.nrtplot")
 
         write_frames()
         with mock.patch.object(nrt, "rtplot") as rtplot:
             with self.assertWarns(FutureWarning):
                 nrt.nrtplot(["nrtplot", "hf", "imwidth=5", "imheight=4", "tupdate=0.2",
-                             "imxpos=10", "memory=yes", "cmap=hot"])
+                             "imxpos=10", "memory=yes", "nxf=3", "cmap=hot"])
         rtplot.assert_called_once_with(
-            ["rtplot", "hf", "imwidth=5", "imheight=4", "tupdate=0.2", "cmap=hot"]
+            ["rtplot", "hf", "imwidth=5", "imheight=4", "tupdate=0.2", "imxpos=10",
+             "memory=yes", "cmap=hot"]
         )
         with self.assertWarns(FutureWarning):
             nrt.nrtplot(["nrtplot", "defect=none", "profit=no", "tupdate=0.2", "memory=no"]
@@ -1615,6 +1706,69 @@ class TestQtBackend(unittest.TestCase):
         self.assertAlmostEqual(views[1].viewRange()[1][0], y1 - 20, 3)
         fig.close()
 
+    def test_window_geometry(self):
+        # a new window takes the geometry asked for, and reports it; a window
+        # already open keeps its own; a window the user closes reports where
+        # it was
+        with mock.patch(INPROCESS, True):
+            fig = plotting.open_figure("test 12", (5, 4, 120, 80), backend="pyqtgraph")
+        fig.transport.sync()
+        width, height, xpos, ypos = fig.geometry()
+        self.assertAlmostEqual(width, 5, delta=0.02)
+        self.assertAlmostEqual(height, 4, delta=0.02)
+        self.assertEqual((xpos, ypos), (120, 80))
+
+        with mock.patch(INPROCESS, True):
+            fig2 = plotting.open_figure("test 12", (3, 2, 10, 10), backend="pyqtgraph")
+        fig2.transport.sync()
+        self.assertEqual(fig2.geometry(), (width, height, xpos, ypos))
+        # the first figure no longer owns the window
+        self.assertIsNone(fig.geometry())
+
+        win = fig2.transport.dispatcher.windows["test 12"]
+        win.close()
+        self.assertFalse(fig2.is_open)
+        self.assertEqual(fig2.geometry(), (width, height, xpos, ypos))
+        fig2.close()
+        fig.close()
+
+    def test_reduction_memory(self):
+        # reduce's plots store their windows' geometries when closed
+        red = importlib.import_module("hipercam.scripts.reduce")
+
+        env = {"HIPERCAM_ENV": self.tmp.name}
+        with mock.patch.dict(os.environ, env), mock.patch(INPROCESS, True), \
+             mock.patch("builtins.print"):
+            plotter = red.ReductionPlotter(
+                pdat.make_rfile(), ["1", "2"], 2, (0.5, 512.5, 0.5, 384.5),
+                backend="pyqtgraph", geometries={"lc": (6, 5, 30, 40)},
+                memory=("reduce", []),
+            )
+            plotter.close()
+            width, xpos, ypos = stored_defaults("reduce", ["lcwidth", "lcxpos", "lcypos"])
+            self.assertAlmostEqual(width, 6, delta=0.02)
+            self.assertEqual((xpos, ypos), (30, 40))
+            # the image window too, at its default size
+            self.assertGreater(stored_defaults("reduce", ["imwidth"])[0], 0)
+
+    def test_rtplot_memory(self):
+        # rtplot opens its window where asked, and stores where it was
+        from hipercam.plotting.qt import client
+        from hipercam.scripts.rtplot import rtplot
+
+        # a window left open by an earlier test would keep its own geometry
+        win = client.inprocess_transport(False).dispatcher.windows.get("rtplot: images")
+        if win is not None:
+            win.close()
+        write_frames()
+        env = {"HIPERCAM_ENV": self.tmp.name}
+        args = [a for a in RTPLOT_ARGS if not a.startswith(("imwidth", "imheight"))]
+        with mock.patch.dict(os.environ, env), mock.patch(INPROCESS, True), \
+             mock.patch("builtins.print"):
+            rtplot(["rtplot", "defect=none", "profit=no", "imwidth=5", "imheight=4",
+                    "imxpos=50", "imypos=60", "memory=yes"] + args)
+            self.assertEqual(stored_defaults("rtplot", ["imxpos", "imypos"]), [50, 60])
+
     def test_symbols_and_line_styles(self):
         # every symbol and line style has a Qt equivalent
         from hipercam.plotting.qt import scene
@@ -1700,6 +1854,11 @@ class TestQtBackend(unittest.TestCase):
                 path = os.path.abspath("server.png")
                 self.assertEqual(transport.call(("save", fig.token, path)), ("saved", path))
                 self.assertTrue(os.path.getsize(path) > 10000)
+                # the window's geometry, for window memory
+                width, height, xpos, ypos = fig.geometry()
+                self.assertAlmostEqual(width, 6, delta=0.02)
+                self.assertAlmostEqual(height, 4, delta=0.02)
+                self.assertIsInstance(xpos, int)
                 fig.close()
                 # a second figure re-uses the server and the window
                 fig = plotting.open_figure("test", backend="pyqtgraph")

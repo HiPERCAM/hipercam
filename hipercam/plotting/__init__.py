@@ -67,7 +67,9 @@ __all__ = (
 )
 
 #: the backends, as "module:factory" strings, loaded when first used. Each
-#: factory is called as factory(title, width, height, plotfile, default_size)
+#: factory is called as factory(title, geometry, plotfile, default_size),
+#: with geometry (width, height, xpos, ypos) as open_figure gives it after
+#: tidying (width and height 0 for the backend's choice, positions None),
 #: and returns a Figure.
 _BACKENDS = {
     "null": "hipercam.plotting.backends.null:open_null_figure",
@@ -110,9 +112,14 @@ def open_figure(title, geometry=None, plotfile=None, backend=None, default_size=
           over (with the pyqtgraph backend, whose windows outlive the
           programs that drew them).
 
-      geometry : (float, float) | None
-          (width, height) in inches; None, or either one 0 or None, to let
-          the backend choose.
+      geometry : tuple | None
+          (width, height) or (width, height, xpos, ypos) of a new window:
+          width and height in inches, either one 0 or None to let the
+          backend choose; the position of its top-left corner in screen
+          pixels, either one None to leave it to the window manager. None
+          for all of these. A window that is already open (with the
+          pyqtgraph backend) keeps its size and position, which the user
+          may have changed since. See :mod:`hipercam.plotting.memory`.
 
       plotfile : str | None
           file to write instead of showing a window, its type given by its
@@ -158,10 +165,17 @@ def open_figure(title, geometry=None, plotfile=None, backend=None, default_size=
         )
         factory = _load_backend(FALLBACK_BACKEND)
 
-    width, height = (None, None) if geometry is None else geometry
+    geometry = tuple(geometry or ())
+    if len(geometry) not in (0, 2, 4):
+        raise ValueError(f"geometry = {geometry!r}: give (width, height[, xpos, ypos])")
+    width, height, xpos, ypos = geometry + (None,) * (4 - len(geometry))
     width, height = float(width or 0), float(height or 0)
     if not (width > 0 and height > 0):
         width = height = 0.0
+    if xpos is None or ypos is None:
+        xpos = ypos = None
+    else:
+        xpos, ypos = int(xpos), int(ypos)
     if default_size is not None:
         default_size = tuple(float(v) for v in default_size)
-    return factory(title, width, height, plotfile, default_size)
+    return factory(title, (width, height, xpos, ypos), plotfile, default_size)

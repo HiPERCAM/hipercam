@@ -71,7 +71,7 @@ class NullFigure(Figure):
         pass
 
 
-def open_null_figure(title, width, height, plotfile=None, default_size=None):
+def open_null_figure(title, geometry, plotfile=None, default_size=None):
     """Factory for the 'null' backend (see hipercam.plotting): no window,
     and no file is written."""
     return NullFigure()

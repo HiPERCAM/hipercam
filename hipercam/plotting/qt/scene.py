@@ -62,12 +62,17 @@ def qcolor(colour):
     return QtGui.QColor.fromRgbF(r, g, b)
 
 
+def screen_dpi():
+    """The screen's logical resolution, pixels per inch: the one Qt uses to
+    size fonts given in points, and that window sizes in inches use."""
+    screen = QtGui.QGuiApplication.primaryScreen()
+    return screen.logicalDotsPerInch() if screen is not None else 96.0
+
+
 def pt_px(pt):
     """Pixels in a length of 'pt' points, at the screen's logical
-    resolution, the one Qt uses to size fonts given in points."""
-    screen = QtGui.QGuiApplication.primaryScreen()
-    dpi = screen.logicalDotsPerInch() if screen is not None else 96.0
-    return pt * dpi / 72
+    resolution."""
+    return pt * screen_dpi() / 72
 
 
 def qpen(colour, lw=1, ls=LineStyle.SOLID):
@@ -898,13 +903,34 @@ class PlotWindow(pg.GraphicsView):
         self.events.clear()
         return events
 
+    def window_geometry(self):
+        """(width, height, xpos, ypos): the size in inches and the position
+        of the window's contents in screen pixels, read as matplotlib's
+        windows read theirs (Qt's geometry()), so that stored
+        positions suit either."""
+        rect = self.geometry()
+        dpi = screen_dpi()
+        return (rect.width() / dpi, rect.height() / dpi, rect.x(), rect.y())
+
+    def set_window_geometry(self, width, height, xpos=None, ypos=None):
+        """Sets the size, in inches, and the position, in screen pixels
+        (None to leave it to the window manager), as window_geometry reads
+        them."""
+        dpi = screen_dpi()
+        w, h = int(round(width * dpi)), int(round(height * dpi))
+        if xpos is None or ypos is None:
+            self.resize(w, h)
+        else:
+            self.setGeometry(int(xpos), int(ypos), w, h)
+
     # events
     def closeEvent(self, event):
         self.closed = True
         self.finish_cursor("q")
-        # tell the program drawing here that the user has closed the window
+        # tell the program drawing here that the user has closed the window,
+        # and where it was, for window memory
         if self.notify is not None and self.owner is not None:
-            self.notify(("closed", self.owner))
+            self.notify(("closed", self.owner, self.window_geometry()))
         event.accept()
 
     def keyPressEvent(self, event):

@@ -12,7 +12,7 @@ import functools
 import os
 
 from .app import offscreen_platform, use_opengl
-from .scene import DEFAULT_SIZE, PlotWindow, SeriesView
+from .scene import DEFAULT_SIZE, PlotWindow, SeriesView, screen_dpi
 
 #: resolution used to convert inches to pixels for hardcopy
 HARDCOPY_DPI = 85
@@ -80,16 +80,8 @@ class Dispatcher:
             return None
         return win
 
-    def _dpi(self):
-        if self.hidden:
-            return HARDCOPY_DPI
-        from pyqtgraph.Qt import QtWidgets
-
-        screen = QtWidgets.QApplication.primaryScreen()
-        return screen.logicalDotsPerInch() if screen is not None else 96
-
     # message handlers (see protocol.py for the messages)
-    def _open(self, reply, token, name, title, width, height, hidden, default_size):
+    def _open(self, reply, token, name, title, geometry, hidden, default_size):
         win = self.windows.get(name)
         new = win is None or win.closed
         if new:
@@ -105,15 +97,27 @@ class Dispatcher:
         win.notify = reply
         self.owners[token] = win
 
-        # size: as asked (inches), else the program's default for a new
-        # window, else the window's current size or DEFAULT_SIZE if new
-        if not (width > 0 and height > 0) and new and default_size is not None:
-            width, height = default_size
-        if width > 0 and height > 0:
-            dpi = self._dpi()
-            win.resize(int(round(width * dpi)), int(round(height * dpi)))
-        elif new:
-            win.resize(*(HARDCOPY_SIZE if win.hidden else DEFAULT_SIZE))
+        # a window that is already open keeps its size and position, which
+        # the user may have changed since they were stored (window memory).
+        # A new one gets the size asked for (inches), else the program's
+        # default, else DEFAULT_SIZE, and the position asked for, if any.
+        if new:
+            width, height, xpos, ypos = geometry
+            if not (width > 0 and height > 0) and default_size is not None:
+                width, height = default_size
+            if win.hidden:
+                if width > 0 and height > 0:
+                    win.resize(int(round(width * HARDCOPY_DPI)),
+                               int(round(height * HARDCOPY_DPI)))
+                else:
+                    win.resize(*HARDCOPY_SIZE)
+            elif width > 0 and height > 0:
+                win.set_window_geometry(width, height, xpos, ypos)
+            else:
+                dpi = screen_dpi()
+                win.set_window_geometry(
+                    DEFAULT_SIZE[0] / dpi, DEFAULT_SIZE[1] / dpi, xpos, ypos
+                )
         win.show()
         if self.visible_windows():
             win.raise_()
@@ -178,6 +182,10 @@ class Dispatcher:
         else:
             win.flush()
             win.start_cursor(pid, x, y, anywhere, reply)
+
+    def _geometry(self, reply, token):
+        win = self._window(token)
+        reply(("geometry", None if win is None or win.hidden else win.window_geometry()))
 
     def _events(self, reply, token):
         win = self._window(token)

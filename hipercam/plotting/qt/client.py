@@ -64,7 +64,7 @@ class QtFigure(Figure):
     by sending protocol messages (see protocol.py) through 'transport'."""
 
     def __init__(
-        self, transport, name, title, width, height, hardcopy=None, default_size=None
+        self, transport, name, title, geometry, hardcopy=None, default_size=None
     ):
         self.transport = transport
         # identifies this figure's messages: a later figure opened on the
@@ -75,8 +75,9 @@ class QtFigure(Figure):
         # series ids, unique within the figure
         self._sids = itertools.count()
         self._closed = False
-        # set when the user closes the window
+        # set when the user closes the window, with its geometry then
         self._window_closed = False
+        self._closed_geometry = None
         self._image_panels = []
         self._finished = False
         if hardcopy is not None:
@@ -88,9 +89,7 @@ class QtFigure(Figure):
             # when the program ends, as the windows outlive it
             transport.add_listener(self.token, self._on_notice)
             atexit.register(self._full_resolution)
-        self._send(
-            "open", name, title, width, height, not self.interactive, default_size
-        )
+        self._send("open", name, title, tuple(geometry), not self.interactive, default_size)
 
     def _send(self, op, *args):
         """Queues message 'op' for this figure (every message but a few
@@ -109,6 +108,14 @@ class QtFigure(Figure):
     @property
     def is_open(self):
         return not (self._closed or self._window_closed)
+
+    def geometry(self):
+        if self._window_closed:
+            return self._closed_geometry
+        if self._closed or not self.interactive:
+            return None
+        reply = self._call("geometry")
+        return None if reply is None or reply[1] is None else tuple(reply[1])
 
     def image_panels(self, titles, nx, region, cmap=None):
         titles = list(titles)
@@ -129,6 +136,8 @@ class QtFigure(Figure):
             if 0 <= pid < len(panels):
                 panels[pid].set_scale(ux, uy)
         elif op == "closed":
+            (geometry,) = args
+            self._closed_geometry = None if geometry is None else tuple(geometry)
             self._window_closed = True
 
     def _full_resolution(self):
@@ -782,7 +791,7 @@ def socket_transport():
     return _socket
 
 
-def open_qt_figure(title, width, height, plotfile=None, default_size=None):
+def open_qt_figure(title, geometry, plotfile=None, default_size=None):
     """Factory for the 'pyqtgraph' backend (see hipercam.plotting). Windows
     are identified by their title, files by their path."""
     if plotfile is not None:
@@ -793,7 +802,7 @@ def open_qt_figure(title, width, height, plotfile=None, default_size=None):
             )
         path = os.path.abspath(plotfile)
         return QtFigure(
-            inprocess_transport(True), path, title, width, height, path, default_size
+            inprocess_transport(True), path, title, geometry, path, default_size
         )
     transport = inprocess_transport(False) if INPROCESS else socket_transport()
-    return QtFigure(transport, title, title, width, height, default_size=default_size)
+    return QtFigure(transport, title, title, geometry, default_size=default_size)

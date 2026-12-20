@@ -454,10 +454,13 @@ class PgplotSeries(Series):
         self._ndrawn = len(d)
 
 
-def open_pgplot_figure(title, width, height, plotfile=None, default_size=None):
+def open_pgplot_figure(title, geometry, plotfile=None, default_size=None):
     """Factory for the 'pgplot' backend (see hipercam.plotting). PGPLOT
     cannot title its windows, so each title is given a window number of its
-    own instead."""
+    own instead. Nor can it place them, so only the size in 'geometry' is
+    used; and trm.pgplot offers no way to ask a window's size, so figures
+    report no geometry for window memory."""
+    width, height = geometry[:2]
     if plotfile is None:
         number = _windows.setdefault(title, len(_windows) + 1)
         return PgplotFigure(f"{number}/xs", True, width, height, default_size)

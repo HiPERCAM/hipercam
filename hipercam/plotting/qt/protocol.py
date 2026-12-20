@@ -12,9 +12,10 @@ Client -> server (no reply unless noted)::
 
   ("hello", version)                                  -> ("ok", version) or
                                                          ("mismatch", version)
-  ("open", token, name, title, width, height, hidden, default_size)
+  ("open", token, name, title, geometry, hidden, default_size)
       (name identifies the window: its title on screen, the file's path
-      for hardcopy)
+      for hardcopy; geometry is (width, height, xpos, ypos), see
+      hipercam.plotting.memory, and applies to new windows only)
   ("image_panels", token, titles, nx, ny, limits, lut)
   ("xy_panels", token, specs, xlabel)
   ("frame", token, pid, image, vmin, vmax, clear, prims)   [coalesced]
@@ -28,6 +29,7 @@ Client -> server (no reply unless noted)::
   ("trim", token, sid, tmin)
   ("cursor", token, pid, x, y, anywhere)              -> ("cursor", x, y, key, pid)
   ("events", token)                                   -> ("events", [(pid, x, y, key)])
+  ("geometry", token)                                 -> ("geometry", geometry | None)
   ("save", token, path)                               -> ("saved", path)
   ("sync",)                                           -> ("sync",)
   ("stats",)                                          -> ("stats", dict)
@@ -38,14 +40,17 @@ Client -> server (no reply unless noted)::
 Server -> client, unprompted (not a reply)::
 
   ("view", token, pid, ux, uy)
-  ("closed", token)
+  ("closed", token, geometry)
 
 'view' gives the scale of an image panel, in data units per device pixel
 in x and y, when it is first shown and whenever zooming or resizing
 changes it. The client uses it to send images sampled at about the
 resolution of the screen (every n-th pixel, as the server would draw them
 anyway), so that large images cost less to send. 'closed' tells a figure that
-the user has closed its window, so that the program can stop.
+the user has closed its window, so that the program can stop, and the
+window's geometry then, for window memory. 'geometry' asks for the
+geometry of a figure's window while it is open (None for hardcopy, or a
+window the figure no longer owns).
 
 'status' describes the server, for hplotserver: its hipercam version, its
 process id, its open windows (title, and whether a program is drawing in
@@ -67,7 +72,7 @@ import threading
 import time
 
 #: bump whenever the messages change incompatibly
-PROTOCOL_VERSION = 10
+PROTOCOL_VERSION = 11
 
 COALESCED = ("frame", "resample", "xy_draw", "limits")
 

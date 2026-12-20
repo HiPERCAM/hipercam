@@ -7,9 +7,8 @@ __all__ = [
     "nrtplot",
 ]
 
-#: nrtplot parameters that rtplot does not have: window positions and memory
-#: (which rtplot gets with window memory) and nxf (never used)
-DROPPED = ("imxpos", "imypos", "fwxpos", "fwypos", "memory", "nxf")
+#: nrtplot parameters that rtplot does not have: nxf (never used)
+DROPPED = ("nxf",)
 
 
 def nrtplot(args=None):
@@ -20,9 +19,8 @@ def nrtplot(args=None):
     any CCD with a history of their FWHMs, one-off profile fits with the
     space bar, the angle between two targets) and runs it.
 
-    nrtplot runs rtplot with the arguments given, ignoring the window
-    positions ('imxpos', 'imypos', 'fwxpos', 'fwypos') and 'memory', which
-    rtplot does not have yet. Parameter defaults are those of rtplot.
+    nrtplot runs rtplot with the arguments given, ignoring 'nxf', which
+    nrtplot never used. Parameter defaults are those of rtplot.
     """
     warnings.warn(
         "nrtplot is deprecated and will be removed; use rtplot, which now has all"

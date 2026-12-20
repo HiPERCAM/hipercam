@@ -1,3 +1,4 @@
+import atexit
 import multiprocessing
 import os
 import sys
@@ -11,6 +12,7 @@ from hipercam import spooler
 from hipercam.cline import Cline
 from hipercam import plotting
 from hipercam.plotting import PanelSpec, Symbol, cmaps
+from hipercam.plotting.memory import remember, window_geometry
 from hipercam.instruments import available_instruments
 from hipercam.reduction import (
     ccdproc,
@@ -44,9 +46,10 @@ NaN = float("NaN")
 ################################################
 def reduce(args=None):
     """``reduce [source] rfile (run first last [twait tmax]| flist) trim
-    ([ncol nrow]) log lcplot [lcwidth lcheight] implot [imwidth imheight]
-    psfplot [psfwidth psfheight] [tupdate plotall] (ccd nx [cmap] msub xlo
-    xhi ylo yhi iset (ilo ihi | plo phi))``
+    ([ncol nrow]) log lcplot [lcwidth lcheight lcxpos lcypos] implot
+    [imwidth imheight imxpos imypos] psfplot [psfwidth psfheight psfxpos
+    psfypos] [memory tupdate plotall] (ccd nx [cmap] msub xlo xhi ylo yhi
+    iset (ilo ihi | plo phi))``
 
     Reduces a sequence of multi-CCD images, plotting lightcurves as
     images come in. It can extract with either simple aperture
@@ -163,6 +166,13 @@ def reduce(args=None):
            light curve plot height in inches (0 for default, and note that
            this will also set the width to its default)
 
+        lcxpos : int [hidden]
+           light curve plot X position in screen pixels (lcxpos = lcypos =
+           0 to leave it to the window manager)
+
+        lcypos : int [hidden]
+           light curve plot Y position in screen pixels
+
         implot : bool
            flag to indicate you want to plot images.
 
@@ -173,6 +183,13 @@ def reduce(args=None):
         imheight : float [hidden]
            image plot height in inches (0 for default, and note that this will
            also set the width to its default)
+
+        imxpos : int [hidden]
+           image plot X position in screen pixels (imxpos = imypos = 0 to
+           leave it to the window manager)
+
+        imypos : int [hidden]
+           image plot Y position in screen pixels
 
         psfplot : bool [if use_psf in the reduce file]
            flag to indicate you want to plot images after subtraction of PSF model.
@@ -185,6 +202,19 @@ def reduce(args=None):
         psfheight : float [if use_psf in the reduce file, hidden]
            PSF plot height in inches (0 for default, and note that this will
            also set the width to its default)
+
+        psfxpos : int [if use_psf in the reduce file, hidden]
+           PSF plot X position in screen pixels (psfxpos = psfypos = 0 to
+           leave it to the window manager)
+
+        psfypos : int [if use_psf in the reduce file, hidden]
+           PSF plot Y position in screen pixels
+
+        memory : bool [hidden]
+           store the size and position of the plot windows at the end as the
+           defaults for next time, so that they reopen where they were. With
+           the pyqtgraph backend, windows still open from a previous run keep
+           their size and position anyway.
 
         tupdate : float [hidden]
            time between refreshes of the plots while waiting for new frames
@@ -273,12 +303,19 @@ def reduce(args=None):
         cl.register("lcplot", Cline.LOCAL, Cline.PROMPT)
         cl.register("lcwidth", Cline.LOCAL, Cline.HIDE)
         cl.register("lcheight", Cline.LOCAL, Cline.HIDE)
+        cl.register("lcxpos", Cline.LOCAL, Cline.HIDE)
+        cl.register("lcypos", Cline.LOCAL, Cline.HIDE)
         cl.register("implot", Cline.LOCAL, Cline.PROMPT)
         cl.register("imwidth", Cline.LOCAL, Cline.HIDE)
         cl.register("imheight", Cline.LOCAL, Cline.HIDE)
+        cl.register("imxpos", Cline.LOCAL, Cline.HIDE)
+        cl.register("imypos", Cline.LOCAL, Cline.HIDE)
         cl.register("psfplot", Cline.LOCAL, Cline.PROMPT)
         cl.register("psfwidth", Cline.LOCAL, Cline.HIDE)
         cl.register("psfheight", Cline.LOCAL, Cline.HIDE)
+        cl.register("psfxpos", Cline.LOCAL, Cline.HIDE)
+        cl.register("psfypos", Cline.LOCAL, Cline.HIDE)
+        cl.register("memory", Cline.LOCAL, Cline.HIDE)
         cl.register("tupdate", Cline.LOCAL, Cline.HIDE)
         cl.register("plotall", Cline.LOCAL, Cline.HIDE)
         cl.register("ccd", Cline.LOCAL, Cline.PROMPT)
@@ -379,6 +416,8 @@ def reduce(args=None):
         lcheight = cl.get_value(
             "lcheight", "light curve plot height [inches, 0 for default]", 0.0, 0.0
         )
+        lcxpos = cl.get_value("lcxpos", "light curve plot X position [screen pixels]", 0)
+        lcypos = cl.get_value("lcypos", "light curve plot Y position [screen pixels]", 0)
 
         implot = cl.get_value("implot", "do you want to plot images?", True)
         imwidth = cl.get_value(
@@ -387,8 +426,11 @@ def reduce(args=None):
         imheight = cl.get_value(
             "imheight", "image plot height [inches, 0 for default]", 0.0, 0.0
         )
+        imxpos = cl.get_value("imxpos", "image plot X position [screen pixels]", 0)
+        imypos = cl.get_value("imypos", "image plot Y position [screen pixels]", 0)
 
         psfwidth = psfheight = 0.0
+        psfxpos = psfypos = 0
         if rfile["psf_photom"].get("use_psf", "no").lower().strip() != "no":
             psfplot = cl.get_value(
                 "psfplot", "do you want to plot residual of PSF model?", True
@@ -399,8 +441,14 @@ def reduce(args=None):
             psfheight = cl.get_value(
                 "psfheight", "PSF plot height [inches, 0 for default]", 0.0, 0.0
             )
+            psfxpos = cl.get_value("psfxpos", "PSF plot X position [screen pixels]", 0)
+            psfypos = cl.get_value("psfypos", "PSF plot Y position [screen pixels]", 0)
         else:
             psfplot = False
+
+        memory = cl.get_value(
+            "memory", "remember final plot geometry for next time?", True
+        )
 
         tupdate = cl.get_value(
             "tupdate", "target time between plot updates [secs]", 0.2, 0.01
@@ -518,12 +566,13 @@ def reduce(args=None):
         ilim,
         tkeep,
         cmap=cmap,
-        sizes={
-            "lc": (lcwidth, lcheight),
-            "im": (imwidth, imheight),
-            "psf": (psfwidth, psfheight),
+        geometries={
+            "lc": window_geometry(lcwidth, lcheight, lcxpos, lcypos),
+            "im": window_geometry(imwidth, imheight, imxpos, imypos),
+            "psf": window_geometry(psfwidth, psfheight, psfxpos, psfypos),
         },
         plotall=plotall,
+        memory=(command, args) if memory else None,
     )
 
     # a couple of initialisations
@@ -816,9 +865,11 @@ class ReductionPlotter:
        cmap : str | None
           matplotlib colour map for the images, None for greyscale
 
-       sizes : dict | None
-          (width, height) in inches of the plots, keyed by 'lc', 'im' or
-          'psf'; 0 for the backend's default size
+       geometries : dict | None
+          (width, height, xpos, ypos) of the plot windows, keyed by 'lc',
+          'im' or 'psf' (see :mod:`hipercam.plotting.memory`); width and
+          height 0 for the backend's default size, positions None to leave
+          them to the window manager
 
        plotall : bool
           plot images of blank frames too (frames without data, when nskips
@@ -827,12 +878,17 @@ class ReductionPlotter:
        plotfiles : dict | None
           for tests: files to write plots to instead of opening windows,
           keyed by 'lc', 'im' or 'psf'. Plots not named are shown as usual.
+
+       memory : tuple | None
+          (command, args) to store the windows' geometries as the command's
+          defaults when the plots are closed, or the program ends (window
+          memory, see :mod:`hipercam.plotting.memory`); None not to.
     """
 
     def __init__(
         self, rfile, ccds, nx, region, implot=True, lcplot=True, psfplot=False,
         msub=False, iset="p", ilim=None, tkeep=0.0, backend=None, cmap=None,
-        sizes=None, plotall=False, plotfiles=None,
+        geometries=None, plotall=False, plotfiles=None, memory=None,
     ):
         self.rfile = rfile
         self.ccds = ccds
@@ -843,9 +899,12 @@ class ReductionPlotter:
         self.tkeep = tkeep
         self.tzero = None
 
-        self.sizes = sizes or {}
+        self.geometries = geometries or {}
         self.plotfiles = plotfiles or {}
         self.figures = []
+        # the on-screen windows by parameter prefix, for window memory
+        self.windows = {}
+        self.memory = memory
         self.imfig = self.psffig = self.lcfig = None
 
         if implot:
@@ -863,11 +922,18 @@ class ReductionPlotter:
         if lcplot:
             self._setup_lightcurves(backend)
 
+        if memory is not None:
+            # also if the program is stopped (Ctrl-C); registered after the
+            # windows are opened, so that it runs before the backends' own
+            # exit handlers
+            atexit.register(self.remember)
+
     def _open(self, key, title, backend):
-        fig = plotting.open_figure(
-            title, self.sizes.get(key), self.plotfiles.get(key), backend
-        )
+        plotfile = self.plotfiles.get(key)
+        fig = plotting.open_figure(title, self.geometries.get(key), plotfile, backend)
         self.figures.append(fig)
+        if plotfile is None:
+            self.windows[key] = fig
         return fig
 
     def _setup_lightcurves(self, backend):
@@ -969,8 +1035,18 @@ class ReductionPlotter:
         for fig in self.figures:
             fig.hold()
 
+    def remember(self):
+        """Stores the windows' geometries (window memory), once, if asked
+        to."""
+        if self.memory is not None:
+            memory, self.memory = self.memory, None
+            remember(self.windows, *memory)
+
     def close(self):
-        """Closes all plots."""
+        """Closes all plots, storing the windows' geometries first if
+        asked to."""
+        self.remember()
+        atexit.unregister(self.remember)
         for fig in self.figures:
             fig.close()
 
