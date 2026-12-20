@@ -11,7 +11,6 @@ from unittest import mock
 
 import numpy as np
 
-import hipercam as hcam
 from hipercam import plotting
 from hipercam.plotting import overlays, primitives, PanelSpec
 from hipercam.plotting.buffers import SeriesData
@@ -64,16 +63,16 @@ class TestDeviceNames(unittest.TestCase):
 
     def test_unknown_backend(self):
         with self.assertRaises(ValueError):
-            plotting.open_device("/xs", backend="no-such-backend")
+            plotting.open_figure("/xs", backend="no-such-backend")
 
     def test_fallback(self):
-        from hipercam.plotting.backends.null import NullDevice
+        from hipercam.plotting.backends.null import NullFigure
 
         made = []
 
         def factory(*args):
             made.append(args)
-            return NullDevice()
+            return NullFigure()
 
         plotting.register_backend("test-fallback", factory)
         broken = {"pyqtgraph": "no_such_module_for_test:factory"}
@@ -81,27 +80,27 @@ class TestDeviceNames(unittest.TestCase):
             plotting, "FALLBACK_BACKEND", "test-fallback"
         ), mock.patch.dict(os.environ, {"HIPERCAM_PLOT_BACKEND": ""}):
             with self.assertWarns(UserWarning):
-                plotting.open_device("1/xs")
+                plotting.open_figure("1/xs")
             self.assertEqual(len(made), 1)
             # no fallback if the backend was asked for explicitly
             with self.assertRaises(ImportError):
-                plotting.open_device("1/xs", backend="pyqtgraph")
+                plotting.open_figure("1/xs", backend="pyqtgraph")
 
     def test_register_backend(self):
         calls = []
 
         def factory(spec, name, kind, width, height, title):
             calls.append((spec, name, kind, width, height, title))
-            return plotting.backends.null.NullDevice()
+            return plotting.backends.null.NullFigure()
 
         import hipercam.plotting.backends.null  # noqa: F401
 
         plotting.register_backend("test-backend", factory)
-        dev = plotting.open_device("3/xs", 5, 4, "hello", backend="test-backend")
-        self.assertIsInstance(dev, plotting.Device)
+        fig = plotting.open_figure("3/xs", 5, 4, "hello", backend="test-backend")
+        self.assertIsInstance(fig, plotting.Figure)
         self.assertEqual(calls, [("3/xs", "3", "xs", 5.0, 4.0, "hello")])
         # width without height is ignored
-        plotting.open_device("3/xs", 5, 0, backend="test-backend")
+        plotting.open_figure("3/xs", 5, 0, backend="test-backend")
         self.assertEqual(calls[-1][3:5], (0.0, 0.0))
 
 
@@ -182,7 +181,7 @@ class TestScaling(unittest.TestCase):
         self.ccd = pdat.make_ccd()
 
     def test_modes(self):
-        self.assertEqual(intensity_limits(self.ccd, "d", dlo=1, dhi=2), (1, 2))
+        self.assertEqual(intensity_limits(self.ccd, "d", ilo=1, ihi=2), (1, 2))
         self.assertEqual(intensity_limits(self.ccd, "a"), (self.ccd.min(), self.ccd.max()))
         vmin, vmax = intensity_limits(self.ccd, "p", 5, 95)
         self.assertTrue(vmin < vmax)
@@ -255,19 +254,19 @@ class TestSeriesData(unittest.TestCase):
 
 class TestNullBackend(unittest.TestCase):
     def test_everything(self):
-        dev = plotting.open_device("/null")
-        panels = dev.image_panels(["1", "2"], 2, 0, 10, 0, 10)
+        fig = plotting.open_figure("/null")
+        panels = fig.image_panels(["1", "2"], 2, 0, 10, 0, 10)
         panels[0].show_ccd(pdat.make_ccd(), 0, 1)
         panels[0].apertures(pdat.make_ccdaper())
         panels[1].defects(pdat.make_ccddefect())
         self.assertEqual(panels[0].cursor(1, 2), (1, 2, "q"))
-        (xy,) = dev.xy_panels([PanelSpec("Y", 0, 1, 0, 1)], "X")
+        (xy,) = fig.xy_panels([PanelSpec("Y", 0, 1, 0, 1)], "X")
         s = xy.series(2, 3)
         s.append([1.0], [2.0], [0.1], [17])
         xy.set_limits(y2=4)
-        dev.refresh()
-        dev.idle(0)
-        dev.close()
+        fig.refresh()
+        fig.idle(0)
+        fig.close()
 
 
 class TestReductionPlotter(unittest.TestCase):
@@ -494,8 +493,8 @@ class TestPgplotBackend(unittest.TestCase):
         # device cursor maps them to the panel the cursor is over
         from hipercam.plotting.backends import pgplot_
 
-        dev = plotting.open_device("c.png/png", 8, 4, backend="pgplot")
-        dev.image_panels(["1", "2", "3"], 2, 0.5, 100.5, 0.5, 50.5)
+        fig = plotting.open_figure("c.png/png", 8, 4, backend="pgplot")
+        fig.image_panels(["1", "2", "3"], 2, 0.5, 100.5, 0.5, 50.5)
         vx1, vx2, vy1, vy2 = pgplot_.pg.pgqvp(0)
         sx = 100.0 / (vx2 - vx1)  # data units per panel width
         sy = 50.0 / (vy2 - vy1)
@@ -504,47 +503,47 @@ class TestPgplotBackend(unittest.TestCase):
             return mock.patch.object(pgplot_.pg, "pgcurs", return_value=(x, y, "a"))
 
         with at(20.0, 30.0):
-            self.assertEqual(dev.cursor(1.0, 1.0, 0), (0, 20.0, 30.0, "a"))
+            self.assertEqual(fig.cursor(1.0, 1.0, 0), (0, 20.0, 30.0, "a"))
         # one panel to the right of panel 0 -> panel 1
         with at(20.0 + sx, 30.0):
-            pid, x, y, key = dev.cursor(1.0, 1.0, 0)
+            pid, x, y, key = fig.cursor(1.0, 1.0, 0)
         self.assertEqual(pid, 1)
         self.assertAlmostEqual(x, 20.0, 3)
         self.assertAlmostEqual(y, 30.0, 3)
         # one panel down from panel 1 -> panel 3, which does not exist: no change
         with at(20.0, 30.0 - sy):
-            self.assertEqual(dev.cursor(1.0, 1.0, 1)[0], 1)
+            self.assertEqual(fig.cursor(1.0, 1.0, 1)[0], 1)
         # down and left from panel 1 -> panel 2
         with at(20.0 - sx, 30.0 - sy):
-            pid, x, y, key = dev.cursor(1.0, 1.0, 1)
+            pid, x, y, key = fig.cursor(1.0, 1.0, 1)
         self.assertEqual(pid, 2)
         self.assertAlmostEqual(x, 20.0, 3)
         self.assertAlmostEqual(y, 30.0, 3)
         with self.assertWarns(UserWarning):
-            plotting.open_device("d.png/png", backend="pgplot").image_panels(
+            plotting.open_figure("d.png/png", backend="pgplot").image_panels(
                 ["1"], 1, 0.5, 100.5, 0.5, 50.5, cmap="hot"
             )
 
     def test_xy_replot(self):
-        dev = plotting.open_device("lc.png/png", 8, 6, backend="pgplot")
-        top, bottom = dev.xy_panels(
+        fig = plotting.open_figure("lc.png/png", 8, 6, backend="pgplot")
+        top, bottom = fig.xy_panels(
             [PanelSpec("Flux", 0, 10, 0, 1, 1.0), PanelSpec("X", 0, 10, -1, 1, 0.5)],
             "Time",
         )
         s = top.series(2, 3)
         s.append(np.arange(5.0), np.linspace(0.1, 0.9, 5), 0.05, 17)
-        dev.refresh()
+        fig.refresh()
         self.assertEqual(s._ndrawn, 5)
-        self.assertFalse(dev._dirty)
+        self.assertFalse(fig._dirty)
         top.set_limits(y2=2.0)
-        self.assertTrue(dev._dirty)
+        self.assertTrue(fig._dirty)
         s.append([5.0], [1.5], [0.1], [5])
-        dev.refresh()
-        self.assertFalse(dev._dirty)
+        fig.refresh()
+        self.assertFalse(fig._dirty)
         self.assertEqual(s._ndrawn, 6)
         s.trim(2.0)
         self.assertEqual(s._ndrawn, 4)
-        dev.close()
+        fig.close()
         self.assertTrue(os.path.getsize("lc.png") > 1000)
 
 
@@ -633,24 +632,24 @@ class TestQtBackend(unittest.TestCase):
         return mpimg.imread(path)
 
     def test_png(self):
-        dev = plotting.open_device("im.png/png", 8, 4, backend="pyqtgraph")
-        p1, p2 = dev.image_panels(["CCD 1", "CCD 2"], 2, 0.5, 512.5, 0.5, 384.5)
+        fig = plotting.open_figure("im.png/png", 8, 4, backend="pyqtgraph")
+        p1, p2 = fig.image_panels(["CCD 1", "CCD 2"], 2, 0.5, 512.5, 0.5, 384.5)
         mccd = pdat.make_mccd()
         p1.plot_ccd(mccd["1"], "p", 5, 99)
         p1.apertures(pdat.make_ccdaper())
         p2.plot_ccd(mccd["2"], "p", 5, 99)
         p2.defects(pdat.make_ccddefect())
-        dev.close()
+        fig.close()
         img = self._load("im.png")
         self.assertEqual(img.shape[:2], (340, 680))
         # plenty of non-white (image) pixels
         self.assertGreater(np.mean(img[:, :, :3].sum(axis=2) < 2.9), 0.1)
 
     def test_svg(self):
-        dev = plotting.open_device("lc.svg/svg", 6, 4)
-        (panel,) = dev.xy_panels([PanelSpec("Flux", 0, 10, 0, 1)], "Time")
+        fig = plotting.open_figure("lc.svg/svg", 6, 4)
+        (panel,) = fig.xy_panels([PanelSpec("Flux", 0, 10, 0, 1)], "Time")
         panel.series(2, 3).append(np.arange(10.0), np.linspace(0, 1, 10), 0.05, 17)
-        dev.close()
+        fig.close()
         with open("lc.svg") as fin:
             self.assertIn("<svg", fin.read(1000))
 
@@ -663,7 +662,7 @@ class TestQtBackend(unittest.TestCase):
                                    lcdevice="lc.png/png")
         for results in pdat.make_results(300, 2):
             plotter.update(results)
-        win = plotter.lcdev.transport.dispatcher.owners[plotter.lcdev.token]
+        win = plotter.lcfig.transport.dispatcher.owners[plotter.lcfig.token]
         top = win.xy_panels[0].plot.getViewBox()
         plotter.close()
         (x1, x2), (y1, y2) = top.viewRange()
@@ -675,11 +674,11 @@ class TestQtBackend(unittest.TestCase):
         from pyqtgraph.Qt import QtCore, QtGui, QtWidgets
 
         with mock.patch(INPROCESS, True):
-            dev = plotting.open_device("9/xs", backend="pyqtgraph")
-        (panel,) = dev.image_panels(["CCD 1"], 1, 0.5, 512.5, 0.5, 384.5)
+            fig = plotting.open_figure("9/xs", backend="pyqtgraph")
+        (panel,) = fig.image_panels(["CCD 1"], 1, 0.5, 512.5, 0.5, 384.5)
         panel.plot_ccd(pdat.make_ccd(), "p", 5, 99)
-        dev.refresh()
-        win = dev.transport.dispatcher.windows["9"]
+        fig.refresh()
+        win = fig.transport.dispatcher.windows["9"]
 
         def press():
             event = QtGui.QKeyEvent(
@@ -691,7 +690,7 @@ class TestQtBackend(unittest.TestCase):
         QtCore.QTimer.singleShot(50, press)
         self.assertEqual(panel.cursor(100.0, 200.0), (100.0, 200.0, "a"))
         self.assertIsNone(win.active_cursor)
-        dev.close()
+        fig.close()
 
     def _drag(self, vb, start, end, shift):
         """Drags with the left button across ViewBox 'vb' from data position
@@ -754,11 +753,11 @@ class TestQtBackend(unittest.TestCase):
         from pyqtgraph.Qt import QtWidgets
 
         with mock.patch(INPROCESS, True):
-            dev = plotting.open_device("7/xs", 8, 4, backend="pyqtgraph")
-        dev.image_panels(["CCD 1", "CCD 2"], 2, 0.5, 512.5, 0.5, 384.5)
-        dev.refresh()
+            fig = plotting.open_figure("7/xs", 8, 4, backend="pyqtgraph")
+        fig.image_panels(["CCD 1", "CCD 2"], 2, 0.5, 512.5, 0.5, 384.5)
+        fig.refresh()
         QtWidgets.QApplication.processEvents()
-        win = dev.transport.dispatcher.windows["7"]
+        win = fig.transport.dispatcher.windows["7"]
         vb1, vb2 = (panel.plot.getViewBox() for panel in win.image_panels)
 
         self._drag(vb1, (100, 100), (200, 180), shift=True)
@@ -780,7 +779,7 @@ class TestQtBackend(unittest.TestCase):
         for vb in (vb1, vb2):
             (x1, x2), (y1, y2) = vb.viewRange()
             self.assertTrue(x1 <= 0.5 and x2 >= 512.5 and y1 <= 0.5 and y2 >= 384.5)
-        dev.close()
+        fig.close()
 
     def test_rect_zoom_xy(self):
         # Shift+drag zooms an XY panel to a rectangle, the other panels of
@@ -788,13 +787,13 @@ class TestQtBackend(unittest.TestCase):
         from pyqtgraph.Qt import QtWidgets
 
         with mock.patch(INPROCESS, True):
-            dev = plotting.open_device("6/xs", 6, 6, backend="pyqtgraph")
-        dev.xy_panels(
+            fig = plotting.open_figure("6/xs", 6, 6, backend="pyqtgraph")
+        fig.xy_panels(
             [PanelSpec("Flux", 0, 10, 0, 1), PanelSpec("FWHM", 0, 10, 0, 5)], "Time"
         )
-        dev.refresh()
+        fig.refresh()
         QtWidgets.QApplication.processEvents()
-        win = dev.transport.dispatcher.windows["6"]
+        win = fig.transport.dispatcher.windows["6"]
         top, bottom = (panel.plot.getViewBox() for panel in win.xy_panels)
 
         self._drag(top, (2, 0.2), (5, 0.6), shift=True)
@@ -807,17 +806,17 @@ class TestQtBackend(unittest.TestCase):
         self._double_click(win, bottom)
         self.assertEqual(top.viewRange(), [[0.0, 10.0], [0.0, 1.0]])
         self.assertEqual(bottom.viewRange(), [[0.0, 10.0], [0.0, 5.0]])
-        dev.close()
+        fig.close()
 
     def test_close_shortcut(self):
         # Ctrl+W (Cmd+W on macOS) closes, i.e. hides, a window
         from pyqtgraph.Qt import QtCore, QtTest, QtWidgets
 
         with mock.patch(INPROCESS, True):
-            dev = plotting.open_device("8/xs", backend="pyqtgraph")
-        dev.image_panels(["CCD 1"], 1, 0.5, 512.5, 0.5, 384.5)
-        dev.refresh()
-        win = dev.transport.dispatcher.windows["8"]
+            fig = plotting.open_figure("8/xs", backend="pyqtgraph")
+        fig.image_panels(["CCD 1"], 1, 0.5, 512.5, 0.5, 384.5)
+        fig.refresh()
+        win = fig.transport.dispatcher.windows["8"]
         win.activateWindow()
         QtWidgets.QApplication.processEvents()
         self.assertTrue(win.isVisible())
@@ -827,7 +826,7 @@ class TestQtBackend(unittest.TestCase):
         QtWidgets.QApplication.processEvents()
         self.assertTrue(win.closed)
         self.assertFalse(win.isVisible())
-        dev.close()
+        fig.close()
 
     def _key(self, win, char):
         from pyqtgraph.Qt import QtCore, QtGui
@@ -841,17 +840,17 @@ class TestQtBackend(unittest.TestCase):
 
     def test_device_cursor_and_events(self):
         # the device cursor reports the panel the mouse is over; key presses
-        # with no cursor active are queued for Device.events
+        # with no cursor active are queued for Figure.events
         from pyqtgraph.Qt import QtCore
 
         with mock.patch(INPROCESS, True):
-            dev = plotting.open_device("4/xs", backend="pyqtgraph")
-        panels = dev.image_panels(["1", "2"], 2, 0.5, 512.5, 0.5, 384.5)
+            fig = plotting.open_figure("4/xs", backend="pyqtgraph")
+        panels = fig.image_panels(["1", "2"], 2, 0.5, 512.5, 0.5, 384.5)
         for panel, ccd in zip(panels, pdat.make_mccd().values()):
             panel.plot_ccd(ccd, "p", 5, 99)
-        dev.transport.sync()
-        win = dev.transport.dispatcher.windows["4"]
-        self.assertTrue(dev.live_events)
+        fig.transport.sync()
+        win = fig.transport.dispatcher.windows["4"]
+        self.assertTrue(fig.live_events)
         vb = win.image_panels[1].plot.getViewBox()
         target = vb.mapViewToScene(QtCore.QPointF(200.0, 100.0))
 
@@ -860,21 +859,21 @@ class TestQtBackend(unittest.TestCase):
             self._key(win, "x")
 
         QtCore.QTimer.singleShot(50, act)
-        pid, x, y, key = dev.cursor(10.0, 10.0, 0)
+        pid, x, y, key = fig.cursor(10.0, 10.0, 0)
         # (the layout may still be settling, so allow a few pixels)
         self.assertEqual((pid, key), (1, "x"))
         self.assertLess(abs(x - 200.0), 5)
         self.assertLess(abs(y - 100.0), 5)
 
         # no cursor active: the key is queued, and collected once
-        self.assertEqual(dev.events(), [])
+        self.assertEqual(fig.events(), [])
         self._key(win, " ")
-        events = dev.events()
+        events = fig.events()
         self.assertEqual(len(events), 1)
         self.assertEqual((events[0][0], events[0][3]), (1, " "))
         self.assertLess(abs(events[0][1] - 200.0), 5)
-        self.assertEqual(dev.events(), [])
-        dev.close()
+        self.assertEqual(fig.events(), [])
+        fig.close()
 
     def test_colour_map(self):
         from hipercam.plotting import cmaps
@@ -887,14 +886,14 @@ class TestQtBackend(unittest.TestCase):
         hot = cmaps.lut("hot")
         self.assertEqual(hot.shape, (256, 3))
         with mock.patch(INPROCESS, True):
-            dev = plotting.open_device("7/xs", backend="pyqtgraph")
-        (panel,) = dev.image_panels(["1"], 1, 0.5, 512.5, 0.5, 384.5, cmap="hot")
+            fig = plotting.open_figure("7/xs", backend="pyqtgraph")
+        (panel,) = fig.image_panels(["1"], 1, 0.5, 512.5, 0.5, 384.5, cmap="hot")
         panel.plot_ccd(pdat.make_ccd(), "p", 5, 99)
-        dev.transport.sync()
-        view = dev.transport.dispatcher.windows["7"].image_panels[0]
+        fig.transport.sync()
+        view = fig.transport.dispatcher.windows["7"].image_panels[0]
         item = [i for i in view.images if isinstance(i, FastImageItem)][0]
         self.assertTrue(np.array_equal(item.lut, cmaps.to_argb32(hot)))
-        dev.close()
+        fig.close()
 
     def test_rtplot_profile_fits(self):
         # targets in two CCDs, a one-off fit with the space bar, the radial
@@ -906,16 +905,16 @@ class TestQtBackend(unittest.TestCase):
         clicks = iter([(0, 81.0, 61.0, "a"), (1, 340.0, 260.0, " "), (0, 400.0, 300.0, "a"),
                        (0, 0.0, 0.0, "q")])
         calls = []
-        real_events = client.QtDevice.events
+        real_events = client.QtFigure.events
 
-        def events(dev):
-            calls.append(real_events(dev))
+        def events(fig):
+            calls.append(real_events(fig))
             return [(1, 79.0, 59.0, " ")] if len(calls) == 2 else []
 
         env = {"HIPERCAM_ENV": self.tmp.name}
         with mock.patch.dict(os.environ, env), mock.patch(INPROCESS, True), \
-             mock.patch.object(client.QtDevice, "cursor", lambda *args: next(clicks)), \
-             mock.patch.object(client.QtDevice, "events", events), \
+             mock.patch.object(client.QtFigure, "cursor", lambda *args: next(clicks)), \
+             mock.patch.object(client.QtFigure, "events", events), \
              mock.patch("builtins.print") as printed:
             rtplot(["rtplot", "device=11/xs", "defect=none", "cmap=viridis", "profit=yes",
                     "fdevice=12/xs", "fwdevice=13/xs", "fwnmax=2", "fwymax=2",
@@ -952,7 +951,7 @@ class TestQtBackend(unittest.TestCase):
         from hipercam.plotting.qt import client
 
         with mock.patch.dict(os.environ, env), mock.patch(INPROCESS, True), \
-             mock.patch.object(client.QtDevice, "cursor", lambda *args: next(clicks)), \
+             mock.patch.object(client.QtFigure, "cursor", lambda *args: next(clicks)), \
              mock.patch("builtins.print") as printed:
             rtplot(["rtplot", "device=11/xs", "defect=none", "profit=yes",
                     "fdevice=12/xs", "fwdevice=13/xs", "fwnmax=10", "fwhm=5"] + RTPLOT_ARGS)
@@ -962,28 +961,28 @@ class TestQtBackend(unittest.TestCase):
     def test_limits_keep_zoom(self):
         # setting X limits or panning keeps the user's zoom in Y and X
         with mock.patch(INPROCESS, True):
-            dev = plotting.open_device("14/xs", backend="pyqtgraph", default_size=(6, 3))
-        (panel,) = dev.xy_panels([PanelSpec("y", 0, 10, 0, 100)], "x")
-        dev.transport.sync()
-        win = dev.transport.dispatcher.windows["14"]
+            fig = plotting.open_figure("14/xs", backend="pyqtgraph", default_size=(6, 3))
+        (panel,) = fig.xy_panels([PanelSpec("y", 0, 10, 0, 100)], "x")
+        fig.transport.sync()
+        win = fig.transport.dispatcher.windows["14"]
         self.assertAlmostEqual(win.width() / win.height(), 2.0, 2)
         vb = win.xy_panels[0].plot.getViewBox()
         vb.setRange(xRange=(2, 4), yRange=(20, 30), padding=0)  # user zoom
         panel.set_limits(x1=5, x2=15)
-        dev.transport.sync()
+        fig.transport.sync()
         self.assertEqual(vb.viewRange(), [[5.0, 15.0], [20.0, 30.0]])
         vb.setRange(xRange=(6, 8), padding=0)
         panel.pan(3)
-        dev.transport.sync()
+        fig.transport.sync()
         self.assertEqual(vb.viewRange()[0], [9.0, 11.0])
-        dev.close()
+        fig.close()
         # an existing window keeps its size
         win.resize(500, 400)
         with mock.patch(INPROCESS, True):
-            dev = plotting.open_device("14/xs", backend="pyqtgraph", default_size=(6, 3))
-        dev.transport.sync()
+            fig = plotting.open_figure("14/xs", backend="pyqtgraph", default_size=(6, 3))
+        fig.transport.sync()
         self.assertEqual((win.width(), win.height()), (500, 400))
-        dev.close()
+        fig.close()
 
     def test_stride_slice(self):
         from hipercam.plotting.qt.fastitems import stride_slice
@@ -1076,10 +1075,10 @@ class TestQtBackend(unittest.TestCase):
         winds = Group(Window)
         winds["E"] = Window(Winhead(1, 1, 100, 100, 1, 1, "LL"), data)
         ccd = CCD(winds, 100, 100)
-        dev = plotting.open_device("o.png/png", 4, 4, backend="pyqtgraph")
-        (panel,) = dev.image_panels([""], 1, 0.5, 100.5, 0.5, 100.5)
+        fig = plotting.open_figure("o.png/png", 4, 4, backend="pyqtgraph")
+        (panel,) = fig.image_panels([""], 1, 0.5, 100.5, 0.5, 100.5)
         panel.show_ccd(ccd, 0.0, 1.0)
-        dev.close()
+        fig.close()
         img = self._load("o.png")[:, :, :3].sum(axis=2)
         col = img[:, img.shape[1] // 2]
         dark = np.where(col < 0.3)[0]
@@ -1090,21 +1089,21 @@ class TestQtBackend(unittest.TestCase):
         from hipercam.plotting.qt.fastitems import FastImageItem
 
         with mock.patch(INPROCESS, True):
-            dev = plotting.open_device("8/xs", backend="pyqtgraph")
-        (panel,) = dev.image_panels(["big"], 1, 0.5, 2048.5, 0.5, 1024.5)
+            fig = plotting.open_figure("8/xs", backend="pyqtgraph")
+        (panel,) = fig.image_panels(["big"], 1, 0.5, 2048.5, 0.5, 1024.5)
         panel.show_ccd(pdat.make_fullframe_ccd(), 0.0, 3000.0)
-        dev.transport.sync()
-        win = dev.transport.dispatcher.windows["8"]
+        fig.transport.sync()
+        win = fig.transport.dispatcher.windows["8"]
         win.resize(400, 300)
-        dev.transport.sync()
+        fig.transport.sync()
         view = win.image_panels[0]
         items = [i for i in view.images if isinstance(i, FastImageItem)]
         self.assertTrue(items)
         self.assertGreater(max(items[0].strides), 1)
         view.plot.getViewBox().setRange(xRange=(1, 50), yRange=(1, 40), padding=0)
-        dev.transport.sync()
+        fig.transport.sync()
         self.assertEqual(items[0].strides, (1, 1))
-        dev.close()
+        fig.close()
 
     def test_sample_image(self):
         from hipercam.plotting.qt.client import sample_image
@@ -1130,14 +1129,14 @@ class TestQtBackend(unittest.TestCase):
         from hipercam.plotting.qt.fastitems import FastImageItem
 
         with mock.patch(INPROCESS, True):
-            dev = plotting.open_device("8/xs", backend="pyqtgraph")
-        (panel,) = dev.image_panels(["big"], 1, 0.5, 2048.5, 0.5, 1024.5)
+            fig = plotting.open_figure("8/xs", backend="pyqtgraph")
+        (panel,) = fig.image_panels(["big"], 1, 0.5, 2048.5, 0.5, 1024.5)
         ccd = pdat.make_fullframe_ccd()
-        win = dev.transport.dispatcher.windows["8"]
+        win = fig.transport.dispatcher.windows["8"]
         for size in ((400, 300), (900, 700)):
             win.resize(*size)
             panel.show_ccd(ccd, 0.0, 3000.0)
-            dev.transport.sync()
+            fig.transport.sync()
             view = win.image_panels[0]
             items = [i for i in view.images if isinstance(i, FastImageItem)]
             full = [item.buf.copy() for item in items]
@@ -1147,41 +1146,41 @@ class TestQtBackend(unittest.TestCase):
             sampled, steps = sample_image(ccd_levels(ccd, 0.0, 3000.0), ux / dpr, uy / dpr)
             self.assertIsNotNone(steps)
             view.resample(sampled)
-            dev.transport.sync()
+            fig.transport.sync()
             items = [i for i in view.images if isinstance(i, FastImageItem)]
             for item, buf in zip(items, full):
                 self.assertEqual(item.strides, (1, 1))
                 self.assertTrue(np.array_equal(item.buf, buf))
-        dev.close()
+        fig.close()
 
     def test_context_menu_numpy_limits(self):
         # numpy limits once left numpy bools in the ViewBox state, which PyQt
         # rejected when the right-click menu was raised (no menu appeared)
         with mock.patch(INPROCESS, True):
-            dev = plotting.open_device("8/xs", backend="pyqtgraph")
+            fig = plotting.open_figure("8/xs", backend="pyqtgraph")
         lo, hi = np.float64(0.5), np.float64(100.5)
-        dev.image_panels(["CCD"], 1, lo, hi, hi, lo)
-        dev.transport.sync()
-        win = dev.transport.dispatcher.windows["8"]
+        fig.image_panels(["CCD"], 1, lo, hi, hi, lo)
+        fig.transport.sync()
+        win = fig.transport.dispatcher.windows["8"]
         vb = win.image_panels[0].vb
         self.assertIs(type(vb.state["yInverted"]), bool)
         vb.menu.updateState()
-        (panel,) = dev.xy_panels([PanelSpec("f", lo, hi, hi, lo)], "t")
-        dev.transport.sync()
+        (panel,) = fig.xy_panels([PanelSpec("f", lo, hi, hi, lo)], "t")
+        fig.transport.sync()
         vb = win.xy_panels[0].vb
         self.assertIs(type(vb.state["yInverted"]), bool)
         vb.menu.updateState()
-        dev.close()
+        fig.close()
 
     def test_linked_image_panels(self):
         with mock.patch(INPROCESS, True):
-            dev = plotting.open_device("6/xs", backend="pyqtgraph")
-        panels = dev.image_panels(["1", "2", "3"], 2, 0.5, 512.5, 0.5, 384.5)
+            fig = plotting.open_figure("6/xs", backend="pyqtgraph")
+        panels = fig.image_panels(["1", "2", "3"], 2, 0.5, 512.5, 0.5, 384.5)
         mccd = pdat.make_mccd(nccd=3)
         for panel, ccd in zip(panels, mccd.values()):
             panel.plot_ccd(ccd, "p", 5, 99)
-        dev.transport.sync()
-        views = [p.plot.getViewBox() for p in dev.transport.dispatcher.windows["6"].image_panels]
+        fig.transport.sync()
+        views = [p.plot.getViewBox() for p in fig.transport.dispatcher.windows["6"].image_panels]
         views[1].setRange(xRange=(100, 200), yRange=(50, 150), padding=0)
         (x1, x2), (y1, y2) = views[1].viewRange()
         for vb in (views[0], views[2]):
@@ -1193,17 +1192,17 @@ class TestQtBackend(unittest.TestCase):
         views[2].translateBy(x=30, y=-20)
         self.assertAlmostEqual(views[0].viewRange()[0][0], x1 + 30, 3)
         self.assertAlmostEqual(views[1].viewRange()[1][0], y1 - 20, 3)
-        dev.close()
+        fig.close()
 
     def test_window_labels_hidden_out_of_view(self):
         from hipercam.plotting.qt.scene import FreeText
 
         with mock.patch(INPROCESS, True):
-            dev = plotting.open_device("5/xs", backend="pyqtgraph")
-        (panel,) = dev.image_panels(["1"], 1, 0.5, 512.5, 0.5, 384.5)
+            fig = plotting.open_figure("5/xs", backend="pyqtgraph")
+        (panel,) = fig.image_panels(["1"], 1, 0.5, 512.5, 0.5, 384.5)
         panel.plot_ccd(pdat.make_ccd(), "p", 5, 99)
-        dev.transport.sync()
-        view = dev.transport.dispatcher.windows["5"].image_panels[0]
+        fig.transport.sync()
+        view = fig.transport.dispatcher.windows["5"].image_panels[0]
         labels = {lab.item.text(): lab for lab in view.static if isinstance(lab, FreeText)}
         self.assertEqual(sorted(labels), ["E1", "F1"])
         self.assertTrue(all(lab.item.isVisible() for lab in labels.values()))
@@ -1211,13 +1210,13 @@ class TestQtBackend(unittest.TestCase):
         # (20.5, 10.5) goes out of view
         vb = view.plot.getViewBox()
         vb.setRange(xRange=(250, 480), yRange=(180, 360), padding=0)
-        dev.transport.sync()  # the view updates its transform when painting
+        fig.transport.sync()  # the view updates its transform when painting
         self.assertFalse(labels["E1"].item.isVisible())
         self.assertTrue(labels["F1"].item.isVisible())
         view.reset_range()
-        dev.transport.sync()
+        fig.transport.sync()
         self.assertTrue(labels["E1"].item.isVisible())
-        dev.close()
+        fig.close()
 
     def test_server(self):
         import hipercam.plotting.qt.client as client
@@ -1227,28 +1226,28 @@ class TestQtBackend(unittest.TestCase):
         with mock.patch.dict(os.environ, env):
             saved, client._socket = client._socket, None
             try:
-                dev = plotting.open_device("3/xs", 6, 4, "test", backend="pyqtgraph")
-                (panel,) = dev.image_panels(["CCD 1"], 1, 0.5, 512.5, 0.5, 384.5)
+                fig = plotting.open_figure("3/xs", 6, 4, "test", backend="pyqtgraph")
+                (panel,) = fig.image_panels(["CCD 1"], 1, 0.5, 512.5, 0.5, 384.5)
                 ccd = pdat.make_ccd()
                 for n in range(10):
                     panel.plot_ccd(ccd, "p", 5, 99)
                     panel.apertures(pdat.make_ccdaper())
-                    dev.refresh()
-                transport = dev.transport
+                    fig.refresh()
+                transport = fig.transport
                 self.assertEqual(transport.sync(), ("sync",))
                 path = os.path.abspath("server.png")
-                self.assertEqual(transport.call(("save", dev.token, path)), ("saved", path))
+                self.assertEqual(transport.call(("save", fig.token, path)), ("saved", path))
                 self.assertTrue(os.path.getsize(path) > 10000)
-                dev.close()
+                fig.close()
                 # a second device re-uses the server and the window
-                dev = plotting.open_device("3/xs", backend="pyqtgraph")
-                self.assertIs(dev.transport, transport)
-                dev.close()
+                fig = plotting.open_figure("3/xs", backend="pyqtgraph")
+                self.assertIs(fig.transport, transport)
+                fig.close()
 
                 # once the server has reported the panel's scale, large
                 # images are sent sampled; closing sends the last one in full
-                dev = plotting.open_device("3/xs", 4, 3, "test", backend="pyqtgraph")
-                (panel,) = dev.image_panels(["big"], 1, 0.5, 2048.5, 0.5, 1024.5)
+                fig = plotting.open_figure("3/xs", 4, 3, "test", backend="pyqtgraph")
+                (panel,) = fig.image_panels(["big"], 1, 0.5, 2048.5, 0.5, 1024.5)
                 big = pdat.make_fullframe_ccd()
                 deadline = time.monotonic() + 10
                 while panel._scale == (None, None) and time.monotonic() < deadline:
@@ -1258,7 +1257,7 @@ class TestQtBackend(unittest.TestCase):
                 self.assertIsNotNone(panel._steps)
                 self.assertTrue(all(max(step) > 1 for step in panel._steps))
                 before = transport.call(("stats",))[1]["resamples"]
-                dev.close()
+                fig.close()
                 self.assertIsNone(panel._steps)
                 self.assertEqual(transport.call(("stats",))[1]["resamples"], before + 1)
             finally:

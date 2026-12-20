@@ -1,8 +1,9 @@
 """
 Pluggable plotting for hipercam.
 
-Programs open plot devices with :func:`open_device` using PGPLOT-style
-device names, which keeps existing reduce files and command lines valid:
+Programs open a :class:`Figure` (a plot window or file) with
+:func:`open_figure`, giving a PGPLOT-style device name, which keeps existing
+reduce files and command lines valid:
 
 =================  ============================================================
 ``1/xs``, ``/xs``  on-screen window '1' (``/xs`` is the same as ``1/xs``)
@@ -14,38 +15,56 @@ device names, which keeps existing reduce files and command lines valid:
 By default the 'pyqtgraph' backend is used (see :mod:`hipercam.plotting.qt`),
 falling back to 'pgplot' if pyqtgraph or Qt cannot be imported. The backend
 can be forced with the environment variable ``HIPERCAM_PLOT_BACKEND`` (e.g.
-``pgplot``, ``pyqtgraph``) or the 'backend' argument of :func:`open_device`. Further backends can be added with
-:func:`register_backend` or via the entry point group
-``hipercam.plot_backends`` (each entry point should load a callable with the
-signature of :func:`open_device`'s factories, see :func:`register_backend`).
+``pgplot``, ``pyqtgraph``) or the 'backend' argument of :func:`open_figure`.
+Further backends can be added with :func:`register_backend` or via the entry
+point group ``hipercam.plot_backends`` (each entry point should load a
+callable with the signature of :func:`open_figure`'s factories, see
+:func:`register_backend`).
 
 Backends are imported only when first used, so importing this package does
 not require PGPLOT or Qt.
+
+Public API
+----------
+
+What is listed in ``__all__``: :func:`open_figure`, the classes
+:class:`Figure`, :class:`ImagePanel`, :class:`XYPanel`, :class:`Series`
+and :class:`PanelSpec`, :func:`intensity_limits`, the style settings
+(:data:`Params`, :class:`Symbol`, :class:`LineStyle`), and the modules
+:mod:`~hipercam.plotting.cmaps` (colour maps),
+:mod:`~hipercam.plotting.overlays` (apertures and defects as drawing
+primitives), :mod:`~hipercam.plotting.primitives`,
+:mod:`~hipercam.plotting.scaling` and :mod:`~hipercam.plotting.style`.
+
+Everything else is internal and may change in any release: the backends
+(:mod:`hipercam.plotting.qt`, :mod:`hipercam.plotting.backends`) and the
+helper modules ``base``, ``buffers`` and ``layout``.
 """
 
 import importlib
 import os
 
-from .base import Device, ImagePanel, XYPanel, Series, PanelSpec
+from .base import Figure, ImagePanel, XYPanel, Series, PanelSpec
 from .style import Params, Symbol, LineStyle
-from . import primitives, overlays, scaling, layout
+from . import cmaps, overlays, primitives, scaling, style
 from .scaling import intensity_limits
 
 __all__ = (
-    "open_device",
-    "parse_device",
-    "register_backend",
-    "available_backends",
-    "backend_for",
-    "Device",
+    "open_figure",
+    "Figure",
     "ImagePanel",
     "XYPanel",
     "Series",
     "PanelSpec",
+    "intensity_limits",
     "Params",
     "Symbol",
     "LineStyle",
-    "intensity_limits",
+    "cmaps",
+    "overlays",
+    "primitives",
+    "scaling",
+    "style",
 )
 
 #: kinds of device name that mean "an on-screen window"
@@ -62,9 +81,9 @@ FALLBACK_BACKEND = "pgplot"
 
 # name -> factory or "module:attribute" string, loaded lazily
 _BACKENDS = {
-    "null": "hipercam.plotting.backends.null:open_null_device",
-    "pgplot": "hipercam.plotting.backends.pgplot_:open_pgplot_device",
-    "pyqtgraph": "hipercam.plotting.qt.client:open_qt_device",
+    "null": "hipercam.plotting.backends.null:open_null_figure",
+    "pgplot": "hipercam.plotting.backends.pgplot_:open_pgplot_figure",
+    "pyqtgraph": "hipercam.plotting.qt.client:open_qt_figure",
 }
 
 ENTRY_POINT_GROUP = "hipercam.plot_backends"
@@ -75,11 +94,11 @@ def register_backend(name, factory):
 
     'factory' is called as factory(spec, name, kind, width, height, title),
     with the keyword argument default_size=(width, height) as well if
-    open_device was given it
+    open_figure was given it
     where spec is the full device name, (name, kind) are from
     :func:`parse_device`, width and height are in inches (0 to let the
     backend choose) and title is a window title. It must return a
-    :class:`Device`. 'factory' may also be a "module:attribute" string to
+    :class:`Figure`. 'factory' may also be a "module:attribute" string to
     defer the import.
     """
     _BACKENDS[name] = factory
@@ -145,10 +164,10 @@ def backend_for(kind):
     return "pgplot"
 
 
-def open_device(
+def open_figure(
     spec, width=0.0, height=0.0, title=None, backend=None, default_size=None
 ):
-    """Opens a plot device.
+    """Opens a figure: a plot window, or a file written when it is closed.
 
     Arguments::
 
@@ -164,14 +183,14 @@ def open_device(
 
       backend : str | None
           backend to use, overriding the automatic choice (except that
-          '/null' devices always use the 'null' backend)
+          '/null' always uses the 'null' backend)
 
       default_size : (float, float) | None
           (width, height) in inches for a new window if width and height
           are 0, to suit what will be plotted. Windows that are already
           open keep their size.
 
-    Returns a :class:`Device`.
+    Returns a :class:`Figure`.
     """
     name, kind = parse_device(spec)
     automatic = (backend is None or kind == "null") and not os.environ.get(

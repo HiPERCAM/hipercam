@@ -4,7 +4,7 @@ server, and the queue used to hold them.
 
 Messages are tuples whose first element names the operation. Everything in
 them is plain data (numbers, strings, numpy arrays, CcdImage and
-primitives) so they can be pickled. Devices are identified by a 'token'
+primitives) so they can be pickled. Figures are identified by a 'token'
 unique to each opened device; panels and series by integers.
 
 Client -> server (no reply unless noted)::

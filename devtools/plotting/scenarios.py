@@ -20,20 +20,20 @@ from hipercam.tests import plotting_data as pdat
 
 def _dev(backend, outdir, name, ext, width, height):
     path = os.path.join(outdir, f"{name}.{ext}/{ext}")
-    return plotting.open_device(path, width, height, backend=backend)
+    return plotting.open_figure(path, width, height, backend=backend)
 
 
 def scenario_images(backend, outdir, ext="png"):
     mccd = pdat.make_mccd()
-    dev = _dev(backend, outdir, "images", ext, 10, 5)
-    p1, p2 = dev.image_panels(["CCD 1", "CCD 2"], 2, 0.5, 512.5, 0.5, 384.5)
+    fig = _dev(backend, outdir, "images", ext, 10, 5)
+    p1, p2 = fig.image_panels(["CCD 1", "CCD 2"], 2, 0.5, 512.5, 0.5, 384.5)
     vmin, vmax = plotting.intensity_limits(mccd["1"], "p", 5.0, 99.5)
     p1.show_ccd(mccd["1"], vmin, vmax)
     p1.apertures(pdat.make_ccdaper())
     vmin, vmax = plotting.intensity_limits(mccd["2"], "p", 5.0, 99.5)
     p2.show_ccd(mccd["2"], vmin, vmax)
     p2.defects(pdat.make_ccddefect())
-    dev.close()
+    fig.close()
 
 
 def scenario_fit(backend, outdir, ext="png"):
@@ -48,8 +48,8 @@ def scenario_fit(backend, outdir, ext="png"):
     vmax = max(sky, sky + height, data.max())
     extent = vmax - vmin
 
-    dev = _dev(backend, outdir, "fit", ext, 8, 6)
-    (panel,) = dev.xy_panels(
+    fig = _dev(backend, outdir, "fit", ext, 8, 6)
+    (panel,) = fig.xy_panels(
         [PanelSpec("Counts", 0, R.max(), vmin - 0.05 * extent, vmax + 0.05 * extent)],
         "Radial distance [unbinned pixels]",
     )
@@ -59,7 +59,7 @@ def scenario_fit(backend, outdir, ext="png"):
         Markers(R[~ok], data[~ok], 5, 1.0, 2),
         Polyline(r, sky + height * np.exp(-alpha * r**2), 3),
     ])
-    dev.close()
+    fig.close()
 
 
 def _reduce(backend, outdir, ext, name, rfile, nframes, ngroup, tkeep, implot):

@@ -20,7 +20,7 @@ import warnings
 import numpy as np
 from trm import pgplot as pg
 
-from ..base import Device, ImagePanel, XYPanel, Series
+from ..base import Figure, ImagePanel, XYPanel, Series
 from ..buffers import SeriesData
 from ..cmaps import is_default
 from ..layout import grid_shape
@@ -35,7 +35,7 @@ def _f32(a):
     return np.ascontiguousarray(a, dtype=np.float32)
 
 
-class PgplotDevice(Device):
+class PgplotFigure(Figure):
     def __init__(self, spec, kind, width, height, default_size=None):
         self.interactive = kind in INTERACTIVE
         # PGdevice keeps track of the device id (for select / close)
@@ -230,13 +230,13 @@ class PgplotDevice(Device):
 
 
 class PgplotImagePanel(ImagePanel):
-    def __init__(self, device, ix, iy):
-        self.device = device
+    def __init__(self, figure, ix, iy):
+        self.figure = figure
         self.ix = ix
         self.iy = iy
 
     def _select(self):
-        self.device._select()
+        self.figure._select()
         pg.pgpanl(self.ix, self.iy)
 
     def show_ccd(self, ccd, vmin, vmax):
@@ -266,16 +266,16 @@ class PgplotImagePanel(ImagePanel):
 
     def draw(self, primitives):
         self._select()
-        self.device._draw(primitives)
+        self.figure._draw(primitives)
 
     def clear_overlays(self):
         # PGPLOT cannot remove items; the next image paints over them
         pass
 
     def cursor(self, x, y):
-        dev = self.device
-        dev._flush()
-        dev._dev.select()
+        fig = self.figure
+        fig._flush()
+        fig._dev.select()
         pg.pgpanl(self.ix, self.iy)
         x, y, key = pg.pgcurs(x, y)
         return (x, y, key)
@@ -284,8 +284,8 @@ class PgplotImagePanel(ImagePanel):
 class PgplotXYPanel(XYPanel):
     """Reproduces the original light curve 'Panel' class of reduction.py."""
 
-    def __init__(self, device, viewport, xlabel, ylabel, xopt, yopt, x1, x2, y1, y2):
-        self.device = device
+    def __init__(self, figure, viewport, xlabel, ylabel, xopt, yopt, x1, x2, y1, y2):
+        self.figure = figure
         self.xv1, self.xv2, self.yv1, self.yv2 = viewport
         self.xlabel = xlabel
         self.ylabel = ylabel
@@ -304,7 +304,7 @@ class PgplotXYPanel(XYPanel):
     def plot(self):
         """Draws the axes."""
         P = Params
-        self.device._select()
+        self.figure._select()
         pg.pgsci(P["axis.ci"])
         pg.pgsch(P["axis.number.ch"])
         pg.pgsvp(self.xv1, self.xv2, self.yv1, self.yv2)
@@ -315,7 +315,7 @@ class PgplotXYPanel(XYPanel):
         pg.pglab(self.xlabel, self.ylabel, "")
 
     def select(self):
-        self.device._select()
+        self.figure._select()
         pg.pgsvp(self.xv1, self.xv2, self.yv1, self.yv2)
         pg.pgswin(*self._window())
 
@@ -331,19 +331,19 @@ class PgplotXYPanel(XYPanel):
         self.y1 = self.y1 if y1 is None else y1
         self.y2 = self.y2 if y2 is None else y2
         if (self.x1, self.x2, self.y1, self.y2) != old:
-            self.device._dirty = True
+            self.figure._dirty = True
 
     def pan(self, dx):
         self.set_limits(self.x1 + dx, self.x2 + dx)
 
     def draw(self, primitives):
         self._overlays += list(primitives)
-        self.device._dirty = True
+        self.figure._dirty = True
 
     def clear_overlays(self):
         if self._overlays:
             self._overlays = []
-        self.device._dirty = True
+        self.figure._dirty = True
 
 
 class PgplotSeries(Series):
@@ -361,7 +361,7 @@ class PgplotSeries(Series):
     def set_data(self, t, f, fe, symb):
         self._data.set(t, f, fe, symb)
         self._ndrawn = 0
-        self.panel.device._dirty = True
+        self.panel.figure._dirty = True
 
     def trim(self, tmin):
         n = len(self._data)
@@ -370,7 +370,7 @@ class PgplotSeries(Series):
 
     def _draw(self, i0):
         """Draws points from index i0 onwards in the current panel."""
-        dev = self.panel.device
+        fig = self.panel.figure
         d = self._data
         t = _f32(d.t[i0:])
         f = _f32(d.f[i0:])
@@ -378,9 +378,9 @@ class PgplotSeries(Series):
         symb = d.symb[i0:]
         if len(t):
             if self.ecol is not None:
-                pg.pgsci(dev._ci(self.ecol))
+                pg.pgsci(fig._ci(self.ecol))
                 pg.pgerry(t, f - fe, f + fe, 0)
-            pg.pgsci(dev._ci(self.dcol))
+            pg.pgsci(fig._ci(self.dcol))
             pg.pgsch(self.ch)
             for s in np.unique(symb):
                 ok = symb == s
@@ -388,5 +388,5 @@ class PgplotSeries(Series):
         self._ndrawn = len(d)
 
 
-def open_pgplot_device(spec, name, kind, width, height, title, default_size=None):
-    return PgplotDevice(spec, kind, width, height, default_size)
+def open_pgplot_figure(spec, name, kind, width, height, title, default_size=None):
+    return PgplotFigure(spec, kind, width, height, default_size)

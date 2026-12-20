@@ -32,7 +32,7 @@ MARKER_PX = 6.0
 #: default window size in pixels
 DEFAULT_SIZE = (900, 700)
 
-#: maximum number of key presses kept for Device.events
+#: maximum number of key presses kept for Figure.events
 MAX_EVENTS = 100
 
 #: milliseconds to wait after an image panel's view changes (zoom, resize)
@@ -644,7 +644,7 @@ class PlotWindow(pg.GraphicsView):
         self.xy_panels = []
         self.series = {}
         # active cursor (see start_cursor), key presses waiting to be
-        # collected (see Device.events) and the last mouse position
+        # collected (see Figure.events) and the last mouse position
         self.active_cursor = None
         self.events = collections.deque(maxlen=MAX_EVENTS)
         self._mouse = None
@@ -893,7 +893,7 @@ class PlotWindow(pg.GraphicsView):
 
     def keyPressEvent(self, event):
         # a key ends an active cursor; otherwise printable keys pressed over
-        # an image panel are saved for Device.events
+        # an image panel are saved for Figure.events
         text = event.text()
         if self.active_cursor is not None and text:
             self.finish_cursor(text)

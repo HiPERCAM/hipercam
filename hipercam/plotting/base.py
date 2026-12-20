@@ -3,7 +3,7 @@ Abstract interfaces that every plotting backend implements.
 
 The model is deliberately small:
 
-* a :class:`Device` is a plot window (or hardcopy file);
+* a :class:`Figure` is a plot window (or hardcopy file);
 * it is divided either into a grid of :class:`ImagePanel` (CCD images with
   overlays) or into a vertical stack of :class:`XYPanel` sharing the X axis
   (light curves and similar);
@@ -11,7 +11,7 @@ The model is deliberately small:
 
 All arguments are plain data (numbers, strings, numpy arrays, and the
 records of :mod:`hipercam.plotting.primitives`) so that a backend can hand
-them to another process. Drawing may be buffered until :meth:`Device.refresh`
+them to another process. Drawing may be buffered until :meth:`Figure.refresh`
 is called; callers should call it once per frame / update.
 """
 
@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from . import overlays
 from .scaling import intensity_limits
 
-__all__ = ("Device", "ImagePanel", "XYPanel", "Series", "PanelSpec")
+__all__ = ("Figure", "ImagePanel", "XYPanel", "Series", "PanelSpec")
 
 
 @dataclass
@@ -49,11 +49,11 @@ class PanelSpec:
     height: float = 1.0
 
 
-class Device(ABC):
+class Figure(ABC):
     """A plot window or hardcopy file. Create with
-    :func:`hipercam.plotting.open_device`."""
+    :func:`hipercam.plotting.open_figure`."""
 
-    #: True if the device is an on-screen window
+    #: True if the figure is an on-screen window
     interactive = False
 
     #: True if :meth:`events` can report key presses made while a program
@@ -62,7 +62,7 @@ class Device(ABC):
 
     @abstractmethod
     def image_panels(self, titles, nx, xlo, xhi, ylo, yhi, cmap=None):
-        """Divides the device into a grid nx panels across, one per title,
+        """Divides the figure into a grid nx panels across, one per title,
         each showing X/Y axes with equal scales over the given limits.
         'cmap' names a matplotlib colour map for the images (None for the
         standard greyscale; see :mod:`hipercam.plotting.cmaps`; backends
@@ -85,7 +85,7 @@ class Device(ABC):
 
     @abstractmethod
     def xy_panels(self, specs, xlabel=""):
-        """Divides the device into a vertical stack of panels sharing their X
+        """Divides the figure into a vertical stack of panels sharing their X
         axis, defined by the list of :class:`PanelSpec`, top panel first. The
         X axis is labelled (with 'xlabel') only on the bottom panel. Returns
         the list of :class:`XYPanel`. Call once."""
@@ -107,7 +107,7 @@ class Device(ABC):
 
     @abstractmethod
     def close(self):
-        """Finishes with the device (writes hardcopy files)."""
+        """Finishes with the figure (writes hardcopy files)."""
 
     def __enter__(self):
         return self
@@ -142,14 +142,14 @@ class ImagePanel(ABC):
         middle and right mouse buttons, as PGPLOT's pgcurs does."""
 
     def plot_ccd(
-        self, ccd, iset="p", plo=5.0, phi=95.0, dlo=0.0, dhi=1000.0,
+        self, ccd, iset="p", plo=5.0, phi=95.0, ilo=0.0, ihi=1000.0,
         xlo=None, xhi=None, ylo=None, yhi=None,
     ):
         """Works out the intensity range (see
         :func:`hipercam.plotting.scaling.intensity_limits` for the arguments)
         and shows the CCD. Returns (vmin, vmax);
         nothing is shown if they could not be determined (None)."""
-        vmin, vmax = intensity_limits(ccd, iset, plo, phi, dlo, dhi, xlo, xhi, ylo, yhi)
+        vmin, vmax = intensity_limits(ccd, iset, plo, phi, ilo, ihi, xlo, xhi, ylo, yhi)
         if vmin is not None:
             self.show_ccd(ccd, vmin, vmax)
         return vmin, vmax

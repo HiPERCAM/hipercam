@@ -784,11 +784,11 @@ def rtplot(args=None):
     fitargs = (method, smooth, fhbox, hmin, fwhm_min, read, gain, thresh)
 
     # open image plot device
-    imdev = plotting.open_device(device, width, height, "rtplot")
-    panels = imdev.image_panels(
+    imfig = plotting.open_figure(device, width, height, "rtplot")
+    panels = imfig.image_panels(
         ["CCD {:s}".format(cnam) for cnam in ccds], nx, xlo, xhi, ylo, yhi, cmap
     )
-    if imdev.live_events:
+    if imfig.live_events:
         print("(space bar over a target for a one-off profile fit)\n")
 
     # initialisations
@@ -801,12 +801,12 @@ def rtplot(args=None):
 
     def onthefly():
         """One-off profile fits of targets picked with the space bar."""
-        events = imdev.events()
+        events = imfig.events()
         for pid, x, y, key in events:
             if key == " ":
                 one_off_fit(panels[pid], ccds[pid], shown.get(ccds[pid]), x, y)
         if events:
-            imdev.refresh()
+            imfig.refresh()
 
     def one_off_fit(panel, cnam, ccd, x, y):
         if ccd is None:
@@ -844,7 +844,7 @@ def rtplot(args=None):
             if server_or_local:
                 # Handle the waiting game ...
                 give_up, try_again, total_time = spooler.hang_about(
-                    mccd, twait, tmax, total_time, (imdev.refresh, onthefly), 0.25
+                    mccd, twait, tmax, total_time, (imfig.refresh, onthefly), 0.25
                 )
 
                 if give_up:
@@ -1010,8 +1010,7 @@ def rtplot(args=None):
                     # cosmic ray detection (experimental, not working)
                     if fcosmic:
                         ncosmic = 0
-                        for wind, rwind in zip(ccd.values(), raw.valued()):
-                            data = wind.data
+                        for wind, rwind in zip(ccd.values(), raw.values()):
                             smask = rwind.data >= sathresh
                             cleaned, crmask = lacosmic.lacosmic(
                                 wind.data,
@@ -1078,7 +1077,7 @@ def rtplot(args=None):
                     if fcosmic:
                         message += f", nc: {ncosmic}"
 
-            imdev.refresh()
+            imfig.refresh()
             # end of CCD display loop
             print(message if message else "skipped")
             for emessage in emessages:
@@ -1089,7 +1088,7 @@ def rtplot(args=None):
                 # targets for profile fits
                 selecting = False
                 targets = select_targets(
-                    imdev, panels, ccds, shown, xlo, xhi, ylo, yhi,
+                    imfig, panels, ccds, shown, xlo, xhi, ylo, yhi,
                     shbox, fwhm, beta, splot, fitargs,
                 )
                 if targets:
@@ -1124,7 +1123,7 @@ def rtplot(args=None):
                     fits.append(None if results is None else (fpar, results))
 
                 plots.update(fits, nfrm)
-                imdev.refresh()
+                imfig.refresh()
 
                 # the angle between two (and only two) targets, if they are
                 # in the same CCD
@@ -1145,14 +1144,14 @@ def rtplot(args=None):
 
             if pause > 0.0:
                 # pause between frames
-                imdev.idle(pause)
+                imfig.idle(pause)
 
             # update the frame number
             nframe += 1
 
     # finish with the plots (hardcopy is written now)
-    imdev.hold()
-    imdev.close()
+    imfig.hold()
+    imfig.close()
     if plots is not None:
         plots.close()
 
@@ -1161,14 +1160,14 @@ def rtplot(args=None):
 
 
 def select_targets(
-    imdev, panels, ccds, shown, xlo, xhi, ylo, yhi, shbox, fwhm, beta, splot, fitargs
+    imfig, panels, ccds, shown, xlo, xhi, ylo, yhi, shbox, fwhm, beta, splot, fitargs
 ):
     """Selection of targets for profile fits with the cursor, over any of
     the CCDs. Each target is fitted on selection and only kept if the fit
     succeeds. Returns the list of targets (Pfit)."""
 
     targets = []
-    if not imdev.interactive:
+    if not imfig.interactive:
         print("Profile fits need targets selected on an on-screen plot; none fitted.")
         return targets
 
@@ -1178,7 +1177,7 @@ def select_targets(
     pid, x, y = 0, (xlo + xhi) / 2, (ylo + yhi) / 2
     while True:
         print("Place cursor on fit target. Any key to register, 'q' to quit")
-        pid, x, y, reply = imdev.cursor(x, y, pid)
+        pid, x, y, reply = imfig.cursor(x, y, pid)
         if reply in ("q", "Q"):
             break
 
@@ -1206,7 +1205,7 @@ def select_targets(
         )
         if splot:
             panels[pid].draw(search_prims(fpar))
-            imdev.refresh()
+            imfig.refresh()
 
     print(len(targets), "targets selected")
     return targets
@@ -1231,24 +1230,24 @@ class ProfitPlots:
         fwwidth, fwheight,
     ):
         self.targets = targets
-        self.fdev = plotting.open_device(
+        self.pffig = plotting.open_figure(
             fdevice, fwidth, fheight, "rtplot: profile fits", default_size=FIT_SIZE
         )
-        self.fplots = self.fdev.xy_panels(
+        self.fplots = self.pffig.xy_panels(
             [PanelSpec(f"Counts [{fpar.ntarg}]") for fpar in targets],
             "Radial distance [unbinned pixels]",
         )
 
-        self.fwdev = None
+        self.fwfig = None
         if fwnmax > 1:
-            self.fwdev = plotting.open_device(
+            self.fwfig = plotting.open_figure(
                 fwdevice, fwwidth, fwheight, "rtplot: FWHM history",
                 default_size=FWHM_SIZE,
             )
             # x2: right-hand limit of the frames shown, ymax: top of the plot
             self.fwnmax = fwnmax
             self.x2, self.ymax = nfrm + fwnmax + 1, fwymax
-            (self.fwplot,) = self.fwdev.xy_panels(
+            (self.fwplot,) = self.fwfig.xy_panels(
                 [PanelSpec("FWHM [unbinned pixels]", nfrm - 1, self.x2, 0.0, fwymax)],
                 "Frame number",
             )
@@ -1274,9 +1273,9 @@ class ProfitPlots:
                     prims.append(Markers(R[rej], data[rej], Symbol.CROSS, 1.0, 2))
                 prims.append(Polyline(r, f, 3))
                 fplot.draw(prims)
-        self.fdev.refresh()
+        self.pffig.refresh()
 
-        if self.fwdev is not None:
+        if self.fwfig is not None:
             for n, (series, fit) in enumerate(zip(self.series, fits)):
                 if fit is not None:
                     fwhm = fit[0].fwhm
@@ -1306,9 +1305,9 @@ class ProfitPlots:
                     for x, y in (last,)
                 ]
             )
-            self.fwdev.refresh()
+            self.fwfig.refresh()
 
     def close(self):
-        self.fdev.close()
-        if self.fwdev is not None:
-            self.fwdev.close()
+        self.pffig.close()
+        if self.fwfig is not None:
+            self.fwfig.close()

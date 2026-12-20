@@ -126,26 +126,26 @@ HIPERCAM_PLOT_OPENGL        ``1`` / ``0`` to force OpenGL drawing on / off. By
 For developers
 ==============
 
-Programs open devices with ``hipercam.plotting.open_device`` and draw through
-a small set of classes (``Device``, ``ImagePanel``, ``XYPanel``, ``Series``)
+Programs open figures with ``hipercam.plotting.open_figure`` and draw through
+a small set of classes (``Figure``, ``ImagePanel``, ``XYPanel``, ``Series``)
 that take plain data, e.g.::
 
   from hipercam import plotting
 
-  dev = plotting.open_device("1/xs", title="example")
-  panels = dev.image_panels(["CCD 1", "CCD 2"], 2, xlo, xhi, ylo, yhi)
+  fig = plotting.open_figure("1/xs", title="example")
+  panels = fig.image_panels(["CCD 1", "CCD 2"], 2, xlo, xhi, ylo, yhi)
   vmin, vmax = panels[0].plot_ccd(mccd["1"], "p", 5, 99)
   panels[0].apertures(ccd_aper)
-  dev.refresh()
+  fig.refresh()
 
 ``image_panels`` takes an optional ``cmap``, the name of a matplotlib colour
-map (default greyscale, white for low values). ``dev.cursor(x, y)`` waits for
+map (default greyscale, white for low values). ``fig.cursor(x, y)`` waits for
 a key press or click over any of the image panels and returns the panel
-number, position and key; ``dev.events()`` returns, without waiting, the keys
+number, position and key; ``fig.events()`` returns, without waiting, the keys
 pressed over image panels since it was last called. ``XYPanel.set_limits``
 resets only the axes it is given, and ``XYPanel.pan(dx)`` scrolls the X
 range, so neither undoes zooming by the user in the other axis.
-``open_device`` takes an optional ``default_size`` (inches) for new windows,
+``open_figure`` takes an optional ``default_size`` (inches) for new windows,
 to give them a shape that suits their plots.
 
 Overlays are lists of simple primitives (``hipercam.plotting.primitives``).

@@ -24,7 +24,7 @@ __all__ = (
 
 
 def intensity_limits(
-    ccd, iset="p", plo=5.0, phi=95.0, dlo=0.0, dhi=1000.0,
+    ccd, iset="p", plo=5.0, phi=95.0, ilo=0.0, ihi=1000.0,
     xlo=None, xhi=None, ylo=None, yhi=None,
 ):
     """Computes the intensity limits for plotting a :class:`CCD`.
@@ -36,12 +36,12 @@ def intensity_limits(
 
       iset : str
           'p' for percentiles (plo, phi), 'a' for min/max, 'd' for direct
-          values (dlo, dhi)
+          values (ilo, ihi)
 
       plo, phi : float
           percentiles if iset == 'p'
 
-      dlo, dhi : float
+      ilo, ihi : float
           intensities if iset == 'd'
 
       xlo, xhi, ylo, yhi : float | None
@@ -63,7 +63,7 @@ def intensity_limits(
         vmin, vmax = ccd.min(), ccd.max()
 
     elif iset == "d":
-        vmin, vmax = dlo, dhi
+        vmin, vmax = ilo, ihi
 
     else:
         raise ValueError('did not recognise iset = "' + iset + '"')

@@ -34,8 +34,8 @@ from hipercam.scripts.reduce import ReductionPlotter
 from hipercam.tests import plotting_data as pdat
 
 
-def server_stats(dev):
-    t = getattr(dev, "transport", None)
+def server_stats(fig):
+    t = getattr(fig, "transport", None)
     if t is not None and hasattr(t, "conn"):
         return t.call(("stats",))[1]
     if t is not None and hasattr(t, "dispatcher"):
@@ -43,39 +43,38 @@ def server_stats(dev):
     return None
 
 
-def finish(dev):
+def finish(fig):
     """Waits until everything has been drawn."""
-    t = getattr(dev, "transport", None)
+    t = getattr(fig, "transport", None)
     if t is not None and hasattr(t, "sync"):
         t.sync()
     else:
-        dev.refresh()
+        fig.refresh()
 
 
 def bench_images(mode, device, nccd, nframes=40):
     ccds = [pdat.make_fullframe_ccd(seed=n + 1) for n in range(nccd)]
     lims = [ccd.percentile((5.0, 99.5)) for ccd in ccds]
     backend = "pgplot" if mode == "pgplot" else "pyqtgraph"
-    dev = plotting.open_device(device, 12, 7.2, "bench", backend=backend)
+    fig = plotting.open_figure(device, 12, 7.2, "bench", backend=backend)
     nx = min(nccd, 3)
-    panels = dev.image_panels([f"CCD {n + 1}" for n in range(nccd)], nx,
+    panels = fig.image_panels([f"CCD {n + 1}" for n in range(nccd)], nx,
                               0.5, 2048.5, 0.5, 1024.5)
     # one frame to set things up
     for panel, ccd, (vmin, vmax) in zip(panels, ccds, lims):
         panel.show_ccd(ccd, vmin, vmax)
-    finish(dev)
-    before = server_stats(dev)
+    finish(fig)
+    before = server_stats(fig)
 
     t0 = time.perf_counter()
     for n in range(nframes):
         for panel, ccd, (vmin, vmax) in zip(panels, ccds, lims):
             # vary the scaling so that each frame differs
             panel.show_ccd(ccd, vmin, vmax * (1 + 0.01 * (n % 5)))
-        dev.refresh()
+        fig.refresh()
     t1 = time.perf_counter()
-    finish(dev)
-    t2 = time.perf_counter()
-    after = server_stats(dev)
+    finish(fig)
+    after = server_stats(fig)
     drawn = nframes if after is None else (after["images"] - before["images"]) / nccd
 
     # now wait for each frame to be drawn before sending the next: the time
@@ -85,10 +84,10 @@ def bench_images(mode, device, nccd, nframes=40):
     for n in range(nsync):
         for panel, ccd, (vmin, vmax) in zip(panels, ccds, lims):
             panel.show_ccd(ccd, vmin, vmax * (1 + 0.01 * (n % 5)))
-        dev.refresh()
-        finish(dev)
+        fig.refresh()
+        finish(fig)
     t4 = time.perf_counter()
-    dev.close()
+    fig.close()
     return dict(
         test="images", mode=mode, device=device, nccd=nccd,
         client_ms_per_frame=1000 * (t1 - t0) / nframes,
@@ -113,7 +112,7 @@ def bench_lightcurve(mode, device, nframes=10000, checkpoints=(1000, 5000, 10000
         plotter.update(results)
         times.append(time.perf_counter() - t)
     t1 = time.perf_counter()
-    finish(plotter.lcdev)
+    finish(plotter.lcfig)
     t2 = time.perf_counter()
     plotter.close()
     times = np.array(times)

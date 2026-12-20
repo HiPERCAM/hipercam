@@ -792,17 +792,17 @@ class ReductionPlotter:
         self.xlo, self.xhi, self.ylo, self.yhi = plot_lims
 
         self.devices = []
-        self.imdev = self.psfdev = self.lcdev = None
+        self.imfig = self.psffig = self.lcfig = None
 
         if implot:
-            self.imdev = self._open(imdevice, "reduce: images", backend)
-            self.impanels = self.imdev.image_panels(
+            self.imfig = self._open(imdevice, "reduce: images", backend)
+            self.impanels = self.imfig.image_panels(
                 ["CCD {:s}".format(cnam) for cnam in ccds], nx, *plot_lims, cmap
             )
 
         if psfplot:
-            self.psfdev = self._open(psfdevice, "reduce: PSF residuals", backend)
-            self.psfpanels = self.psfdev.image_panels(
+            self.psffig = self._open(psfdevice, "reduce: PSF residuals", backend)
+            self.psfpanels = self.psffig.image_panels(
                 ["CCD {:s}".format(cnam) for cnam in ccds], nx, *plot_lims, cmap
             )
 
@@ -811,13 +811,13 @@ class ReductionPlotter:
 
     def _open(self, spec, title, backend):
         # width and height 0: the backend's default size
-        dev = plotting.open_device(spec, 0, 0, title, backend)
-        self.devices.append(dev)
-        return dev
+        fig = plotting.open_figure(spec, 0, 0, title, backend)
+        self.devices.append(fig)
+        return fig
 
     def _setup_lightcurves(self, lcdevice, backend):
         rf = self.rfile
-        self.lcdev = self._open(lcdevice, "reduce: light curves", backend)
+        self.lcfig = self._open(lcdevice, "reduce: light curves", backend)
 
         # Panels from the top down. The light curve panel is always present,
         # with unit height; the others are optional.
@@ -846,7 +846,7 @@ class ReductionPlotter:
             keys.append("seeing")
             specs.append(PanelSpec('FWHM (")', 0, x2, 0, ssect["ymax"], ssect["height"]))
 
-        panels = self.lcdev.xy_panels(specs, "Time [mins]")
+        panels = self.lcfig.xy_panels(specs, "Time [mins]")
         self.panels = dict(zip(keys, panels))
 
         # current limits [x1, x2, y1, y2] of each panel, and those last sent
@@ -899,18 +899,18 @@ class ReductionPlotter:
     def refresh(self):
         """Refreshes all plot devices (keeps windows responsive while
         waiting)."""
-        for dev in self.devices:
-            dev.refresh()
+        for fig in self.devices:
+            fig.refresh()
 
     def hold(self):
         """To be called at the end of reduce: gives backends whose windows
         would vanish when the program ends the chance to keep them up."""
-        for dev in self.devices:
-            dev.hold()
+        for fig in self.devices:
+            fig.hold()
 
     def close(self):
-        for dev in self.devices:
-            dev.close()
+        for fig in self.devices:
+            fig.close()
 
     def _apertures(self, results, cnam):
         """The CcdAper for CCD cnam to plot, or None."""
@@ -950,7 +950,7 @@ class ReductionPlotter:
                 if ccd_aper is not None:
                     panel.apertures(ccd_aper)
 
-        self.imdev.refresh()
+        self.imfig.refresh()
         print(message)
 
     def _plot_psf(self, results, pccd):
@@ -992,7 +992,7 @@ class ReductionPlotter:
                 if ccd_aper is not None:
                     panel.apertures(ccd_aper)
 
-        self.psfdev.refresh()
+        self.psffig.refresh()
 
     def _set_tzero(self, results):
         skipbadt = self.rfile["general"]["skipbadt"]
@@ -1124,7 +1124,7 @@ class ReductionPlotter:
             for buf, series in self.buffers[key]:
                 buf.send(series)
 
-        self.lcdev.refresh()
+        self.lcfig.refresh()
 
 
 class BaseBuffer:

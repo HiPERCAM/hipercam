@@ -3,7 +3,7 @@ A backend that draws nothing (device '/null'). Never imports a graphics
 library, so it is safe on headless machines and in tests.
 """
 
-from ..base import Device, ImagePanel, XYPanel, Series
+from ..base import Figure, ImagePanel, XYPanel, Series
 
 
 class NullSeries(Series):
@@ -48,7 +48,7 @@ class NullImagePanel(ImagePanel):
         return (x, y, "q")
 
 
-class NullDevice(Device):
+class NullFigure(Figure):
     def image_panels(self, titles, nx, xlo, xhi, ylo, yhi, cmap=None):
         return [NullImagePanel() for _ in titles]
 
@@ -71,5 +71,5 @@ class NullDevice(Device):
         pass
 
 
-def open_null_device(spec, name, kind, width, height, title, default_size=None):
-    return NullDevice()
+def open_null_figure(spec, name, kind, width, height, title, default_size=None):
+    return NullFigure()

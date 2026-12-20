@@ -1,5 +1,5 @@
 """
-The client side of the pyqtgraph backend: Device / panel / series classes
+The client side of the pyqtgraph backend: Figure / panel / series classes
 that turn calls into protocol messages, and the transports that deliver
 them.
 
@@ -37,7 +37,7 @@ import warnings
 
 import numpy as np
 
-from ..base import Device, ImagePanel, Series, XYPanel
+from ..base import Figure, ImagePanel, Series, XYPanel
 from ..cmaps import is_default, lut
 from ..layout import grid_shape
 from ..scaling import CcdImage, WindowImage, ccd_levels
@@ -53,11 +53,11 @@ INPROCESS = False
 
 
 #
-# Devices
+# Figures
 #
 
 
-class QtDevice(Device):
+class QtFigure(Figure):
     """A window or file drawn by the pyqtgraph backend. All drawing is done
     by sending protocol messages (see protocol.py) through 'transport'."""
 
@@ -204,8 +204,8 @@ class QtImagePanel(ImagePanel):
     resolution so that it can be sent again at a new scale after zooming,
     and in full when the program finishes."""
 
-    def __init__(self, device, pid):
-        self.device = device
+    def __init__(self, figure, pid):
+        self.figure = figure
         self.pid = pid
         # guards the following, which the transport's reader thread changes
         # (set_scale) as well as the program
@@ -219,7 +219,7 @@ class QtImagePanel(ImagePanel):
     def _frame(self, image, vmin, vmax, clear, prims):
         # one message for images and overlays, so that the server can merge
         # them (see protocol.merge)
-        self.device._send("frame", self.pid, image, vmin, vmax, clear, prims)
+        self.figure._send("frame", self.pid, image, vmin, vmax, clear, prims)
 
     def show_ccd(self, ccd, vmin, vmax):
         # send colour table indices rather than intensities: all that is
@@ -243,7 +243,7 @@ class QtImagePanel(ImagePanel):
             sampled, steps = sample_image(self._image, ux, uy)
             if steps != self._steps:
                 self._steps = steps
-                self.device._send("resample", self.pid, sampled)
+                self.figure._send("resample", self.pid, sampled)
 
     def draw(self, primitives):
         prims = list(primitives)
@@ -254,35 +254,35 @@ class QtImagePanel(ImagePanel):
         self._frame(None, None, None, True, [])
 
     def cursor(self, x, y):
-        reply = self.device._call("cursor", self.pid, x, y, False)
+        reply = self.figure._call("cursor", self.pid, x, y, False)
         if reply is None:
             return (x, y, "q")
         return tuple(reply[1:4])
 
 
 class QtXYPanel(XYPanel):
-    def __init__(self, device, pid):
-        self.device = device
+    def __init__(self, figure, pid):
+        self.figure = figure
         self.pid = pid
 
     def series(self, dcol, ecol=None, ch=None):
-        sid = next(self.device._sids)
-        self.device._send("series", self.pid, sid, dcol, ecol, ch)
-        return QtSeries(self.device, sid)
+        sid = next(self.figure._sids)
+        self.figure._send("series", self.pid, sid, dcol, ecol, ch)
+        return QtSeries(self.figure, sid)
 
     def set_limits(self, x1=None, x2=None, y1=None, y2=None):
-        self.device._send("limits", self.pid, x1, x2, y1, y2)
+        self.figure._send("limits", self.pid, x1, x2, y1, y2)
 
     def pan(self, dx):
-        self.device._send("xpan", self.pid, float(dx))
+        self.figure._send("xpan", self.pid, float(dx))
 
     def draw(self, primitives):
         prims = list(primitives)
         if prims:
-            self.device._send("xy_draw", self.pid, False, prims)
+            self.figure._send("xy_draw", self.pid, False, prims)
 
     def clear_overlays(self):
-        self.device._send("xy_draw", self.pid, True, [])
+        self.figure._send("xy_draw", self.pid, True, [])
 
 
 def _arrays(t, f, fe, symb):
@@ -300,18 +300,18 @@ def _arrays(t, f, fe, symb):
 
 
 class QtSeries(Series):
-    def __init__(self, device, sid):
-        self.device = device
+    def __init__(self, figure, sid):
+        self.figure = figure
         self.sid = sid
 
     def append(self, t, f, fe, symb):
-        self.device._send("append", self.sid, *_arrays(t, f, fe, symb))
+        self.figure._send("append", self.sid, *_arrays(t, f, fe, symb))
 
     def set_data(self, t, f, fe, symb):
-        self.device._send("set_data", self.sid, *_arrays(t, f, fe, symb))
+        self.figure._send("set_data", self.sid, *_arrays(t, f, fe, symb))
 
     def trim(self, tmin):
-        self.device._send("trim", self.sid, float(tmin))
+        self.figure._send("trim", self.sid, float(tmin))
 
 
 #
@@ -723,19 +723,19 @@ def socket_transport():
     return _socket
 
 
-def open_qt_device(spec, name, kind, width, height, title, default_size=None):
+def open_qt_figure(spec, name, kind, width, height, title, default_size=None):
     """Factory for the 'pyqtgraph' backend (see hipercam.plotting)."""
     if kind in HARDCOPY_KINDS:
         path = os.path.abspath(name or f"hipercam.{kind}")
         if not path.lower().endswith("." + kind):
             path += "." + kind
-        return QtDevice(
+        return QtFigure(
             inprocess_transport(True), path, title, width, height, path, default_size
         )
 
     if kind in INTERACTIVE_KINDS:
         transport = inprocess_transport(False) if INPROCESS else socket_transport()
-        return QtDevice(
+        return QtFigure(
             transport, name or "1", title, width, height, default_size=default_size
         )
 

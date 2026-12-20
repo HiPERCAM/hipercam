@@ -1,7 +1,10 @@
 """
 The pyqtgraph plotting backend ('pyqtgraph' in hipercam.plotting).
 
-* client.py: the Device classes used by programs, and the transports that
+Internal: not part of hipercam's public API (see :mod:`hipercam.plotting`),
+so it may change in any release.
+
+* client.py: the Figure classes used by programs, and the transports that
   deliver their drawing to the plot server or to an in-process Qt host
 * server.py: the plot server process
 * protocol.py: the messages between them
