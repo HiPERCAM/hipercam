@@ -1,6 +1,7 @@
 """
-The baseline scenarios of pgplot_baselines.py, expressed with the
-hipercam.plotting API so that they can be rendered by any backend:
+Plotting scenarios (first written to compare with renders by the original
+PGPLOT code), expressed with the hipercam.plotting API so that they can be
+rendered by any backend:
 
     PYTHONPATH=. python devtools/plotting/scenarios.py BACKEND OUTDIR [EXT] [names...]
 

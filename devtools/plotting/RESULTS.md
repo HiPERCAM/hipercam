@@ -1,5 +1,9 @@
 # Plotting benchmark results
 
+Of the scripts named below, only `bench_plotting.py` remains; the others
+(`bench_pgplot_original.py`, `bench_draw.py`, `bench_draw_lc.py`) are in
+the git history up to `f76b286`.
+
 Measured on an Apple Silicon Mac (macOS, Python 3.13, Qt 5.15 via PyQt5,
 pyqtgraph 0.14) with `bench_pgplot_original.py` and `bench_plotting.py`.
 Image tests show full-frame HiPERCAM-sized CCDs (2048 x 1024, four

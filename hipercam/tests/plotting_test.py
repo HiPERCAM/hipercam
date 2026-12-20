@@ -33,10 +33,6 @@ try:
 except Exception:
     HAVE_PYQTGRAPH = False
 
-BASELINES = os.path.join(
-    os.path.dirname(__file__), "..", "..", "devtools", "plotting", "baselines"
-)
-
 #: patch target that draws Qt windows in the test's own process
 INPROCESS = "hipercam.plotting.qt.client.INPROCESS"
 
@@ -448,45 +444,6 @@ class TestPgplotBackend(unittest.TestCase):
     def tearDown(self):
         os.chdir(self.cwd)
         self.tmp.cleanup()
-
-    def test_images_match_baseline(self):
-        import sys
-
-        sys.path.insert(0, os.path.join(BASELINES, ".."))
-        try:
-            import scenarios
-            import compare
-        finally:
-            sys.path.pop(0)
-        scenarios.scenario_images("pgplot", ".")
-        self.assertTrue(os.path.exists("images.png"))
-        base = os.path.join(BASELINES, "images.png")
-        if not os.path.exists(base):
-            self.skipTest("baselines not available")
-        a, b = compare.load(base), compare.load("images.png")
-        self.assertEqual(a.shape, b.shape)
-        # left half (CCD 1) should be essentially identical to the original
-        # code; the right half differs only where the original leaked line
-        # widths.
-        half = a.shape[1] // 2
-        self.assertLess(compare.diff_fraction(a[:, :half], b[:, :half]), 0.002)
-
-    def test_reduce_matches_baseline(self):
-        import sys
-
-        sys.path.insert(0, os.path.join(BASELINES, ".."))
-        try:
-            import scenarios
-            import compare
-        finally:
-            sys.path.pop(0)
-        for name in ("reduce_mag", "reduce_tkeep"):
-            base = os.path.join(BASELINES, name + ".png")
-            if not os.path.exists(base):
-                self.skipTest("baselines not available")
-            getattr(scenarios, "scenario_" + name)("pgplot", ".")
-            frac = compare.diff_fraction(compare.load(base), compare.load(name + ".png"))
-            self.assertLess(frac, 0.001, name)
 
     def test_device_cursor_maps_panels(self):
         # pgcurs reports positions in the frame of the starting panel; the

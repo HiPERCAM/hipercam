@@ -1,6 +1,6 @@
 """
-Benchmarks of hipercam.plotting backends, comparable with
-bench_pgplot_original.py.
+Benchmarks of hipercam.plotting backends (comparable with the timings of
+the original PGPLOT code in RESULTS.md).
 
     PYTHONPATH=. python devtools/plotting/bench_plotting.py MODE [DEVICE]
 
