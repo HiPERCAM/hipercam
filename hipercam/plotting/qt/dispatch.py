@@ -9,6 +9,7 @@ from any previous owner are ignored.
 """
 
 import functools
+import os
 
 from .app import offscreen_platform, use_opengl
 from .scene import DEFAULT_SIZE, PlotWindow, SeriesView
@@ -196,6 +197,19 @@ class Dispatcher:
     def _stats(self, reply):
         self.flush()
         reply(("stats", dict(self.stats)))
+
+    def _status(self, reply):
+        import hipercam
+
+        windows = [
+            {"title": win.windowTitle(), "in_use": win.owner is not None}
+            for win in self.windows.values()
+            if not (win.closed or win.hidden)
+        ]
+        reply(("status", {
+            "version": hipercam.__version__, "pid": os.getpid(),
+            "windows": windows, "stats": dict(self.stats),
+        }))
 
     def _close(self, reply, token):
         win = self.owners.pop(token, None)

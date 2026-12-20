@@ -39,6 +39,7 @@
 .. |hmeta| replace:: :func:`hmeta <hipercam.scripts.hmeta>`
 .. |hpackage| replace:: :func:`hpackage <hipercam.scripts.hpackage>`
 .. |hplot| replace:: :func:`hplot <hipercam.scripts.hplot>`
+.. |hplotserver| replace:: :func:`hplotserver <hipercam.scripts.hplotserver>`
 .. |joinup| replace:: :func:`joinup <hipercam.scripts.joinup>`
 .. |logsearch| replace:: :func:`logsearch <hipercam.scripts.logsearch>`
 .. |ltimes| replace:: :func:`ltimes <hipercam.scripts.ltimes>`

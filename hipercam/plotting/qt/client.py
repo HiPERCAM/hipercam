@@ -734,6 +734,42 @@ def stop_server(timeout=10.0):
     return True
 
 
+def server_status(timeout=10.0):
+    """Describes the plot server for this user and display. Returns None if
+    none is running, else a dict with 'protocol' (the server's protocol
+    version, None if it did not answer) and 'compatible' (whether it speaks
+    this hipercam's protocol), and for a compatible server the contents of
+    its 'status' reply (see protocol.py)."""
+    from multiprocessing import AuthenticationError
+    from multiprocessing.connection import Client
+
+    address, family, keyfile, logfile = server_files()
+    if not os.path.exists(keyfile):
+        return None
+    try:
+        conn = Client(address, family=family, authkey=read_or_make_key(keyfile))
+    except (OSError, EOFError, AuthenticationError):
+        return None
+
+    def receive():
+        if not conn.poll(timeout):
+            raise TimeoutError
+        return recv_msg(conn)
+
+    try:
+        send_msg(conn, ("hello", PROTOCOL_VERSION))
+        status, protocol = receive()
+        info = {"protocol": protocol, "compatible": status == "ok"}
+        if info["compatible"]:
+            send_msg(conn, ("status",))
+            info.update(receive()[1])
+        return info
+    except (OSError, EOFError, TimeoutError):
+        return {"protocol": None, "compatible": False}
+    finally:
+        conn.close()
+
+
 _socket = None
 
 

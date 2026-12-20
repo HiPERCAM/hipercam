@@ -30,6 +30,7 @@ Client -> server (no reply unless noted)::
   ("save", token, path)                               -> ("saved", path)
   ("sync",)                                           -> ("sync",)
   ("stats",)                                          -> ("stats", dict)
+  ("status",)                                         -> ("status", dict)
   ("close", token)
   ("shutdown",)
 
@@ -43,7 +44,11 @@ in x and y, when it is first shown and whenever zooming or resizing
 changes it. The client uses it to send images sampled at about the
 resolution of the screen (every n-th pixel, as the server would draw them
 anyway), so that large images cost less to send. 'closed' tells a figure that
-the user has closed its window, so that the program can stop. 'resample' replaces the
+the user has closed its window, so that the program can stop.
+
+'status' describes the server, for hplotserver: its hipercam version, its
+process id, its open windows (title, and whether a program is drawing in
+it) and the 'stats' counters. 'resample' replaces the
 image shown in a panel by the same image sampled differently (after the
 scale has changed, or at full resolution when the program finishes),
 leaving overlays and intensity limits as they are.
@@ -61,7 +66,7 @@ import threading
 import time
 
 #: bump whenever the messages change incompatibly
-PROTOCOL_VERSION = 6
+PROTOCOL_VERSION = 7
 
 COALESCED = ("frame", "resample", "xy_draw", "limits")
 

@@ -643,9 +643,9 @@ Problems with plot windows
 and "reduce: light curves", drawn by the plot server (see :ref:`plotting`).
 If another copy of |reduce| is plotting to the same windows, the most recent
 one to start takes them over. If windows do not appear,
-look at the plot server's log file and, if need be, stop the server with
-``python -m hipercam.plotting.qt.server --stop``; it will be restarted when
-next needed. If you are using the PGPLOT backend and see messages such as::
+look at the plot server's log file (``hplotserver log``) and, if need be,
+stop the server with ``hplotserver stop``; it will be restarted when next
+needed. If you are using the PGPLOT backend and see messages such as::
 
   %PGPLOT, PGSCH: no graphics device has been selected
 

@@ -66,9 +66,10 @@ Right-click gives a menu which includes exporting the plot to a file. Closing a 
 just hides it until a command plots to it again. Closing the image window of
 |reduce| or |rtplot| while it runs stops the command; closing their other windows
 just stops those plots. The server exits by itself once no command is
-using it and all its windows have been closed. To stop it at once::
-
-  python -m hipercam.plotting.qt.server --stop
+using it and all its windows have been closed. The command |hplotserver|
+shows whether it is running and which windows it has open
+(``hplotserver status``), stops it at once (``hplotserver stop``), and shows
+its log (``hplotserver log``).
 
 The server writes a log file, which is the place to look if plots do not
 appear. It is called ``hipercam-plot-<user>-<display>.log`` and lives in the

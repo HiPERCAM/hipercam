@@ -536,6 +536,40 @@ class TestScripts(unittest.TestCase):
             nrt.nrtplot(["nrtplot", "defect=none", "profit=no", "tupdate=0.2", "memory=no"]
                         + RTPLOT_ARGS)
 
+    @unittest.skipUnless(HAVE_PYQTGRAPH, "needs pyqtgraph")
+    def test_hplotserver_no_server(self):
+        # each action with no plot server running; the action goes back to
+        # 'status' each time, which gives the log's location regardless
+        from hipercam.plotting.qt import client
+        from hipercam.scripts.hplotserver import hplotserver
+
+        def run(*args):
+            with mock.patch("builtins.print") as printed:
+                hplotserver(["hplotserver", *args])
+            return [" ".join(map(str, c.args)) for c in printed.call_args_list]
+
+        sockdir = tempfile.mkdtemp(dir="/tmp" if os.path.isdir("/tmp") else None)
+        try:
+            with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_DIR": sockdir}):
+                logfile = client.server_files()[3]
+                self.assertEqual(run("stop"), ["no plot server running"])
+                for args in (["\\"], ["status"]):
+                    self.assertEqual(run(*args), ["no plot server running", f"log: {logfile}"])
+                self.assertEqual(run("log", "5"), [f"no plot server log ({logfile})"])
+
+                # nlines from the end, or 0 for all of them
+                with open(logfile, "w") as fout:
+                    fout.writelines(f"line {n}\n" for n in range(30))
+                out = run("log", "5")
+                self.assertEqual(out[1], "last 5 of 30 lines:\n")
+                self.assertEqual(out[2], "".join(f"line {n}\n" for n in range(25, 30)))
+                self.assertEqual(run("log", "0")[1], "all 30 lines:\n")
+                self.assertEqual(run("log", "40")[1], "all 30 lines:\n")
+        finally:
+            import shutil
+
+            shutil.rmtree(sockdir, ignore_errors=True)
+
 
 @unittest.skipUnless(HAVE_PGPLOT, "needs trm.pgplot")
 class TestPgplotBackend(unittest.TestCase):
@@ -1402,7 +1436,7 @@ class TestQtBackend(unittest.TestCase):
         import hipercam.plotting.qt.client as client
 
         sockdir = tempfile.mkdtemp(dir="/tmp" if os.path.isdir("/tmp") else None)
-        env = {"HIPERCAM_PLOT_DIR": sockdir}
+        env = {"HIPERCAM_PLOT_DIR": sockdir, "HIPERCAM_ENV": self.tmp.name}
         with mock.patch.dict(os.environ, env):
             saved, client._socket = client._socket, None
             try:
@@ -1437,6 +1471,20 @@ class TestQtBackend(unittest.TestCase):
                 self.assertIsNotNone(panel._steps)
                 self.assertTrue(all(max(step) > 1 for step in panel._steps))
                 before = transport.call(("stats",))[1]["resamples"]
+
+                # hplotserver reports the server and the window in use
+                import hipercam
+                from hipercam.scripts.hplotserver import hplotserver
+
+                info = client.server_status()
+                self.assertTrue(info["compatible"])
+                self.assertEqual(info["version"], hipercam.__version__)
+                self.assertIn({"title": "test", "in_use": True}, info["windows"])
+                with mock.patch("builtins.print") as printed:
+                    hplotserver(["hplotserver", "status"])
+                out = [" ".join(map(str, c.args)) for c in printed.call_args_list]
+                self.assertIn(f"process {info['pid']}", out[0])
+                self.assertIn("  test (a command is plotting in it)", out)
                 fig.close()
                 self.assertIsNone(panel._steps)
                 self.assertEqual(transport.call(("stats",))[1]["resamples"], before + 1)
