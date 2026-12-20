@@ -56,9 +56,9 @@ def scenario_fit(backend, outdir, ext="png"):
     )
     r = np.linspace(0, R.max(), 400)
     panel.draw([
-        Markers(R[ok], data[ok], 1, 1.0, 1),
-        Markers(R[~ok], data[~ok], 5, 1.0, 2),
-        Polyline(r, sky + height * np.exp(-alpha * r**2), 3),
+        Markers(R[ok], data[ok], 1, 1.0, "black"),
+        Markers(R[~ok], data[~ok], 5, 1.0, "red"),
+        Polyline(r, sky + height * np.exp(-alpha * r**2), "green"),
     ])
     fig.close()
 

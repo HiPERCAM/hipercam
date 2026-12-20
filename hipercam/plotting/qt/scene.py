@@ -108,10 +108,10 @@ def style_plot(plot, ch, title="", xlabel="", ylabel="", show_x_values=True):
     """Gives a PlotItem the hipercam look: a box of four axes in the axis
     colour with inward ticks, numbers on the left and bottom only."""
     P = Params
-    axis_pen = pg.mkPen(qcolor(P["axis.ci"]))
+    axis_pen = pg.mkPen(qcolor(P["axis.col"]))
     numbers = qfont(P["axis.number.ch"] * ch)
     label_css = {
-        "color": qcolor(P["axis.label.ci"]).name(),
+        "color": qcolor(P["axis.label.col"]).name(),
         "font-size": f"{int(round(P['axis.label.ch'] * ch))}px",
     }
     for name in ("left", "bottom", "right", "top"):
@@ -153,8 +153,8 @@ def draw_primitives(plot, prims, ch):
     items = []
     paths = {}
 
-    def path_for(ci, lw, ls):
-        key = (tuple(rgb(ci)), float(lw), int(ls))
+    def path_for(colour, lw, ls):
+        key = (tuple(rgb(colour)), float(lw), int(ls))
         return paths.setdefault(key, QtGui.QPainterPath())
 
     for p in prims:
@@ -162,16 +162,16 @@ def draw_primitives(plot, prims, ch):
             x = np.asarray(p.x, dtype=float)
             y = np.asarray(p.y, dtype=float)
             if len(x) > 1:
-                path_for(p.ci, p.lw, p.ls).addPath(pg.arrayToQPath(x, y, connect="all"))
+                path_for(p.col, p.lw, p.ls).addPath(pg.arrayToQPath(x, y, connect="all"))
 
         elif isinstance(p, Circle):
-            path_for(p.ci, p.lw, p.ls).addEllipse(QtCore.QPointF(p.x, p.y), p.r, p.r)
+            path_for(p.col, p.lw, p.ls).addEllipse(QtCore.QPointF(p.x, p.y), p.r, p.r)
 
         elif isinstance(p, Arrow):
-            path = path_for(p.ci, p.lw, 1)
+            path = path_for(p.col, p.lw, 1)
             path.moveTo(p.x1, p.y1)
             path.lineTo(p.x2, p.y2)
-            col = qcolor(p.ci)
+            col = qcolor(p.col)
             head = pg.ArrowItem(
                 pos=(p.x2, p.y2),
                 angle=arrow_angle(p.x2 - p.x1, p.y2 - p.y1),
@@ -191,14 +191,14 @@ def draw_primitives(plot, prims, ch):
                     x=x,
                     y=np.array(p.y, dtype=float, ndmin=1),
                     pxMode=True,
-                    **symbol_style(p.symbol, p.ch, p.ci),
+                    **symbol_style(p.symbol, p.ch, p.col),
                 )
                 plot.addItem(item)
                 items.append(item)
 
         elif isinstance(p, Text):
             item = pg.TextItem(
-                p.text, color=qcolor(p.ci), anchor=(p.fjust, 0.8), angle=p.angle
+                p.text, color=qcolor(p.col), anchor=(p.fjust, 0.8), angle=p.angle
             )
             item.setFont(qfont(p.ch * ch, bold=p.lw >= 3))
             item.setPos(p.x, p.y)
@@ -366,7 +366,7 @@ class ImagePanelView(PanelView):
                 self.plot.removeItem(item)
         self.images, self.static = [], []
         P = Params
-        box_pen = qpen(P["win.box.ci"])
+        box_pen = qpen(P["win.box.col"])
         for wimg in image.windows:
             left, right, bottom, top = wimg.extent
             rect = QtCore.QRectF(left, bottom, right - left, top - bottom)
@@ -386,7 +386,7 @@ class ImagePanelView(PanelView):
                     FreeText(
                         self.plot,
                         wimg.label,
-                        qcolor(P["win.label.ci"]),
+                        qcolor(P["win.label.col"]),
                         qfont(P["win.label.ch"] * self.ch),
                         left,
                         bottom,
@@ -396,7 +396,7 @@ class ImagePanelView(PanelView):
 
         # outline of the whole CCD (pixel centres at integers from 1)
         box = QtWidgets.QGraphicsRectItem(0.5, 0.5, image.nxtot, image.nytot)
-        box.setPen(qpen(P["ccd.box.ci"]))
+        box.setPen(qpen(P["ccd.box.col"]))
         box.setZValue(5)
         self.plot.addItem(box)
         self.static.append(box)
@@ -840,8 +840,8 @@ class PlotWindow(pg.GraphicsView):
         (x, y). Calls 'callback' with ("cursor", x, y, key, pid)."""
         self.finish_cursor("q")
         pids = list(range(len(self.image_panels))) if anywhere else [pid]
-        # dashed red (PGPLOT colour 2) cross-hair in each panel
-        pen = pg.mkPen(qcolor(2), style=Qt.PenStyle.DashLine)
+        # dashed red cross-hair in each panel
+        pen = pg.mkPen(qcolor("red"), style=Qt.PenStyle.DashLine)
         cross = []
         for n in pids:
             lines = (

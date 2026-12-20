@@ -10,7 +10,7 @@ from matplotlib.patches import Circle
 
 from ... import defect, utils
 from ...core import HipercamError
-from .style import Params
+from ..style import Params, rgb
 
 
 def plot_window(ax, win, label="", animated=False, artists=None):
@@ -51,7 +51,7 @@ def plot_window(ax, win, label="", animated=False, artists=None):
             ax.plot(
                 [left, right, right, left, left],
                 [bottom, bottom, top, top, bottom],
-                color=Params["win.box.col"],
+                color=rgb(Params["win.box.col"]),
                 animated=animated,
             )[0]
         )
@@ -63,7 +63,7 @@ def plot_window(ax, win, label="", animated=False, artists=None):
                     bottom - 3,
                     label,
                     fontsize=Params["win.label.fs"],
-                    color=Params["win.label.col"],
+                    color=rgb(Params["win.label.col"]),
                     ha="right",
                     va="top",
                     clip_on=True,
@@ -224,7 +224,7 @@ def plot_ccd(
         artists["border"] = ax.plot(
             [0.5, ccd.nxtot + 0.5, ccd.nxtot + 0.5, 0.5, 0.5],
             [0.5, 0.5, ccd.nytot + 0.5, ccd.nytot + 0.5, 0.5],
-            color=Params["ccd.box.col"],
+            color=rgb(Params["ccd.box.col"]),
             animated=animated,
         )
 
@@ -236,7 +236,7 @@ def plot_ccd(
             artists["labels"].append(
                 ax.set_title(
                     tlabel,
-                    color=Params["axis.label.col"],
+                    color=rgb(Params["axis.label.col"]),
                     fontsize=Params["axis.label.fs"],
                     animated=animated,
                 )
@@ -245,7 +245,7 @@ def plot_ccd(
             artists["labels"].append(
                 ax.set_xlabel(
                     xlabel,
-                    color=Params["axis.label.col"],
+                    color=rgb(Params["axis.label.col"]),
                     fontsize=Params["axis.label.fs"],
                     animated=animated,
                 )
@@ -254,7 +254,7 @@ def plot_ccd(
             artists["labels"].append(
                 ax.set_ylabel(
                     ylabel,
-                    color=Params["axis.label.col"],
+                    color=rgb(Params["axis.label.col"]),
                     fontsize=Params["axis.label.fs"],
                     animated=animated,
                 )
@@ -321,9 +321,9 @@ def plot_aperture(ax, aper, label="", ccdAper=None, animated=False, artists=None
                     aper.rtarg,
                     fill=False,
                     color=(
-                        Params["aper.reference.col"]
+                        rgb(Params["aper.reference.col"])
                         if aper.ref
-                        else Params["aper.target.col"]
+                        else rgb(Params["aper.target.col"])
                     ),
                     ls="dashdot" if aper.compo else "solid",
                     animated=animated,
@@ -339,9 +339,9 @@ def plot_aperture(ax, aper, label="", ccdAper=None, animated=False, artists=None
                     aper.rsky1,
                     fill=False,
                     color=(
-                        Params["aper.reference.col"]
+                        rgb(Params["aper.reference.col"])
                         if aper.ref
-                        else Params["aper.sky.col"]
+                        else rgb(Params["aper.sky.col"])
                     ),
                     ls="dashdot" if aper.compo else "solid",
                     animated=animated,
@@ -356,9 +356,9 @@ def plot_aperture(ax, aper, label="", ccdAper=None, animated=False, artists=None
                     aper.rsky2,
                     fill=False,
                     color=(
-                        Params["aper.reference.col"]
+                        rgb(Params["aper.reference.col"])
                         if aper.ref
-                        else Params["aper.sky.col"]
+                        else rgb(Params["aper.sky.col"])
                     ),
                     ls="dashdot" if aper.compo else "solid",
                     animated=animated,
@@ -396,7 +396,7 @@ def plot_aperture(ax, aper, label="", ccdAper=None, animated=False, artists=None
                         head_width=18,
                         head_length=30,
                         lw=2,
-                        color=Params["aper.link.col"],
+                        color=rgb(Params["aper.link.col"]),
                         animated=animated,
                     )
                 )
@@ -411,7 +411,7 @@ def plot_aperture(ax, aper, label="", ccdAper=None, animated=False, artists=None
                     [aper.x, aper.x + xoff],
                     [aper.y, aper.y + yoff],
                     "--",
-                    color=Params["aper.mask.col"],
+                    color=rgb(Params["aper.mask.col"]),
                     animated=animated,
                 )[0]
             )
@@ -424,7 +424,7 @@ def plot_aperture(ax, aper, label="", ccdAper=None, animated=False, artists=None
                         r,
                         fill=False,
                         ls="dashed",
-                        color=Params["aper.mask.col"],
+                        color=rgb(Params["aper.mask.col"]),
                         animated=animated,
                     )
                 )
@@ -440,7 +440,7 @@ def plot_aperture(ax, aper, label="", ccdAper=None, animated=False, artists=None
                     [aper.x, aper.x + xoff],
                     [aper.y, aper.y + yoff],
                     "--",
-                    color=Params["aper.extra.col"],
+                    color=rgb(Params["aper.extra.col"]),
                     animated=animated,
                 )[0]
             )
@@ -453,7 +453,7 @@ def plot_aperture(ax, aper, label="", ccdAper=None, animated=False, artists=None
                         aper.rtarg,
                         fill=False,
                         ls="dashed",
-                        color=Params["aper.extra.col"],
+                        color=rgb(Params["aper.extra.col"]),
                         animated=animated,
                     )
                 )
@@ -465,7 +465,7 @@ def plot_aperture(ax, aper, label="", ccdAper=None, animated=False, artists=None
                     aper.x - aper.rsky2,
                     aper.y - aper.rsky2,
                     label,
-                    color=Params["aper.label.col"],
+                    color=rgb(Params["aper.label.col"]),
                     ha="right",
                     va="top",
                     bbox=dict(ec="0.8", fc="0.8", alpha=0.7, boxstyle="round, pad=0"),
@@ -531,7 +531,7 @@ def plot_aperture(ax, aper, label="", ccdAper=None, animated=False, artists=None
                     head_width=18,
                     head_length=30,
                     lw=2,
-                    color=Params["aper.link.col"],
+                    color=rgb(Params["aper.link.col"]),
                     animated=animated,
                 )
                 n += 1
@@ -649,7 +649,7 @@ def plot_defect(ax, dfct, animated=False, artists=None):
                     dfct.x,
                     dfct.y,
                     "o",
-                    color=Params["defect.moderate.col"],
+                    color=rgb(Params["defect.moderate.col"]),
                     ms=3,
                     animated=animated,
                 )
@@ -658,7 +658,7 @@ def plot_defect(ax, dfct, animated=False, artists=None):
                     dfct.x,
                     dfct.y,
                     "o",
-                    color=Params["defect.severe.col"],
+                    color=rgb(Params["defect.severe.col"]),
                     ms=3,
                     animated=animated,
                 )
@@ -669,22 +669,22 @@ def plot_defect(ax, dfct, animated=False, artists=None):
                     [dfct.x1, dfct.x2],
                     [dfct.y1, dfct.y2],
                     "--",
-                    color=Params["defect.moderate.col"],
+                    color=rgb(Params["defect.moderate.col"]),
                     animated=animated,
                 )
             elif dfct.severity == defect.Severity.SEVERE:
                 artists = ax.plot(
                     [dfct.x1, dfct.x2],
                     [dfct.y1, dfct.y2],
-                    color=Params["defect.severe.col"],
+                    color=rgb(Params["defect.severe.col"]),
                     animated=animated,
                 )
 
         elif isinstance(dfct, defect.Hot):
             if dfct.severity == defect.Severity.MODERATE:
-                col = Params["defect.moderate.col"]
+                col = rgb(Params["defect.moderate.col"])
             elif dfct.severity == defect.Severity.SEVERE:
-                col = Params["defect.severe.col"]
+                col = rgb(Params["defect.severe.col"])
 
             artists = [
                 ax.text(

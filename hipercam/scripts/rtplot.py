@@ -31,10 +31,13 @@ __all__ = [
 ]
 
 #: colours of the FWHM histories of successive profile-fit targets
-FWHM_COLOURS = (2, 3, 4, 5, 6, 8, 10, 7, 13, 9)
+FWHM_COLOURS = (
+    "red", "green", "blue", "pink", "purple", "orange", "magenta", "turquoise",
+    "darkred", "mustard",
+)
 
 #: colour of one-off profile fits made with the space bar
-ONTHEFLY_CI = 8
+ONTHEFLY_COL = "orange"
 
 #: default sizes (inches) of new profile fit and FWHM history windows
 FIT_SIZE = (4.8, 7.2)
@@ -837,8 +840,8 @@ def rtplot(args=None):
             )
             panel.draw(
                 [
-                    Circle(pfit.x, pfit.y, pfit.fwhm, ONTHEFLY_CI),
-                    Markers([pfit.x], [pfit.y], Symbol.CROSS, 1.0, ONTHEFLY_CI),
+                    Circle(pfit.x, pfit.y, pfit.fwhm, ONTHEFLY_COL),
+                    Markers([pfit.x], [pfit.y], Symbol.CROSS, 1.0, ONTHEFLY_COL),
                 ]
             )
 
@@ -1129,11 +1132,11 @@ def rtplot(args=None):
                     results, message = pfit.fit(ccd, *fitargs)
                     print(f" targ {pfit.ntarg}: {message}")
                     if results is None:
-                        ci = 2
+                        col = "red"
                     else:
-                        ci = 3
-                        prims.append(Circle(pfit.x, pfit.y, pfit.fwhm, ci))
-                    prims.append(Markers([pfit.x], [pfit.y], Symbol.CROSS, 1.0, ci))
+                        col = "green"
+                        prims.append(Circle(pfit.x, pfit.y, pfit.fwhm, col))
+                    prims.append(Markers([pfit.x], [pfit.y], Symbol.CROSS, 1.0, col))
                     panels[ccds.index(pfit.cnam)].draw(prims)
                     fits.append(None if results is None else (pfit, results))
 
@@ -1239,13 +1242,13 @@ def select_targets(
     return targets
 
 
-def search_prims(pfit, ci=2):
+def search_prims(pfit, col="red"):
     """Primitives to plot the search region of a profile fit target,
     labelled with the target number."""
     xlo, xhi, ylo, yhi = pfit.region()
     return [
-        rect(xlo, xhi, ylo, yhi, ci, 2),
-        Text(xlo, ylo, str(pfit.ntarg), ci, 1.0, 0.0, 1.3, 2),
+        rect(xlo, xhi, ylo, yhi, col, 2),
+        Text(xlo, ylo, str(pfit.ntarg), col, 1.0, 0.0, 1.3, 2),
     ]
 
 
@@ -1304,8 +1307,8 @@ class ProfitPlots:
                 # the (circular) fit region: show the former, as crosses
                 if pfit.nrej and ok.any():
                     rej = ~ok & (R <= R[ok].max())
-                    prims.append(Markers(R[rej], data[rej], Symbol.CROSS, 1.0, 2))
-                prims.append(Polyline(r, f, 3))
+                    prims.append(Markers(R[rej], data[rej], Symbol.CROSS, 1.0, "red"))
+                prims.append(Polyline(r, f, "green"))
                 fplot.draw(prims)
         self.pffig.refresh()
 

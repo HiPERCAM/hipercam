@@ -5,7 +5,8 @@ server, and the queue used to hold them.
 Messages are tuples whose first element names the operation. Everything in
 them is plain data (numbers, strings, numpy arrays, CcdImage and
 primitives) so they can be pickled. Figures are identified by a 'token'
-unique to each opened figure; panels and series by integers.
+unique to each opened figure; panels and series by integers. Colours are
+names or (r,g,b) tuples (see :mod:`hipercam.plotting.style`).
 
 Client -> server (no reply unless noted)::
 
@@ -66,7 +67,7 @@ import threading
 import time
 
 #: bump whenever the messages change incompatibly
-PROTOCOL_VERSION = 7
+PROTOCOL_VERSION = 8
 
 COALESCED = ("frame", "resample", "xy_draw", "limits")
 

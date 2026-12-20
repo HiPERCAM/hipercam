@@ -11,7 +11,7 @@ import numpy as np
 import hipercam as hcam
 from hipercam import fitting, utils
 from hipercam.ccd import crop_calib_frame_to
-from hipercam.plotting.mpl import ctrans
+from hipercam.plotting.style import COLOURS
 
 NaN = float("NaN")
 
@@ -22,6 +22,29 @@ LEGACY_GENERAL_KEYS = (
     "idevice", "iwidth", "iheight",
     "psfdevice",
 )
+
+
+def ctrans(cname):
+    """Checks a colour name read from a reduce file.
+
+    Returns None if cname is '!' (meaning no colour), cname itself if it is
+    a valid colour (see :func:`hipercam.plotting.style.rgb`), and otherwise
+    warns and returns 'black'.
+    """
+    # only matplotlib.colors, which doesn't import pyplot
+    from matplotlib.colors import is_color_like
+
+    if cname == "!":
+        return None
+    if cname in COLOURS or is_color_like(cname):
+        return cname
+
+    warnings.warn(
+        f"Failed to recognize colour = '{cname}'; defaulting to black.\n"
+        f"Recognised colours are {', '.join(sorted(COLOURS))},"
+        " or any named matplotlib colour (e.g. 'tab:blue').\n"
+    )
+    return "black"
 
 
 def toBool(rfile, section, param):

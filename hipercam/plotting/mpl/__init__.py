@@ -2,17 +2,12 @@
 """
 matplotlib plotting, for the static plotting scripts (``hplot``,
 ``setaper``, ``setdefect``, ``setfringe``, ``psfaper``, the summary plots,
-...). Its modules are :mod:`.style` (colours and sizes), :mod:`.draw`
-(hipercam's objects on matplotlib axes), :mod:`.windows` (figures and
+...). Its modules are :mod:`.draw` (hipercam's objects on matplotlib
+axes), :mod:`.windows` (figures and
 windows) and :mod:`.animation`; the functions the scripts use are imported
 here.
 """
 
-from .style import (
-    rgb,
-    ctrans,
-    Params,
-)
 from .draw import (
     plot_window,
     plot_window_data,
@@ -39,9 +34,6 @@ from .animation import (
 )
 
 __all__ = [
-    "rgb",
-    "ctrans",
-    "Params",
     "plot_window",
     "plot_window_data",
     "plot_ccd",

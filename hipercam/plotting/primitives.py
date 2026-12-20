@@ -6,8 +6,8 @@ as lists of these simple, picklable records in world (pixel) coordinates.
 Backends only need to know how to draw these, and the records can be sent
 to a separate plot-server process unchanged.
 
-Colours, sizes and line widths follow the conventions of
-:mod:`hipercam.plotting.style`.
+Colours (names or (r,g,b) tuples), sizes and line widths follow the
+conventions of :mod:`hipercam.plotting.style`.
 """
 
 from typing import NamedTuple, Any
@@ -20,7 +20,7 @@ __all__ = ("Polyline", "Circle", "Arrow", "Markers", "Text", "rect")
 class Polyline(NamedTuple):
     x: Any  # array of x values
     y: Any  # array of y values
-    ci: Any = 1
+    col: Any = "black"
     lw: float = 1
     ls: int = 1
 
@@ -29,7 +29,7 @@ class Circle(NamedTuple):
     x: float
     y: float
     r: float
-    ci: Any = 1
+    col: Any = "black"
     lw: float = 1
     ls: int = 1
 
@@ -39,7 +39,7 @@ class Arrow(NamedTuple):
     y1: float
     x2: float
     y2: float
-    ci: Any = 1
+    col: Any = "black"
     lw: float = 1
 
 
@@ -48,7 +48,7 @@ class Markers(NamedTuple):
     y: Any  # array
     symbol: int = 17
     ch: float = 1.0
-    ci: Any = 1
+    col: Any = "black"
 
 
 class Text(NamedTuple):
@@ -59,19 +59,19 @@ class Text(NamedTuple):
     x: float
     y: float
     text: str
-    ci: Any = 1
+    col: Any = "black"
     ch: float = 1.0
     angle: float = 0.0
     fjust: float = 0.0
     lw: float = 1
 
 
-def rect(xlo, xhi, ylo, yhi, ci=1, lw=1, ls=1):
+def rect(xlo, xhi, ylo, yhi, col="black", lw=1, ls=1):
     """Rectangle outline as a closed Polyline."""
     return Polyline(
         np.array([xlo, xhi, xhi, xlo, xlo], dtype=float),
         np.array([ylo, ylo, yhi, yhi, ylo], dtype=float),
-        ci,
+        col,
         lw,
         ls,
     )

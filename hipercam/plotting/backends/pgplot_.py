@@ -27,7 +27,7 @@ from ..cmaps import is_default
 from ..layout import grid_shape
 from ..primitives import Polyline, Circle, Arrow, Markers, Text
 from ..scaling import ccd_image
-from ..style import _CIS as CIS, Params, rgb
+from ..style import COLOURS, Params, rgb
 
 #: pgcurs reports mouse buttons as these keys
 BUTTONS = {"A": "left", "D": "middle", "X": "right"}
@@ -51,9 +51,12 @@ class PgplotFigure(Figure):
         self.interactive = interactive
         # PGdevice keeps track of the device id (for select / close)
         self._dev = pg.PGdevice(spec)
-        # hipercam's standard colour table
-        for ci, (r, g, b) in enumerate(CIS):
-            pg.pgscr(ci, r, g, b)
+        # hipercam's named colours, in order, so that white (0) and black
+        # (1) are PGPLOT's background and foreground; other colours are
+        # added as they are used (see _ci)
+        self._cis = {}
+        for name in COLOURS:
+            self._ci(name)
         if not (width > 0 and height > 0) and default_size is not None:
             width, height = default_size
         if width > 0 and height > 0:
@@ -62,22 +65,17 @@ class PgplotFigure(Figure):
         self._imgpanels = []
         self._xypanels = []
         self._dirty = False
-        self._extra_ci = {}
         self._closed = False
 
-    # colour handling: CIS indices are set up when the device is opened; any
-    # other colours, given as names or RGB, are assigned spare indices
     def _ci(self, colour):
-        if isinstance(colour, str):
-            colour = rgb(colour)
-        if isinstance(colour, (tuple, list)):
-            colour = tuple(colour)
-            if colour not in self._extra_ci:
-                ci = len(CIS) + len(self._extra_ci)
-                pg.pgscr(ci, *colour)
-                self._extra_ci[colour] = ci
-            return self._extra_ci[colour]
-        return int(colour)
+        """The PGPLOT colour index of a colour (a name or (r,g,b)), set up
+        the first time the colour is used."""
+        colour = tuple(rgb(colour))
+        if colour not in self._cis:
+            ci = len(self._cis)
+            pg.pgscr(ci, *colour)
+            self._cis[colour] = ci
+        return self._cis[colour]
 
     def _select(self):
         """Selects the device, starting buffering if not already."""
@@ -106,10 +104,10 @@ class PgplotFigure(Figure):
         pg.pgsubp(nx, ny)
         panels = []
         for n, title in enumerate(titles):
-            pg.pgsci(P["axis.ci"])
+            pg.pgsci(self._ci(P["axis.col"]))
             pg.pgsch(P["axis.number.ch"])
             pg.pgenv(xlo, xhi, ylo, yhi, 1, 0)
-            pg.pgsci(P["axis.label.ci"])
+            pg.pgsci(self._ci(P["axis.label.col"]))
             pg.pgsch(P["axis.label.ch"])
             pg.pglab("X", "Y", title)
             panels.append(PgplotImagePanel(self, n % nx + 1, n // nx + 1))
@@ -175,28 +173,28 @@ class PgplotFigure(Figure):
         """Draws primitives in the current panel."""
         for p in prims:
             if isinstance(p, Polyline):
-                pg.pgsci(self._ci(p.ci))
+                pg.pgsci(self._ci(p.col))
                 pg.pgslw(int(p.lw))
                 pg.pgsls(int(p.ls))
                 pg.pgline(_f32(p.x), _f32(p.y))
             elif isinstance(p, Circle):
                 pg.pgsfs(2)
-                pg.pgsci(self._ci(p.ci))
+                pg.pgsci(self._ci(p.col))
                 pg.pgslw(int(p.lw))
                 pg.pgsls(int(p.ls))
                 pg.pgcirc(p.x, p.y, p.r)
             elif isinstance(p, Arrow):
-                pg.pgsci(self._ci(p.ci))
+                pg.pgsci(self._ci(p.col))
                 pg.pgslw(int(p.lw))
                 pg.pgsls(1)
                 pg.pgarro(p.x1, p.y1, p.x2, p.y2)
             elif isinstance(p, Markers):
-                pg.pgsci(self._ci(p.ci))
+                pg.pgsci(self._ci(p.col))
                 pg.pgsch(p.ch)
                 pg.pgslw(1)
                 pg.pgpt(_f32(p.x), _f32(p.y), int(p.symbol))
             elif isinstance(p, Text):
-                pg.pgsci(self._ci(p.ci))
+                pg.pgsci(self._ci(p.col))
                 pg.pgsch(p.ch)
                 pg.pgslw(int(p.lw))
                 pg.pgptxt(p.x, p.y, p.angle, p.fjust, p.text)
@@ -265,14 +263,14 @@ class PgplotImagePanel(ImagePanel):
             tr = [left + xbin / 2, xbin, 0, bottom + ybin / 2, 0, ybin]
             pg.pggray(wimg.data, vmax, vmin, tr)
 
-            pg.pgsci(P["win.box.ci"])
+            pg.pgsci(self.figure._ci(P["win.box.col"]))
             pg.pgrect(left, right, bottom, top)
             if wimg.label != "":
-                pg.pgsci(P["win.label.ci"])
+                pg.pgsci(self.figure._ci(P["win.label.col"]))
                 pg.pgsch(P["win.label.ch"])
                 pg.pgptxt(left, bottom, 0, 1.3, wimg.label)
 
-        pg.pgsci(P["ccd.box.ci"])
+        pg.pgsci(self.figure._ci(P["ccd.box.col"]))
         pg.pgrect(0.5, image.nxtot + 0.5, 0.5, image.nytot + 0.5)
 
     def draw(self, primitives):
@@ -318,12 +316,12 @@ class PgplotXYPanel(XYPanel):
         """Draws the axes."""
         P = Params
         self.figure._select()
-        pg.pgsci(P["axis.ci"])
+        pg.pgsci(self.figure._ci(P["axis.col"]))
         pg.pgsch(P["axis.number.ch"])
         pg.pgsvp(self.xv1, self.xv2, self.yv1, self.yv2)
         pg.pgswin(*self._window())
         pg.pgbox(self.xopt, 0, 0, self.yopt, 0, 0)
-        pg.pgsci(P["axis.label.ci"])
+        pg.pgsci(self.figure._ci(P["axis.label.col"]))
         pg.pgsch(P["axis.label.ch"])
         pg.pglab(self.xlabel, self.ylabel, "")
 

@@ -173,7 +173,8 @@ class XYPanel(ABC):
     @abstractmethod
     def series(self, dcol, ecol=None, ch=None):
         """Adds a new series of points plotted in colour dcol with error bars
-        in colour ecol (None for no error bars). ch is the symbol size
+        in colour ecol (None for no error bars), as names or (r,g,b) (see
+        :mod:`hipercam.plotting.style`). ch is the symbol size
         (default from style). Returns a :class:`Series`."""
 
     @abstractmethod

@@ -36,12 +36,12 @@ def aperture(aper, label="", ccdaper=None):
     # apertures of comparison stars used in a 'compo' are dash-dotted
     ls = LineStyle.DOT_DASH if getattr(aper, "compo", False) else LineStyle.SOLID
 
-    ci = P["aper.reference.ci"] if aper.ref else P["aper.target.ci"]
-    prims.append(Circle(aper.x, aper.y, aper.rtarg, ci, lw, ls))
+    col = P["aper.reference.col"] if aper.ref else P["aper.target.col"]
+    prims.append(Circle(aper.x, aper.y, aper.rtarg, col, lw, ls))
 
-    sci = ci if aper.ref else P["aper.sky.ci"]
-    prims.append(Circle(aper.x, aper.y, aper.rsky1, sci, lw, ls))
-    prims.append(Circle(aper.x, aper.y, aper.rsky2, sci, lw, ls))
+    scol = col if aper.ref else P["aper.sky.col"]
+    prims.append(Circle(aper.x, aper.y, aper.rsky1, scol, lw, ls))
+    prims.append(Circle(aper.x, aper.y, aper.rsky2, scol, lw, ls))
 
     if aper.link != "":
         if ccdaper is None:
@@ -57,37 +57,37 @@ def aperture(aper, label="", ccdaper=None):
         r2 = laper.rtarg * uv
         v -= r1 + r2
         p1 += r1
-        prims.append(Arrow(p1.x, p1.y, p1.x + v.x, p1.y + v.y, P["aper.link.ci"], lw))
+        prims.append(Arrow(p1.x, p1.y, p1.x + v.x, p1.y + v.y, P["aper.link.col"], lw))
 
     # dashed lines to the centres of masks, indicated with circles
     for xoff, yoff, r in aper.mask:
-        ci = P["aper.mask.ci"]
+        col = P["aper.mask.col"]
         prims.append(
             Polyline(
                 np.array([aper.x, aper.x + xoff]),
                 np.array([aper.y, aper.y + yoff]),
-                ci, lw, LineStyle.DASHED,
+                col, lw, LineStyle.DASHED,
             )
         )
-        prims.append(Circle(aper.x + xoff, aper.y + yoff, r, ci, lw, LineStyle.DASHED))
+        prims.append(Circle(aper.x + xoff, aper.y + yoff, r, col, lw, LineStyle.DASHED))
 
     # dashed lines to the centres of extra apertures, indicated with circles
     for xoff, yoff in aper.extra:
-        ci = P["aper.extra.ci"]
+        col = P["aper.extra.col"]
         prims.append(
             Polyline(
                 np.array([aper.x, aper.x + xoff]),
                 np.array([aper.y, aper.y + yoff]),
-                ci, lw, LineStyle.DASHED,
+                col, lw, LineStyle.DASHED,
             )
         )
         prims.append(
-            Circle(aper.x + xoff, aper.y + yoff, aper.rtarg, ci, lw, LineStyle.DASHED)
+            Circle(aper.x + xoff, aper.y + yoff, aper.rtarg, col, lw, LineStyle.DASHED)
         )
 
     if label != "":
         prims.append(
-            Text(aper.x - aper.rsky2, aper.y - aper.rsky2, label, P["aper.label.ci"],
+            Text(aper.x - aper.rsky2, aper.y - aper.rsky2, label, P["aper.label.col"],
                  P["aper.label.ch"], 0.0, 1.0, lw)
         )
 
@@ -107,25 +107,25 @@ def defect(dfct):
     P = Params
     moderate = dfct.severity == _defect.Severity.MODERATE
     severe = dfct.severity == _defect.Severity.SEVERE
-    ci = P["defect.moderate.ci"] if moderate else P["defect.severe.ci"]
+    col = P["defect.moderate.col"] if moderate else P["defect.severe.col"]
 
     if isinstance(dfct, _defect.Point):
         if not (moderate or severe):
             return []
         ch = P["defect.point.moderate.ch"] if moderate else P["defect.point.severe.ch"]
-        return [Markers(np.array([dfct.x]), np.array([dfct.y]), Symbol.FILLED_CIRCLE, ch, ci)]
+        return [Markers(np.array([dfct.x]), np.array([dfct.y]), Symbol.FILLED_CIRCLE, ch, col)]
 
     elif isinstance(dfct, _defect.Line):
         if not (moderate or severe):
             return []
         ls = LineStyle.DASHED if moderate else LineStyle.SOLID
         return [
-            Polyline(np.array([dfct.x1, dfct.x2]), np.array([dfct.y1, dfct.y2]), ci, 1, ls)
+            Polyline(np.array([dfct.x1, dfct.x2]), np.array([dfct.y1, dfct.y2]), col, 1, ls)
         ]
 
     elif isinstance(dfct, _defect.Hot):
         ch = P["defect.hot.moderate.ch"] if moderate else P["defect.hot.severe.ch"]
-        return [Text(dfct.x, dfct.y, f"{int(round(dfct.rate))}", ci, ch, 0.0, 0.5)]
+        return [Text(dfct.x, dfct.y, f"{int(round(dfct.rate))}", col, ch, 0.0, 0.5)]
 
     else:
         raise HipercamError("Did not recognise Defect")
@@ -139,12 +139,12 @@ def ccd_defects(ccd_dfct):
     for dfct in ccd_dfct.values():
         for prim in defect(dfct):
             if isinstance(prim, Markers):
-                key = (prim.symbol, prim.ch, prim.ci)
+                key = (prim.symbol, prim.ch, prim.col)
                 points.setdefault(key, ([], []))
                 points[key][0].append(prim.x[0])
                 points[key][1].append(prim.y[0])
             else:
                 prims.append(prim)
-    for (symbol, ch, ci), (xs, ys) in points.items():
-        prims.append(Markers(np.array(xs), np.array(ys), symbol, ch, ci))
+    for (symbol, ch, col), (xs, ys) in points.items():
+        prims.append(Markers(np.array(xs), np.array(ys), symbol, ch, col))
     return prims

@@ -19,7 +19,7 @@ from hipercam.plotting import overlays, primitives, PanelSpec
 from hipercam.plotting.buffers import SeriesData
 from hipercam.plotting.layout import grid_shape, grid_position
 from hipercam.plotting.scaling import ccd_image, ccd_levels, intensity_limits, level_scale
-from hipercam.plotting.style import _CIS, Params, Symbol, LineStyle, rgb
+from hipercam.plotting.style import COLOURS, Params, Symbol, LineStyle, rgb
 from hipercam.tests import plotting_data as pdat
 
 try:
@@ -153,8 +153,17 @@ class TestBackendChoice(unittest.TestCase):
 
 class TestStyleLayout(unittest.TestCase):
     def test_rgb(self):
-        self.assertEqual(rgb(2), _CIS[2])
-        self.assertEqual(rgb("blue"), _CIS[4])
+        # hipercam's own colours take precedence over matplotlib's
+        self.assertEqual(rgb("blue"), COLOURS["blue"])
+        self.assertNotEqual(rgb("pink"), (1.0, 0.7529411764705882, 0.796078431372549))
+        with self.assertRaises(ValueError):
+            rgb(2)
+        with self.assertRaises(ValueError):
+            rgb("nonsense")
+        # every colour in the style table is one
+        for key, value in Params.items():
+            if key.endswith(".col"):
+                self.assertEqual(len(rgb(value)), 3)
         self.assertEqual(rgb((0.1, 0.2, 0.3)), (0.1, 0.2, 0.3))
         # names from reduce files, as master's ctrans passes them on
         self.assertEqual(rgb("tab:blue"), (0.12156862745098039, 0.4666666666666667, 0.7058823529411765))
@@ -176,8 +185,8 @@ class TestOverlays(unittest.TestCase):
         circles = [p for p in prims if isinstance(p, primitives.Circle)]
         # target, 2 sky, 1 mask, 1 extra
         self.assertEqual(len(circles), 5)
-        self.assertEqual(circles[0].ci, Params["aper.target.ci"])
-        self.assertEqual(circles[1].ci, Params["aper.sky.ci"])
+        self.assertEqual(circles[0].col, Params["aper.target.col"])
+        self.assertEqual(circles[1].col, Params["aper.sky.col"])
         self.assertEqual(circles[0].lw, Params["aper.lw"])
         dashed = [p for p in prims if getattr(p, "ls", 1) == LineStyle.DASHED]
         self.assertEqual(len(dashed), 4)
@@ -187,7 +196,7 @@ class TestOverlays(unittest.TestCase):
     def test_reference_aperture(self):
         prims = overlays.aperture(self.ca["2"], "2", self.ca)
         circles = [p for p in prims if isinstance(p, primitives.Circle)]
-        self.assertTrue(all(c.ci == Params["aper.reference.ci"] for c in circles))
+        self.assertTrue(all(c.col == Params["aper.reference.col"] for c in circles))
 
     def test_link(self):
         prims = overlays.aperture(self.ca["3"], "3", self.ca)
@@ -218,7 +227,8 @@ class TestOverlays(unittest.TestCase):
         self.assertTrue(all(c.ls == LineStyle.DOT_DASH for c in circles))
 
     def test_rect(self):
-        r = primitives.rect(1, 2, 3, 4, ci=3)
+        r = primitives.rect(1, 2, 3, 4, col="green")
+        self.assertEqual(r.col, "green")
         self.assertEqual(list(r.x), [1, 2, 2, 1, 1])
         self.assertEqual(list(r.y), [3, 3, 4, 4, 3])
 
@@ -331,7 +341,7 @@ class TestNullBackend(unittest.TestCase):
         panels[1].defects(pdat.make_ccddefect())
         self.assertEqual(panels[0].cursor(1, 2), (1, 2, "q"))
         (xy,) = fig.xy_panels([PanelSpec("Y", 0, 1, 0, 1)], "X")
-        s = xy.series(2, 3)
+        s = xy.series("red", "green")
         s.append([1.0], [2.0], [0.1], [17])
         xy.set_limits(y2=4)
         fig.refresh()
@@ -665,6 +675,25 @@ class TestPgplotBackend(unittest.TestCase):
         os.chdir(self.cwd)
         self.tmp.cleanup()
 
+    def test_colour_indices(self):
+        # hipercam's named colours fill the colour table in order (white 0,
+        # black 1: PGPLOT's background and foreground); other colours get
+        # the next index, set up once
+        import hipercam.plotting.backends.pgplot_ as pgb
+
+        calls = []
+        fake = mock.MagicMock()
+        fake.pgscr.side_effect = lambda ci, r, g, b: calls.append((ci, (r, g, b)))
+        with mock.patch.object(pgb, "pg", fake):
+            fig = pgb.PgplotFigure("/null", False, 0, 0)
+            self.assertEqual(calls, list(enumerate(COLOURS.values())))
+            self.assertEqual((fig._ci("black"), fig._ci("red")), (1, 2))
+            self.assertEqual(fig._ci(COLOURS["red"]), 2)
+            self.assertEqual(fig._ci("tab:blue"), len(COLOURS))
+            self.assertEqual(fig._ci("tab:blue"), len(COLOURS))
+            self.assertEqual(calls[-1], (len(COLOURS), rgb("tab:blue")))
+            self.assertEqual(len(calls), len(COLOURS) + 1)
+
     def test_figure_cursor_maps_panels(self):
         # pgcurs reports positions in the frame of the starting panel; the
         # figure's cursor maps them to the panel the cursor is over
@@ -707,7 +736,7 @@ class TestPgplotBackend(unittest.TestCase):
             [PanelSpec("Flux", 0, 10, 0, 1, 1.0), PanelSpec("X", 0, 10, -1, 1, 0.5)],
             "Time",
         )
-        s = top.series(2, 3)
+        s = top.series("red", "green")
         s.append(np.arange(5.0), np.linspace(0.1, 0.9, 5), 0.05, 17)
         fig.refresh()
         self.assertEqual(s._ndrawn, 5)
@@ -825,7 +854,7 @@ class TestQtBackend(unittest.TestCase):
     def test_svg(self):
         fig = plotting.open_figure("test", (6, 4), "lc.svg")
         (panel,) = fig.xy_panels([PanelSpec("Flux", 0, 10, 0, 1)], "Time")
-        panel.series(2, 3).append(np.arange(10.0), np.linspace(0, 1, 10), 0.05, 17)
+        panel.series("red", "green").append(np.arange(10.0), np.linspace(0, 1, 10), 0.05, 17)
         fig.close()
         with open("lc.svg") as fin:
             self.assertIn("<svg", fin.read(1000))
