@@ -12,7 +12,8 @@ from astropy.time import Time
 from trm import cline
 
 import hipercam as hcam
-from hipercam import defect, fringe, hlog, mpl, spooler
+from hipercam import defect, fringe, hlog, spooler
+from hipercam.plotting import mpl
 from hipercam.ccd import crop_calib_frame_to
 from hipercam.cline import Cline
 from hipercam.instruments import available_instruments

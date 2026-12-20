@@ -16,13 +16,13 @@ import matplotlib.colors as mcolors
 import matplotlib.pyplot as plt
 from matplotlib.patches import Circle
 
-from . import defect, utils
-from .cline import Cline, ClineError
-from .core import HipercamError
+from ... import defect, utils
+from ...cline import Cline, ClineError
+from ...core import HipercamError
 
 if TYPE_CHECKING:
-    from .ccd import CCD, MCCD
-    from .defect import CcdDefect
+    from ...ccd import CCD, MCCD
+    from ...defect import CcdDefect
 
 
 # The named colours used by the old PGPLOT-based plotting, kept so that

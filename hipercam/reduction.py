@@ -11,7 +11,7 @@ import numpy as np
 import hipercam as hcam
 from hipercam import fitting, utils
 from hipercam.ccd import crop_calib_frame_to
-from hipercam.mpl import ctrans
+from hipercam.plotting.mpl import ctrans
 
 NaN = float("NaN")
 
