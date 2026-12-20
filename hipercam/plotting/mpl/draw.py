@@ -808,3 +808,25 @@ def plot_ccd_fringe_pairs(ax, ccdFringePair):
         pobjs[key] = plot_fringe_pair(ax, fpair)
 
     return pobjs
+
+
+def plot_profile_fit(ax, pfit, animated=False):
+    """Plots a profile fit target, a :class:`hipercam.fitting.Pfit`, on
+    matplotlib axes 'ax' as its search box, a circle of radius FWHM and a dot
+    for the target. Returns the three artists, (dot, circle, box), which can
+    be animated if they are to be updated.
+    """
+    xlo, xhi, ylo, yhi = pfit.region()
+
+    (sbox,) = ax.plot(
+        [xlo, xhi, xhi, xlo, xlo],
+        [ylo, ylo, yhi, yhi, ylo],
+        color="b",
+        animated=animated,
+    )
+    circ = Circle(
+        (pfit.x, pfit.y), pfit.fwhm, fill=False, color="g", animated=animated
+    )
+    ax.add_patch(circ)
+    (dot,) = ax.plot(pfit.x, pfit.y, ".g", animated=animated)
+    return (dot, circ, sbox)

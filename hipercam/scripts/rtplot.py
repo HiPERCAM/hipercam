@@ -823,8 +823,8 @@ def rtplot(args=None):
         if wnam is None:
             print(f"\n   x,y = {x:.2f}, {y:.2f} in CCD {cnam} is not inside a window\n")
             return
-        fpar = Pfit(cnam, wnam, x, y, shbox, fwhm, beta)
-        results, message = fpar.fit(ccd, *fitargs)
+        pfit = Pfit(cnam, wnam, x, y, shbox, fwhm, beta)
+        results, message = pfit.fit(ccd, *fitargs)
         if results is None:
             print(
                 f"\n   ** fit failed at x,y = {x:.2f}, {y:.2f} in CCD {cnam},"
@@ -837,8 +837,8 @@ def rtplot(args=None):
             )
             panel.draw(
                 [
-                    Circle(fpar.x, fpar.y, fpar.fwhm, ONTHEFLY_CI),
-                    Markers([fpar.x], [fpar.y], Symbol.CROSS, 1.0, ONTHEFLY_CI),
+                    Circle(pfit.x, pfit.y, pfit.fwhm, ONTHEFLY_CI),
+                    Markers([pfit.x], [pfit.y], Symbol.CROSS, 1.0, ONTHEFLY_CI),
                 ]
             )
 
@@ -1115,27 +1115,27 @@ def rtplot(args=None):
             if targets:
                 # move the search boxes to the last fitted positions, and
                 # fit the targets in the CCDs of this frame with data
-                for fpar in targets:
-                    fpar.update_sbox()
+                for pfit in targets:
+                    pfit.update_sbox()
 
                 fits = []
-                for fpar in targets:
-                    ccd = current.get(fpar.cnam)
+                for pfit in targets:
+                    ccd = current.get(pfit.cnam)
                     if ccd is None:
                         fits.append(None)
                         continue
 
-                    prims = search_prims(fpar) if splot else []
-                    results, message = fpar.fit(ccd, *fitargs)
-                    print(f" targ {fpar.ntarg}: {message}")
+                    prims = search_prims(pfit) if splot else []
+                    results, message = pfit.fit(ccd, *fitargs)
+                    print(f" targ {pfit.ntarg}: {message}")
                     if results is None:
                         ci = 2
                     else:
                         ci = 3
-                        prims.append(Circle(fpar.x, fpar.y, fpar.fwhm, ci))
-                    prims.append(Markers([fpar.x], [fpar.y], Symbol.CROSS, 1.0, ci))
-                    panels[ccds.index(fpar.cnam)].draw(prims)
-                    fits.append(None if results is None else (fpar, results))
+                        prims.append(Circle(pfit.x, pfit.y, pfit.fwhm, ci))
+                    prims.append(Markers([pfit.x], [pfit.y], Symbol.CROSS, 1.0, ci))
+                    panels[ccds.index(pfit.cnam)].draw(prims)
+                    fits.append(None if results is None else (pfit, results))
 
                 plots.update(fits, nfrm)
                 imfig.refresh()
@@ -1217,8 +1217,8 @@ def select_targets(
             print(f"  x,y = {x:.1f},{y:.1f} in CCD {cnam} is not inside a window")
             continue
 
-        fpar = Pfit(cnam, wnam, x, y, shbox, fwhm, beta, len(targets) + 1)
-        results, message = fpar.fit(ccd, *fitargs)
+        pfit = Pfit(cnam, wnam, x, y, shbox, fwhm, beta, len(targets) + 1)
+        results, message = pfit.fit(ccd, *fitargs)
         if results is None:
             print(
                 f"  ** fit failed at x,y = {x:.1f},{y:.1f} in CCD {cnam}, window"
@@ -1226,26 +1226,26 @@ def select_targets(
             )
             continue
 
-        targets.append(fpar)
+        targets.append(pfit)
         print(
-            f"Target {fpar.ntarg} selected at {x:.1f},{y:.1f} in CCD {cnam},"
+            f"Target {pfit.ntarg} selected at {x:.1f},{y:.1f} in CCD {cnam},"
             f" window {wnam}, refined by fit:\n  {message}"
         )
         if splot:
-            panels[pid].draw(search_prims(fpar))
+            panels[pid].draw(search_prims(pfit))
             imfig.refresh()
 
     print(len(targets), "targets selected")
     return targets
 
 
-def search_prims(fpar, ci=2):
+def search_prims(pfit, ci=2):
     """Primitives to plot the search region of a profile fit target,
     labelled with the target number."""
-    xlo, xhi, ylo, yhi = fpar.region()
+    xlo, xhi, ylo, yhi = pfit.region()
     return [
         rect(xlo, xhi, ylo, yhi, ci, 2),
-        Text(xlo, ylo, str(fpar.ntarg), ci, 1.0, 0.0, 1.3, 2),
+        Text(xlo, ylo, str(pfit.ntarg), ci, 1.0, 0.0, 1.3, 2),
     ]
 
 
@@ -1261,7 +1261,7 @@ class ProfitPlots:
             "rtplot: profile fits", (pfwidth, pfheight), default_size=FIT_SIZE
         )
         self.fplots = self.pffig.xy_panels(
-            [PanelSpec(f"Counts [{fpar.ntarg}]") for fpar in targets],
+            [PanelSpec(f"Counts [{pfit.ntarg}]") for pfit in targets],
             "Radial distance [unbinned pixels]",
         )
 
@@ -1296,13 +1296,13 @@ class ProfitPlots:
     def _update_fits(self, fits):
         for fplot, fit in zip(self.fplots, fits):
             if fit is not None:
-                fpar, (R, data, ok, vmin, vmax, r, f) = fit
+                pfit, (R, data, ok, vmin, vmax, r, f) = fit
                 fplot.clear_overlays()
                 fplot.set_limits(0, R.max(), vmin, vmax)
                 prims = [Markers(R[ok], data[ok], Symbol.DOT)]
                 # pixels excluded from the fit are either rejected or outside
                 # the (circular) fit region: show the former, as crosses
-                if fpar.nrej and ok.any():
+                if pfit.nrej and ok.any():
                     rej = ~ok & (R <= R[ok].max())
                     prims.append(Markers(R[rej], data[rej], Symbol.CROSS, 1.0, 2))
                 prims.append(Polyline(r, f, 3))
@@ -1333,8 +1333,8 @@ class ProfitPlots:
         self.fwplot.clear_overlays()
         self.fwplot.draw(
             [
-                Text(x, y, f" {fpar.ntarg}", col, 1.0, 0.0, 0.0, 2)
-                for fpar, col, last in zip(self.targets, self.colours, self.last)
+                Text(x, y, f" {pfit.ntarg}", col, 1.0, 0.0, 0.0, 2)
+                for pfit, col, last in zip(self.targets, self.colours, self.last)
                 if last is not None
                 for x, y in (last,)
             ]

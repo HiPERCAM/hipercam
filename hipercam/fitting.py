@@ -380,8 +380,6 @@ def fitMoffat(
     mode = mode if beta_fix else mode + "b"
     mfit = Mfit(wind, sigma, ndiv, mode, fwhm, beta)
 
-    mode_switch = False
-
     first_fit = True
     nfev = 0
     while True:
@@ -1087,8 +1085,6 @@ def fitGaussian(
     mode = mode if fwhm_fix else mode + "f"
     gfit = Gfit(wind, sigma, ndiv, mode, fwhm)
 
-    mode_switch = False
-
     first_fit = True
     nfev = 0
     while True:
@@ -1555,6 +1551,8 @@ class Pfit:
     its CCD and window, its current position, FWHM and Moffat beta, and the
     centre of the box searched for it (moved to the fitted position with
     :meth:`update_sbox`). :meth:`fit` locates and fits the target in a CCD.
+    It does no drawing: :func:`hipercam.plotting.mpl.plot_profile_fit` draws
+    it with matplotlib, and rtplot draws its own.
 
     ntarg is a number to label the target with (rtplot numbers its targets
     1, 2, ...)."""
@@ -1584,28 +1582,6 @@ class Pfit:
             self.y_cbox - self.shbox,
             self.y_cbox + self.shbox,
         )
-
-    def plot(self, ax, animated=False):
-        """Plots the Pfit on matplotlib axes 'ax' as its search box, a circle
-        of radius FWHM and a dot for the target. Returns the three artists,
-        (dot, circle, box), which can be animated if they are to be updated.
-        """
-        from matplotlib.patches import Circle
-
-        xlo, xhi, ylo, yhi = self.region()
-
-        (sbox,) = ax.plot(
-            [xlo, xhi, xhi, xlo, xlo],
-            [ylo, ylo, yhi, yhi, ylo],
-            color="b",
-            animated=animated,
-        )
-        circ = Circle(
-            (self.x, self.y), self.fwhm, fill=False, color="g", animated=animated
-        )
-        ax.add_patch(circ)
-        (dot,) = ax.plot(self.x, self.y, ".g", animated=animated)
-        return (dot, circ, sbox)
 
     def fit(self, ccd, method, smooth, fhbox, hmin, fwhm_min, read, gain, thresh):
         """Carries out a fit when passed a CCD. If successful,

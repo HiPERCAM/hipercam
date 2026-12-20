@@ -541,7 +541,7 @@ class PickProfit:
         if self.artists is not None:
             for artist in self.artists:
                 artist.remove()
-        self.artists = pfit.plot(event.inaxes)
+        self.artists = mpl.plot_profile_fit(event.inaxes, pfit)
         self.fig.canvas.draw_idle()
 
         print(

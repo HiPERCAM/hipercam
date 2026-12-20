@@ -516,8 +516,8 @@ class TestProfit(unittest.TestCase):
     def _fit(self, ccd):
         from hipercam.fitting import Pfit
 
-        fpar = Pfit("1", "E", 100.0, 100.0, 11.0, 6.0, 5.0)
-        results, message = fpar.fit(ccd, "m", 6.0, 21.0, 50.0, 1.5, -1.0, 1.0, 4.0)
+        pfit = Pfit("1", "E", 100.0, 100.0, 11.0, 6.0, 5.0)
+        results, message = pfit.fit(ccd, "m", 6.0, 21.0, 50.0, 1.5, -1.0, 1.0, 4.0)
         self.assertIsNotNone(results)
         return message
 
@@ -533,6 +533,21 @@ class TestProfit(unittest.TestCase):
         message = self._fit(self._ccd(5000.0, offset=2000.0, sky=100.0))
         corr = float(message.split("bias correction of ")[1].rstrip("."))
         self.assertLess(abs(corr - 2000.0), 50.0)
+
+    def test_plot_profile_fit(self):
+        # Pfit has no drawing code; matplotlib draws it with plot_profile_fit
+        import matplotlib.pyplot as plt
+        from hipercam.fitting import Pfit
+        from hipercam.plotting import mpl
+
+        self.assertFalse(hasattr(Pfit, "plot"))
+        pfit = Pfit("1", "E", 100.0, 120.0, 11.0, 6.0, 5.0)
+        fig, ax = plt.subplots()
+        dot, circ, sbox = mpl.plot_profile_fit(ax, pfit)
+        self.assertEqual(tuple(dot.get_xydata()[0]), (100.0, 120.0))
+        self.assertEqual((circ.center, circ.radius), ((100.0, 120.0), 6.0))
+        self.assertEqual(list(sbox.get_xdata()), [89.0, 111.0, 111.0, 89.0, 89.0])
+        plt.close(fig)
 
 
 class TestScripts(unittest.TestCase):

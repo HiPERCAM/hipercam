@@ -11,7 +11,7 @@ did). Programs never import Qt for on-screen plots; messages are sent from
 a background thread and images that the server has not yet drawn are
 replaced by newer ones, so slow drawing never holds up a reduction.
 
-Hardcopy devices (png, svg) are drawn in-process. Setting INPROCESS (below)
+Figures written to files (png, svg) are drawn in-process. Setting INPROCESS (below)
 to True also draws on-screen windows in-process, for tests and debugging;
 windows then close when the program ends, after waiting for the user to
 close any that are on screen.
@@ -50,7 +50,7 @@ from .protocol import (
 FILE_TYPES = ("png", "svg")
 
 # draw on-screen windows in this process rather than in the plot server
-# (for tests and debugging; read when each device is opened)
+# (for tests and debugging; read when each figure is opened)
 INPROCESS = False
 
 
@@ -67,12 +67,12 @@ class QtFigure(Figure):
         self, transport, name, title, width, height, hardcopy=None, default_size=None
     ):
         self.transport = transport
-        # identifies this device's messages: a later device opened on the
+        # identifies this figure's messages: a later figure opened on the
         # same window takes it over, and messages from this one are dropped
         self.token = uuid.uuid4().hex
         self.hardcopy = hardcopy
         self.interactive = hardcopy is None
-        # series ids, unique within the device
+        # series ids, unique within the figure
         self._sids = itertools.count()
         self._closed = False
         # set when the user closes the window
@@ -93,8 +93,8 @@ class QtFigure(Figure):
         )
 
     def _send(self, op, *args):
-        """Queues message 'op' for this device (every message but a few
-        global ones carries the device's token after its name)."""
+        """Queues message 'op' for this figure (every message but a few
+        global ones carries the figure's token after its name)."""
         self.transport.send((op, self.token) + args)
 
     def _call(self, op, *args):
@@ -774,7 +774,7 @@ _socket = None
 
 
 def socket_transport():
-    """The connection to the plot server, shared by all devices (re-made if
+    """The connection to the plot server, shared by all figures (re-made if
     the server has gone)."""
     global _socket
     if _socket is None or not _socket.alive:

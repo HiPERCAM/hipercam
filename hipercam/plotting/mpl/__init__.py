@@ -23,6 +23,7 @@ from .draw import (
     plot_ccd_defects,
     plot_fringe_pair,
     plot_ccd_fringe_pairs,
+    plot_profile_fit,
 )
 from .windows import (
     get_window_position,
@@ -50,6 +51,7 @@ __all__ = [
     "plot_ccd_defects",
     "plot_fringe_pair",
     "plot_ccd_fringe_pairs",
+    "plot_profile_fit",
     "get_window_position",
     "set_window_position",
     "store_window",
