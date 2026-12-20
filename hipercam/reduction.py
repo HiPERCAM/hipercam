@@ -9,11 +9,55 @@ import warnings
 import numpy as np
 
 import hipercam as hcam
-from hipercam import fitting, plotting, utils
-from hipercam.plotting import PanelSpec
+from hipercam import fitting, utils
 from hipercam.ccd import crop_calib_frame_to
+from hipercam.mpl import ctrans
 
 NaN = float("NaN")
+
+# Keys in the [general] section of older reduce files which configured
+# PGPLOT plot devices and sizes. They are accepted but ignored.
+LEGACY_GENERAL_KEYS = (
+    "ldevice", "lwidth", "lheight",
+    "idevice", "iwidth", "iheight",
+    "psfdevice",
+)
+
+
+def toBool(rfile, section, param):
+    """Converts yes / no / true / false string responses into boolean
+    True / False. This is used a few times in the code to read a
+    reduce file.
+
+    Arguments::
+
+       rfile : Rfile
+         the reduce file, an Odict of Odicts
+
+      section : str
+         the section name
+
+      param : str
+         the parameter
+
+    Returns nothing; rfile modified on exit. A ValueError is
+    raised if the initial value is neither 'yes', 'no', 'true'
+    of 'false' (case-independent)
+
+    """
+
+    lstr = rfile[section][param].lower()
+
+    if lstr == "yes" or lstr == "true":
+        rfile[section][param] = True
+    elif lstr == "no" or lstr == "false":
+        rfile[section][param] = False
+    else:
+        raise hcam.HipercamError(
+            f"{section}.{param} is a boolean; 'yes', 'no', 'true' and 'false'"
+            " (case-insensitive) are the only supported values. It's current"
+            f" (invalid) value = {rfile[section][param]}; please correct it."
+        )
 
 
 class Rfile(OrderedDict):
@@ -91,21 +135,26 @@ class Rfile(OrderedDict):
         if sect["scale"] <= 0:
             raise hcam.HipercamError("general.scale must be > 0")
 
-        sect["lwidth"] = float(sect["lwidth"])
-        if sect["lwidth"] < 0:
-            raise hcam.HipercamError("general.lwidth must be >= 0")
-
-        sect["lheight"] = float(sect["lheight"])
-        if sect["lheight"] < 0:
-            raise hcam.HipercamError("general.lheight must be >= 0")
-
-        sect["iwidth"] = float(sect["iwidth"])
-        if sect["iwidth"] < 0:
-            raise hcam.HipercamError("general.iwidth must be >= 0")
-
-        sect["iheight"] = float(sect["iheight"])
-        if sect["iheight"] < 0:
-            raise hcam.HipercamError("general.iheight must be >= 0")
+        # Plot device and size settings used to be used for PGPLOT.
+        # They are no longer needed (width/height is now set and remembered in reduce),
+        # so can we remove them.
+        legacy_sizes = []
+        for key in LEGACY_GENERAL_KEYS:
+            value = sect.pop(key, None)
+            if key.endswith(("width", "height")) and value is not None:
+                try:
+                    if float(value) != 0:
+                        legacy_sizes.append(f"{key} = {value}")
+                except ValueError:
+                    pass
+        if legacy_sizes:
+            print(
+                f"** {filename}: ignoring {', '.join(legacy_sizes)} in [general]."
+                " These are no longer used; set plot sizes in reduce"
+                " (lcwidth/lcheight/imwidth/imheight) instead"
+                " (remembered between runs if memory=True).",
+                file=sys.stderr,
+            )
 
         sect["toffset"] = int(sect["toffset"])
 
@@ -312,8 +361,7 @@ class Rfile(OrderedDict):
         if isinstance(plot, str):
             plot = [plot]
 
-        # convert entries to the right type here and try colours to
-        # colour indices (see hipercam.core.CIS).
+        # convert entries to the right type here and check the colours
         for n in range(len(plot)):
             cnam, tnm, cnm, off, fac, dcol, ecol = plot[n].split()
 
@@ -381,8 +429,7 @@ class Rfile(OrderedDict):
             if isinstance(plot, str):
                 plot = [plot]
 
-            # convert entries to the right type here and try colours to
-            # colour indices (see hipercam.core.CIS).
+            # convert entries to the right type here and check the colours
             for n in range(len(plot)):
                 cnam, tnm, dcol, ecol = plot[n].split()
 
@@ -451,8 +498,7 @@ class Rfile(OrderedDict):
             if isinstance(plot, str):
                 plot = [plot]
 
-            # convert entries to the right type here and try colours to
-            # colour indices (see hipercam.core.CIS).
+            # convert entries to the right type here and check the colours
             for n in range(len(plot)):
                 cnam, tnm, dcol, ecol = plot[n].split()
 
@@ -508,8 +554,7 @@ class Rfile(OrderedDict):
             if isinstance(plot, str):
                 plot = [plot]
 
-            # convert entries to the right type here and try colours to
-            # colour indices (see hipercam.core.CIS).
+            # convert entries to the right type here and check the colours
             for n in range(len(plot)):
                 cnam, tnm, dcol, ecol = plot[n].split()
 
@@ -601,409 +646,6 @@ class Rfile(OrderedDict):
 
         if isinstance(self.gain, hcam.MCCD):
             self.gain = crop_calib_frame_to(mccd, self.gain, "gain")
-
-
-class ReductionPlotter:
-    """Manages the image, PSF-residual and light curve plots of reduce.
-
-    All drawing goes through :mod:`hipercam.plotting` so that the plotting
-    backend can be chosen freely. The light curve panels follow the same
-    rules as they always have: the X (time) axis grows in steps of
-    'extend_x', Y ranges are extended by 'extend_y' when points fall
-    outside them, and 'tkeep' limits how much of the past is shown.
-
-    Arguments::
-
-       rfile : Rfile
-          reduce file parameters
-
-       ccds : list | None
-          CCD labels to plot in the image plots
-
-       nx : int
-          number of image panels in X
-
-       plot_lims : tuple | None
-          (xlo, xhi, ylo, yhi) image plot limits (also used to restrict the
-          region used to compute percentiles)
-
-       implot, lplot, psfplot : bool
-          which plots to make
-
-       msub : bool
-          subtract the median from each window before plotting images
-
-       iset, plo, phi, ilo, ihi :
-          image intensity scaling (see hipercam.plotting.intensity_limits)
-
-       tkeep : float
-          number of minutes of light curve to keep on display (0 for all)
-
-       backend : str | None
-          plotting backend to use, None for the default
-
-       cmap : str | None
-          matplotlib colour map for the images, None for greyscale
-    """
-
-    def __init__(
-        self, rfile, ccds, nx, plot_lims, implot=True, lplot=True, psfplot=False,
-        msub=False, iset="p", plo=5.0, phi=95.0, ilo=0.0, ihi=1000.0, tkeep=0.0,
-        backend=None, cmap=None,
-    ):
-        self.rfile = rfile
-        self.ccds = ccds
-        self.implot, self.lplot, self.psfplot = implot, lplot, psfplot
-        self.msub = msub
-        self.iset, self.plo, self.phi, self.ilo, self.ihi = iset, plo, phi, ilo, ihi
-        self.tkeep = tkeep
-        self.tzero = None
-        if plot_lims is None:
-            plot_lims = (None, None, None, None)
-        self.xlo, self.xhi, self.ylo, self.yhi = plot_lims
-
-        gen = rfile["general"]
-        self.devices = []
-        self.imdev = self.psfdev = self.lcdev = None
-
-        if implot:
-            self.imdev = self._open(
-                gen["idevice"], gen["iwidth"], gen["iheight"], "reduce: images", backend
-            )
-            self.impanels = self.imdev.image_panels(
-                ["CCD {:s}".format(cnam) for cnam in ccds], nx, *plot_lims, cmap
-            )
-
-        if psfplot:
-            self.psfdev = self._open(
-                gen.get("psfdevice", "/null"), gen["iwidth"], gen["iheight"],
-                "reduce: PSF residuals", backend,
-            )
-            self.psfpanels = self.psfdev.image_panels(
-                ["CCD {:s}".format(cnam) for cnam in ccds], nx, *plot_lims, cmap
-            )
-
-        if lplot:
-            self._setup_lightcurves(backend)
-
-    def _open(self, spec, width, height, title, backend):
-        dev = plotting.open_device(spec, width, height, title, backend)
-        self.devices.append(dev)
-        return dev
-
-    def _setup_lightcurves(self, backend):
-        rf = self.rfile
-        gen = rf["general"]
-        self.lcdev = self._open(
-            gen["ldevice"], gen["lwidth"], gen["lheight"], "reduce: light curves", backend
-        )
-
-        # Panels from the top down. The light curve panel is always present,
-        # with unit height; the others are optional.
-        x2 = rf["lcplot"]["extend_x"]
-        sect = rf["light"]
-        keys = ["light"]
-        specs = [
-            PanelSpec(
-                "Flux" if sect["linear"] else "Magnitudes", 0, x2,
-                sect["y1"], sect["y2"], 1.0,
-            )
-        ]
-        if rf.position:
-            psect = rf["position"]
-            keys += ["x", "y"]
-            specs += [
-                PanelSpec("X", 0, x2, psect["x_min"], psect["x_max"], psect["height"] / 2),
-                PanelSpec("Y", 0, x2, psect["y_min"], psect["y_max"], psect["height"] / 2),
-            ]
-        if rf.transmission:
-            tsect = rf["transmission"]
-            keys.append("trans")
-            specs.append(PanelSpec("% trans", 0, x2, 0, tsect["ymax"], tsect["height"]))
-        if rf.seeing:
-            ssect = rf["seeing"]
-            keys.append("seeing")
-            specs.append(PanelSpec('FWHM (")', 0, x2, 0, ssect["ymax"], ssect["height"]))
-
-        panels = self.lcdev.xy_panels(specs, "Time [mins]")
-        self.panels = dict(zip(keys, panels))
-
-        # current limits [x1, x2, y1, y2] of each panel, and those last sent
-        # to the plot device
-        self.limits = {k: [s.x1, s.x2, s.y1, s.y2] for k, s in zip(keys, specs)}
-        self._sent = {k: list(v) for k, v in self.limits.items()}
-
-        # data buffers, each paired with its plot series
-        def pairs(key, buffers):
-            return [(buf, self.panels[key].series(buf.dcol, buf.ecol)) for buf in buffers]
-
-        self.buffers = {
-            "light": pairs(
-                "light", [LightCurve(cfg, sect["linear"]) for cfg in sect["plot"]]
-            )
-        }
-        if rf.position:
-            self.buffers["x"] = pairs("x", [Xposition(cfg) for cfg in psect["plot"]])
-            self.buffers["y"] = pairs("y", [Yposition(cfg) for cfg in psect["plot"]])
-        if rf.transmission:
-            self.buffers["trans"] = pairs(
-                "trans", [Transmission(cfg) for cfg in tsect["plot"]]
-            )
-        if rf.seeing:
-            self.buffers["seeing"] = pairs(
-                "seeing", [Seeing(cfg, gen["scale"]) for cfg in ssect["plot"]]
-            )
-
-    def update(self, results, pccd=None):
-        """Updates the plots with a new set of results.
-
-        Arguments::
-
-           results : list
-              contains tuples with the results for groups of frames for
-              each CCD. See LogWriter.write for more details on its
-              structure.
-
-           pccd : MCCD
-              current debiassed, flat-fielded frame (needed for image plots).
-              In the case of frame groups, this will be the last one added.
-        """
-        if self.implot:
-            self._plot_images(results, pccd)
-        if self.psfplot:
-            self._plot_psf(results, pccd)
-        if self.lplot:
-            self._plot_lightcurves(results)
-
-    def refresh(self):
-        """Refreshes all plot devices (keeps windows responsive while
-        waiting)."""
-        for dev in self.devices:
-            dev.refresh()
-
-    def hold(self):
-        """To be called at the end of reduce: gives backends whose windows
-        would vanish when the program ends the chance to keep them up."""
-        for dev in self.devices:
-            dev.hold()
-
-    def close(self):
-        for dev in self.devices:
-            dev.close()
-
-    def _apertures(self, results, cnam):
-        """The CcdAper for CCD cnam to plot, or None."""
-        if cnam in self.rfile.aper and len(self.rfile.aper[cnam]) > 0:
-            # find the result for this ccd name, use the last of the group
-            res = next(res for (this_cnam, res) in results if this_cnam == cnam)
-            return res[-1][2]
-        return None
-
-    def _plot_images(self, results, pccd):
-        message = "; "
-        for nc, cnam in enumerate(self.ccds):
-            ccd = pccd[cnam]
-
-            if ccd.is_data():
-                # this should be data as opposed to a blank frame
-                # between data frames that occur with nskip > 0
-
-                if self.msub:
-                    # subtract median from each window
-                    for wind in ccd.values():
-                        wind -= wind.median()
-
-                panel = self.impanels[nc]
-                vmin, vmax = panel.plot_ccd(
-                    ccd, self.iset, self.plo, self.phi, self.ilo, self.ihi,
-                    xlo=self.xlo, xhi=self.xhi, ylo=self.ylo, yhi=self.yhi,
-                )
-
-                # accumulate string of image scalings
-                if nc:
-                    message += ", ccd {:s}: {:.2f} to {:.2f}".format(cnam, vmin, vmax)
-                else:
-                    message += "ccd {:s}: {:.2f} to {:.2f}".format(cnam, vmin, vmax)
-
-                ccd_aper = self._apertures(results, cnam)
-                if ccd_aper is not None:
-                    panel.apertures(ccd_aper)
-
-        self.imdev.refresh()
-        print(message)
-
-    def _plot_psf(self, results, pccd):
-        for nc, cnam in enumerate(self.ccds):
-            ccd = pccd[cnam]
-
-            if ccd.is_data():
-                panel = self.psfpanels[nc]
-                res = next(res for this_cnam, res in results if this_cnam == cnam)
-                psf_store = res[-1][1]
-                psf_model, box_wnam, box_limits = psf_store.get(
-                    f"psf_model_{cnam}", None
-                )
-
-                if psf_model is not None:
-                    data_minus_model = ccd.copy()
-
-                    # find the indices of the stamp used for PSF photometry
-                    window = data_minus_model[box_wnam]
-                    x1, x2, y1, y2 = box_limits
-                    # code copied from window class
-                    winh = super(hcam.Window, window).window(x1, x2, y1, y2)
-                    ix1 = (winh.llx - window.llx) // window.xbin
-                    iy1 = (winh.lly - window.lly) // window.ybin
-                    iy2 = iy1 + winh.ny
-                    ix2 = ix1 + winh.nx
-
-                    # extract a view of the data array
-                    data = window.data[iy1:iy2, ix1:ix2]
-                    resid = psf_model.make_residual_image(data)
-                    data_minus_model[box_wnam].data[iy1:iy2, ix1:ix2] = resid
-                    vmin, vmax = ccd.percentile(
-                        (self.plo, self.phi), self.xlo, self.xhi, self.ylo, self.yhi,
-                        sample=True,
-                    )
-                    panel.show_ccd(data_minus_model, vmin, vmax)
-
-                ccd_aper = self._apertures(results, cnam)
-                if ccd_aper is not None:
-                    panel.apertures(ccd_aper)
-
-        self.psfdev.refresh()
-
-    def _set_tzero(self, results):
-        skipbadt = self.rfile["general"]["skipbadt"]
-        for cnam, res in results:
-            for (nframe, store, ccdaper, reses, mjdint, mjdfrac, mjdok, expose) in res:
-                if mjdok or not skipbadt:
-                    self.tzero = mjdint + mjdfrac
-                    return
-
-    def _plot_lightcurves(self, results):
-        rf = self.rfile
-        if self.tzero is None:
-            self._set_tzero(results)
-            if self.tzero is None:
-                # Must have a tzero to get going at all
-                return
-
-        tzero = self.tzero
-        tkeep = self.tkeep
-        skipbadt = rf["general"]["skipbadt"]
-
-        # 'replot' indicates the conditions under which the original PGPLOT
-        # code erased and re-drew the plot. It is used to decide when to move
-        # the start of the time axis if tkeep > 0.
-        replot = False
-
-        # track the maximum time
-        tmax = None
-
-        # light curves: extend the Y range if points fall outside
-        sect = rf["light"]
-        lim = self.limits["light"]
-        ymin, ymax = min(lim[2], lim[3]), max(lim[2], lim[3])
-        fmin = fmax = None
-        for buf, series in self.buffers["light"]:
-            tmax, fmin, fmax = buf.add_point(results, tzero, tmax, fmin, fmax, skipbadt)
-            buf.trim(tkeep)
-
-        if (
-            not sect["y_fixed"]
-            and fmin is not None
-            and ((ymin == ymax) or (fmin < ymin or fmax > ymax))
-        ):
-            replot = True
-            if ymin == ymax:
-                # First time through just use data
-                extend = sect["extend_y"] * (fmax - fmin)
-                # for one CCD, fmin==fmax after first frame,
-                # and we never get out of ymin==ymax and the scale
-                # is never reset
-                if extend == 0:
-                    extend = 0.001 * fmax if sect["linear"] else 0.001
-                ymin = fmin - extend
-                ymax = fmax + extend
-            else:
-                # subsequently use the plot range
-                extend = sect["extend_y"] * (ymax - ymin)
-                if fmin < ymin:
-                    ymin = fmin - extend
-                if fmax > ymax:
-                    ymax = fmax + extend
-
-            lim[2:] = [ymin, ymax] if sect["linear"] else [ymax, ymin]
-
-        if rf.position:
-            sect = rf["position"]
-            for key, fixed in (("x", sect["x_fixed"]), ("y", sect["y_fixed"])):
-                lim = self.limits[key]
-                pmin = pmax = None
-                for buf, series in self.buffers[key]:
-                    tmax, pmin, pmax = buf.add_point(
-                        results, tzero, tmax, pmin, pmax, skipbadt
-                    )
-                    buf.trim(tkeep)
-
-                if pmin is not None and (pmin < lim[2] or pmax > lim[3]) and not fixed:
-                    replot = True
-                    extend = sect["extend_y"] * (lim[3] - lim[2])
-                    if pmin < lim[2]:
-                        lim[2] = pmin - extend
-                    if pmax > lim[3]:
-                        lim[3] = pmax + extend
-
-        if rf.transmission:
-            # rescale the transmission of any series that exceeds the plot
-            lim = self.limits["trans"]
-            for buf, series in self.buffers["trans"]:
-                tmax, ftmax = buf.add_point(results, tzero, tmax, skipbadt)
-                if ftmax is not None and ftmax > lim[3]:
-                    buf.fmax *= ftmax / 100
-                    buf.rescaled = True
-                    replot = True
-                buf.trim(tkeep)
-
-        if rf.seeing:
-            sect = rf["seeing"]
-            lim = self.limits["seeing"]
-            fmax = None
-            for buf, series in self.buffers["seeing"]:
-                tmax, fmax = buf.add_point(results, tzero, tmax, fmax, skipbadt)
-                buf.trim(tkeep)
-
-            if fmax is not None and fmax > lim[3] and not sect["y_fixed"]:
-                replot = True
-                lim[3] = (1 + sect["extend_y"]) * fmax
-
-        # extend the time axis by multiples of extend_x if need be
-        x2 = self.limits["light"][1]
-        if tmax is not None and tmax > x2:
-            while tmax > x2:
-                x2 += rf["lcplot"]["extend_x"]
-            replot = True
-            for lim in self.limits.values():
-                lim[1] = x2
-
-        if replot and tkeep > 0:
-            # adjust start time if tkeep in use
-            tstart = max(0, x2 - tkeep)
-            for lim in self.limits.values():
-                lim[0] = tstart
-
-        # send everything new to the plot
-        for key, panel in self.panels.items():
-            lim = self.limits[key]
-            if lim != self._sent[key]:
-                panel.set_limits(*lim)
-                self._sent[key] = list(lim)
-
-            for buf, series in self.buffers[key]:
-                buf.send(series)
-
-        self.lcdev.refresh()
 
 
 def initial_checks(mccd, rfile):
@@ -2418,605 +2060,6 @@ def extractFlux(cnam, ccd, bccd, rccd, read, gain, ccdwin, rfile, store):
 
     # finally, we are done
     return results
-
-
-##
-# Now for display stuff
-##
-
-
-class BaseBuffer:
-    """
-    Base class for buffer classes to define a few things in common.
-    Container for light curves so they can be re-plotted as they come in.
-    There should be one of these per plot line in the 'light' section.
-
-    Points are added with 'add_point' (defined by sub-classes) and passed
-    on to a plot series with 'send', which only sends what is new.
-    """
-
-    def __init__(self, plot_config):
-        self.cnam = plot_config["ccd"]
-        self.targ = plot_config["targ"]
-        self.dcol = plot_config["dcol"]
-        self.ecol = plot_config["ecol"]
-        self.t = []
-        self.f = []
-        self.fe = []
-        self.symb = []
-        # number of points already sent to the plot series, and the time of
-        # the first point if the buffer has been trimmed since the last send
-        self.nsent = 0
-        self.tmin_trim = None
-
-    def trim(self, tkeep):
-        """
-        Trims points more than tkeep minutes before the last point.
-        Assumes times rise monotonically. Nothing done if tkeep <= 0,
-        or if the first point does not exceed tkeep by at least 1.
-        The idea is to avoid doing this too often. Returns the first time
-        """
-        if len(self.t) > 1 and tkeep > 0.0 and self.t[-1] > self.t[0] + tkeep + 1:
-            tlast = self.t[-1]
-            for ntrim, t in enumerate(self.t):
-                if t > tlast - tkeep:
-                    break
-            if ntrim:
-                self.t = self.t[ntrim:]
-                self.f = self.f[ntrim:]
-                self.fe = self.fe[ntrim:]
-                self.symb = self.symb[ntrim:]
-                self.nsent = max(0, self.nsent - ntrim)
-                self.tmin_trim = self.t[0]
-
-    def new_points(self):
-        """Returns arrays (t, f, fe, symb) of the points added since the last
-        call."""
-        n = self.nsent
-        self.nsent = len(self.t)
-        return (
-            np.array(self.t[n:]),
-            np.array(self.f[n:]),
-            np.array(self.fe[n:]),
-            np.array(self.symb[n:], dtype=np.int16),
-        )
-
-    def send(self, series):
-        """Passes on any trimming and new points to a
-        :class:`hipercam.plotting.Series`."""
-        if self.tmin_trim is not None:
-            series.trim(self.tmin_trim)
-            self.tmin_trim = None
-        t, f, fe, symb = self.new_points()
-        if len(t):
-            series.append(t, f, fe, symb)
-
-    def tstart(self):
-        """
-        Returns the start time of the buffer, 0 if one is not defined
-        """
-        if len(self.t) == 0:
-            return 0.0
-        else:
-            return self.t[0]
-
-
-class LightCurve(BaseBuffer):
-    """
-    Container for light curves so they can be re-plotted as they come in.
-    There should be one of these per plot line in the 'light' section.
-    """
-
-    def __init__(self, plot_config, linear):
-        super().__init__(plot_config)
-        self.comp = plot_config["comp"]
-        self.off = plot_config["off"]
-        self.fac = plot_config["fac"]
-        self.linear = linear
-
-    def add_point(self, results, tzero, tmax, fmin, fmax, skipbadt):
-        """Extracts the data to be plotted on the light curve plot for the
-        given the results of a CCD group reduction as returned by a
-        ProcessCCDs object. Assuming all is OK (errors > 0 for both
-        comparison and target), it stores (t, f, fe) for possible
-        re-plotting, plots the point and returns the value of 'f'
-        plotted to help with re-scaling or None if nothing was
-        plotted.
-
-        Arguments::
-
-           results : list of results for each CCD group
-              see reduce.py for usage, ProcessCCDs for more insight
-
-           tzero : float
-              time offset zero point
-
-           tmax : float
-              the maximum time plotted so far (minutes). None if not yet set.
-
-           fmin : float
-              minimum flux plotted so far. None if not yet set.
-
-           fmax : float
-              maximum flux plotted so far. None if not yet set.
-
-           skipbadt : bool
-              controls whether points with bad times are skipped or included.
-              Unfortunately, hipercam flags times as bad even when they are not.
-
-        Returns (potentially) new values of (tmax, fmin, fmax), according to
-        what was plotted.
-
-        """
-
-        for cnam, res in results:
-            # loop over the CCD groups. We are only interested in the
-            # one that matches the CCD defined for this buffer
-            if cnam == self.cnam:
-                break
-        else:
-            return (tmax, fmin, fmax)
-
-        for nframe, store, ccdaper, reses, mjdint, mjdfrac, mjdok, expose in res:
-            # loop over each frame of the group
-
-            if mjdok or not skipbadt:
-                targ = reses[self.targ]
-                ft = targ["counts"]
-                fte = targ["countse"]
-                saturated = targ["flag"] & hcam.TARGET_SATURATED
-                nonlinear = targ["flag"] & hcam.TARGET_NONLINEAR
-
-                if fte == fte:
-                    if self.comp != "!":
-                        comp = reses[self.comp]
-                        fc = comp["counts"]
-                        fce = comp["countse"]
-                        saturated |= comp["flag"] & hcam.TARGET_SATURATED
-                        nonlinear |= comp["flag"] & hcam.TARGET_NONLINEAR
-
-                        if fc == fc and fce == fce:
-                            f = ft / fc
-                            fe = np.sqrt((fte / fc) ** 2 + (ft * fce / fc**2) ** 2)
-                        else:
-                            continue
-                    else:
-                        f = ft
-                        fe = fte
-                else:
-                    continue
-
-                if not self.linear:
-                    if f <= 0.0:
-                        continue
-
-                    fe = 2.5 / np.log(10) * (fe / f)
-                    f = -2.5 * np.log10(f)
-
-                # apply scaling factor and offset
-                f *= self.fac
-                fe *= self.fac
-                f += self.off
-
-                # compute time in terms of minutes from the zeropoint
-                tmins = hcam.DMINS * (mjdint + mjdfrac - tzero)
-
-                # OK, we are done for this frame. Store new point
-                self.t.append(tmins)
-                self.f.append(f)
-                self.fe.append(fe)
-                if saturated:
-                    # mark saturated data with cross
-                    self.symb.append(5)
-                elif nonlinear:
-                    # mark nonlinear data with triangle
-                    self.symb.append(7)
-                else:
-                    # blob if OK
-                    self.symb.append(17)
-
-
-                # track the limits
-                tmax = tmins if tmax is None else max(tmins, tmax)
-                fmin = f if fmin is None else min(f, fmin)
-                fmax = f if fmax is None else max(f, fmax)
-
-        return (tmax, fmin, fmax)
-
-
-class Xposition(BaseBuffer):
-    """Container for X measurements so they can be re-plotted as they come in.
-    There should be one of these per plot line in the 'position' section.
-
-    """
-
-    def __init__(self, plot_config):
-        super().__init__(plot_config)
-        self.xzero = None
-
-    def add_point(self, results, tzero, tmax, xmin, xmax, skipbadt):
-        """
-        Extracts the data to be plotted on the position plot.
-
-        Arguments::
-
-           results : list of results for each CCD group
-              see reduce.py for usage, ProcessCCDs for more insight
-
-           tzero : float
-              time offset zero point
-
-           tmax : float
-              the maximum time plotted so far (minutes). None if not yet set.
-
-           xmin : float
-              minimum X plotted so far. None if not yet set.
-
-           xmax : float
-              maximum X plotted so far. None if not yet set.
-
-        Returns (potentially) new values of (tmax, xmin, xmax), according to
-        what was plotted.
-        """
-
-        for cnam, res in results:
-            # loop over the CCD groups. We are only interested in the
-            # one that matches the CCD defined for this buffer
-            if cnam == self.cnam:
-                break
-        else:
-            return (tmax, xmin, xmax)
-
-        for nframe, store, ccdaper, reses, mjdint, mjdfrac, mjdok, expose in res:
-            if mjdok or not skipbadt:
-                # loop over each frame of the group
-
-                targ = reses[self.targ]
-                x = targ["x"]
-                xe = targ["xe"]
-
-                if xe != xe:
-                    # skip junk
-                    continue
-
-                if self.xzero is None:
-                    # initialise the start X position
-                    self.xzero = x
-
-                x -= self.xzero
-
-                # compute time in terms of minutes from the zeropoint
-                tmins = hcam.DMINS * (mjdint + mjdfrac - tzero)
-
-                # Store new point
-                self.t.append(tmins)
-                self.f.append(x)
-                self.fe.append(xe)
-                if targ["flag"] & hcam.TARGET_SATURATED:
-                    # mark saturated data with cross
-                    self.symb.append(5)
-                elif targ["flag"] & hcam.TARGET_NONLINEAR:
-                    # mark nonlinear data with triangle
-                    self.symb.append(7)
-                else:
-                    # blob if OK
-                    self.symb.append(17)
-
-
-                # track the limits
-                tmax = tmins if tmax is None else max(tmins, tmax)
-                xmin = x if xmin is None else min(x, xmin)
-                xmax = x if xmax is None else max(x, xmax)
-
-        return (tmax, xmin, xmax)
-
-
-class Yposition(BaseBuffer):
-    """Container for Y measurements so they can be re-plotted as they come in.
-    There should be one of these per plot line in the 'position' section.
-
-    """
-
-    def __init__(self, plot_config):
-        super().__init__(plot_config)
-        self.yzero = None
-
-    def add_point(self, results, tzero, tmax, ymin, ymax, skipbadt):
-        """
-        Extracts the data to be plotted on the position plot.
-
-        Arguments::
-
-           results : list of results for each CCD group
-              see reduce.py for usage, ProcessCCDs for more insight
-
-           tzero : float
-              time offset zero point
-
-           tmax : float
-              the maximum time plotted so far (minutes). None if not yet set.
-
-           ymin : float
-              minimum Y plotted so far. None if not yet set.
-
-           ymax : float
-              maximum Y plotted so far. None if not yet set.
-
-        Returns (potentially) new values of (tmax, ymin, ymax), according to
-        what was plotted.
-        """
-
-        for cnam, res in results:
-            # loop over the CCD groups. We are only interested in the
-            # one that matches the CCD defined for this buffer
-            if cnam == self.cnam:
-                break
-        else:
-            return (tmax, ymin, ymax)
-
-        for nframe, store, ccdaper, reses, mjdint, mjdfrac, mjdok, expose in res:
-            if mjdok or not skipbadt:
-                # loop over each frame of the group
-
-                targ = reses[self.targ]
-                y = targ["y"]
-                ye = targ["ye"]
-
-                if ye != ye:
-                    # skip junk
-                    continue
-
-                if self.yzero is None:
-                    # initialise the start Y position
-                    self.yzero = y
-
-                y -= self.yzero
-
-                # compute time in terms of minutes from the zeropoint
-                tmins = hcam.DMINS * (mjdint + mjdfrac - tzero)
-
-                # Store new point
-                self.t.append(tmins)
-                self.f.append(y)
-                self.fe.append(ye)
-                if targ["flag"] & hcam.TARGET_SATURATED:
-                    # mark saturated data with cross
-                    self.symb.append(5)
-                elif targ["flag"] & hcam.TARGET_NONLINEAR:
-                    # mark nonlinear data with triangle
-                    self.symb.append(7)
-                else:
-                    # blob if OK
-                    self.symb.append(17)
-
-
-                # track the limits
-                tmax = tmins if tmax is None else max(tmins, tmax)
-                ymin = y if ymin is None else min(y, ymin)
-                ymax = y if ymax is None else max(y, ymax)
-
-        return (tmax, ymin, ymax)
-
-
-class Transmission(BaseBuffer):
-    """
-    Container for light curves so they can be re-plotted as they come in.
-    There should be one of these per plot line in the 'light' section.
-    """
-
-    def __init__(self, plot_config):
-        super().__init__(plot_config)
-        self.fmax = None  # Maximum to scale the transmission
-        self.rescaled = False  # set when fmax is changed
-
-    def send(self, series):
-        """Sends points scaled to percentages of fmax; all of them if fmax has
-        changed."""
-        if self.rescaled:
-            scale = 100 / self.fmax
-            series.set_data(
-                np.array(self.t),
-                scale * np.array(self.f),
-                scale * np.array(self.fe),
-                np.array(self.symb, dtype=np.int16),
-            )
-            self.nsent = len(self.t)
-            self.tmin_trim = None
-            self.rescaled = False
-        else:
-            if self.tmin_trim is not None:
-                series.trim(self.tmin_trim)
-                self.tmin_trim = None
-            t, f, fe, symb = self.new_points()
-            if len(t):
-                scale = 100 / self.fmax
-                series.append(t, scale * f, scale * fe, symb)
-
-    def add_point(self, results, tzero, tmax, skipbadt):
-        """
-        Extracts the data to be plotted on the transmission plot for given the
-        time and the results (for all CCDs, as returned by
-        extractFlux. Assuming all is OK (errors > 0), it stores (t, f, fe) for
-        possible re-plotting, plots the point and returns the value of 'f'
-        plotted to help with re-scaling or None if nothing was plotted.  't'
-        is the time in minutes since the start of the run
-        """
-        fmax = None
-        for cnam, res in results:
-            # loop over the CCD groups. We are only interested in the
-            # one that matches the CCD defined for this buffer
-            if cnam == self.cnam:
-                break
-        else:
-            return (tmax, fmax)
-
-        for nframe, store, ccdaper, reses, mjdint, mjdfrac, mjdok, expose in res:
-            if mjdok or not skipbadt:
-                # loop over each frame of the group
-                targ = reses[self.targ]
-                f = targ["counts"]
-                fe = targ["countse"]
-
-                if f <= 0 or fe != fe:
-                    # skip junk
-                    continue
-
-                # compute time in terms of minutes from the zeropoint
-                tmins = hcam.DMINS * (mjdint + mjdfrac - tzero)
-
-                # Store new point
-                self.t.append(tmins)
-                self.f.append(f)
-                self.fe.append(fe)
-                if targ["flag"] & hcam.TARGET_SATURATED:
-                    # mark saturated data with cross
-                    self.symb.append(5)
-                elif targ["flag"] & hcam.TARGET_NONLINEAR:
-                    # mark nonlinear data with triangle
-                    self.symb.append(7)
-                else:
-                    # blob if OK
-                    self.symb.append(17)
-
-                if self.fmax is None:
-                    # initialise the maximum flux
-                    self.fmax = f
-
-                f *= 100 / self.fmax
-                fe *= 100 / self.fmax
-
-
-                # track the limits
-                tmax = tmins if tmax is None else max(tmins, tmax)
-                fmax = f if fmax is None else max(f, fmax)
-
-        return (tmax, fmax)
-
-
-class Seeing(BaseBuffer):
-    """
-    Container for light curves so they can be re-plotted as they come in.
-    There should be one of these per plot line in the 'light' section.
-    """
-
-    def __init__(self, plot_config, scale):
-        super().__init__(plot_config)
-        self.scale = scale
-
-    def add_point(self, results, tzero, tmax, fmax, skipbadt):
-        """
-        Extracts the data to be plotted on the transmission plot for given the
-        time and the results (for all CCDs, as returned by
-        extractFlux. Assuming all is OK (errors > 0), it stores (t, f, fe) for
-        possible re-plotting, plots the point and returns the value of 'f'
-        plotted to help with re-scaling or None if nothing was plotted.  't'
-        is the time in minutes since the start of the run
-        """
-        for cnam, res in results:
-            # loop over the CCD groups. We are only interested in the
-            # one that matches the CCD defined for this buffer
-            if cnam == self.cnam:
-                break
-        else:
-            return (tmax, fmax)
-
-        for nframe, store, ccdaper, reses, mjdint, mjdfrac, mjdok, expose in res:
-            if mjdok or not skipbadt:
-                # loop over each frame of the group
-                targ = reses[self.targ]
-                f = targ["fwhm"]
-                fe = targ["fwhme"]
-
-                if f <= 0 or fe != fe:
-                    # skip junk
-                    continue
-
-                f *= self.scale
-                fe *= self.scale
-
-                # compute time in terms of minutes from the zeropoint
-                tmins = hcam.DMINS * (mjdint + mjdfrac - tzero)
-
-                # Store new point
-                self.t.append(tmins)
-                self.f.append(f)
-                self.fe.append(fe)
-                if targ["flag"] & hcam.TARGET_SATURATED:
-                    # mark saturated data with cross
-                    self.symb.append(5)
-                elif targ["flag"] & hcam.TARGET_NONLINEAR:
-                    # mark nonlinear data with triangle
-                    self.symb.append(7)
-                else:
-                    # blob if OK
-                    self.symb.append(17)
-
-
-                # track the limits
-                tmax = tmins if tmax is None else max(tmins, tmax)
-                fmax = f if fmax is None else max(f, fmax)
-
-        return (tmax, fmax)
-
-
-def ctrans(cname):
-    """
-    Translates a colour name (cname) into a colour index (hipercam.core.CIS)
-    which is the return value. Defaults to index 1 and prints
-    a message if cname not recognised. Returns None if cname is None
-    """
-
-    if cname == "!":
-        return None
-    elif cname in hcam.CNAMS:
-        return hcam.CNAMS[cname]
-    else:
-        rnames = list(hcam.CNAMS.keys())
-        rnames.sort()
-
-        warnings.warn(
-            "Failed to recognize colour = '{:s}'; defaulting to black.\n"
-            "Recognised colours are {:s}\n".format(
-                cname, ", ".join(["'{:s}'".format(name) for name in rnames])
-            )
-        )
-        return 1
-
-
-def toBool(rfile, section, param):
-    """Converts yes / no / true / false string responses into boolean
-    True / False. This is used a few times in the code to read a
-    reduce file.
-
-    Arguments::
-
-       rfile : Rfile
-         the reduce file, an Odict of Odicts
-
-      section : str
-         the section name
-
-      param : str
-         the parameter
-
-    Returns nothing; rfile modified on exit. A ValueError is
-    raised if the initial value is neither 'yes', 'no', 'true'
-    of 'false' (case-independent)
-
-    """
-
-    lstr = rfile[section][param].lower()
-
-    if lstr == "yes" or lstr == "true":
-        rfile[section][param] = True
-    elif lstr == "no" or lstr == "false":
-        rfile[section][param] = False
-    else:
-        raise hcam.HipercamError(
-            f"{section}.{param} is a boolean; 'yes', 'no', 'true' and 'false'"
-            " (case-insensitive) are the only supported values. It's current"
-            f" (invalid) value = {rfile[section][param]}; please correct it."
-        )
 
 
 class LogWriter:

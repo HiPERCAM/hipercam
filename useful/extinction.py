@@ -10,7 +10,7 @@ Written by TRM, 2022-02-08
 """
 
 import numpy as np
-import matplotlib.pylab as plt
+import matplotlib.pyplot as plt
 from scipy.optimize import least_squares
 import hipercam as hcam
 

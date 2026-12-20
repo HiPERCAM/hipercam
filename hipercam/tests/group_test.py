@@ -1,59 +1,53 @@
-import unittest
-import copy
-from astropy.io import fits
+"""Tests of Group and Agroup methods."""
 
 import numpy as np
-from hipercam import Winhead, Window, Group, Agroup, HipercamError
+import pytest
 
-class TestGroup(unittest.TestCase):
-    """Provides simple tests of Group methods
+from hipercam import Agroup, Group, HipercamError, Window, Winhead
 
-    """
+VAL1 = 1.0
+VAL2 = 10.0
 
-    def setUp(self):
-        self.agroup = Agroup()
-        win = Winhead(1,1,10,10,1,1)
-        self.val1 = 1.
-        wind = Window(win, self.val1*np.ones((win.ny,win.nx)))
-        self.agroup[1] = wind
-        win = Winhead(100,200,10,10,1,1)
-        self.val2 = 10.
-        wind = Window(win, self.val2*np.ones((win.ny,win.nx)))
-        self.agroup[2] = wind
 
-    def test_group_copy(self):
-        agroup = self.agroup.copy()
-        agroup[1].data[0,0] += 5
-        self.assertEqual(agroup[1].data[0,0], self.agroup[1].data[0,0]+5.,
-                         'Agroup copy failed')
+@pytest.fixture
+def agroup():
+    agroup = Agroup(Window)
+    win = Winhead(1, 1, 10, 10, 1, 1)
+    agroup["1"] = Window(win, np.full((win.ny, win.nx), VAL1))
+    win = Winhead(100, 200, 10, 10, 1, 1)
+    agroup["2"] = Window(win, np.full((win.ny, win.nx), VAL2))
+    return agroup
 
-    def test_group_setitem(self):
-        group = Group(Winhead)
-        window = Winhead(1,1,100,100,1,1)
-        self.assertRaises(KeyError, group.__setitem__, 'a', window)
+
+def test_group_copy(agroup):
+    agroup_copy = agroup.copy()
+    agroup_copy["1"].data[0, 0] += 5
+    assert agroup_copy["1"].data[0, 0] == agroup["1"].data[0, 0] + 5.0
+
+
+def test_group_setitem():
+    group = Group(Winhead)
+    window = Winhead(1, 1, 100, 100, 1, 1)
+    with pytest.raises(KeyError):
         group[1] = window
-        self.assertRaises(ValueError, group.__setitem__, 2, window)
+    group["1"] = window
+    with pytest.raises(HipercamError):
+        group["2"] = 5
 
-    def test_agroup_iadd(self):
-        self.agroup += 9.
-        self.assertTrue(
-            self.agroup[1].data[0,0] == self.val1 + 9. and
-            self.agroup[2].data[0,0] == self.val2 + 9.,
-            'in place addition to an Agroup has failed')
 
-    def test_agroup_isub(self):
-        self.agroup -= 9.
-        self.assertTrue(
-            self.agroup[1].data[0,0] == self.val1 - 9. and
-            self.agroup[2].data[0,0] == self.val2 - 9.,
-            'in place subtraction from an Agroup has failed')
+def test_agroup_iadd(agroup):
+    agroup += 9.0
+    assert agroup["1"].data[0, 0] == VAL1 + 9.0
+    assert agroup["2"].data[0, 0] == VAL2 + 9.0
 
-    def test_agroup_add(self):
-        agroup = self.agroup + 9.
-        self.assertTrue(
-            agroup[1].data[0,0] == self.val1 + 9. and
-            agroup[2].data[0,0] == self.val2 + 9.,
-            'addition to an Agroup has failed')
 
-if __name__ == '__main__':
-    unittest.main()
+def test_agroup_isub(agroup):
+    agroup -= 9.0
+    assert agroup["1"].data[0, 0] == VAL1 - 9.0
+    assert agroup["2"].data[0, 0] == VAL2 - 9.0
+
+
+def test_agroup_add(agroup):
+    result = agroup + 9.0
+    assert result["1"].data[0, 0] == VAL1 + 9.0
+    assert result["2"].data[0, 0] == VAL2 + 9.0

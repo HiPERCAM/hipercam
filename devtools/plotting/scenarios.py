@@ -63,19 +63,17 @@ def scenario_fit(backend, outdir, ext="png"):
 
 
 def _reduce(backend, outdir, ext, name, rfile, nframes, ngroup, tkeep, implot):
-    from hipercam.reduction import ReductionPlotter
+    from hipercam.scripts.reduce import ReductionPlotter
 
-    rfile["general"]["ldevice"] = os.path.join(outdir, f"{name}.{ext}/{ext}")
-    rfile["general"]["lwidth"] = 10.0
-    rfile["general"]["lheight"] = 7.5
+    devices = dict(lcdevice=os.path.join(outdir, f"{name}.{ext}/{ext}"))
     if implot:
-        rfile["general"]["idevice"] = os.path.join(outdir, f"{name}_image.{ext}/{ext}")
+        devices["imdevice"] = os.path.join(outdir, f"{name}_image.{ext}/{ext}")
     ccds = ["1", "2"]
     mccd = pdat.make_mccd()
     plotter = ReductionPlotter(
         rfile, ccds, 2, (0.5, 512.5, 0.5, 384.5), implot=implot, lplot=True,
         psfplot=False, msub=False, iset="p", plo=5.0, phi=99.5, ilo=0.0, ihi=1000.0,
-        tkeep=tkeep, backend=backend,
+        tkeep=tkeep, backend=backend, **devices,
     )
     for results in pdat.make_results(nframes, ngroup):
         plotter.update(results, mccd.copy())

@@ -11,7 +11,7 @@ import sys
 import time
 
 from hipercam import plotting
-from hipercam.reduction import ReductionPlotter
+from hipercam.scripts.reduce import ReductionPlotter
 from hipercam.tests import plotting_data as pdat
 
 
@@ -33,9 +33,9 @@ def main(outdir):
         dev.refresh()
 
     # light curves through the reduction plotter
-    rfile = pdat.make_rfile(linear=False, ldevice="6/xs", lwidth=10.0, lheight=7.5)
+    rfile = pdat.make_rfile(linear=False)
     plotter = ReductionPlotter(rfile, ["1", "2"], 2, None, implot=False, lplot=True,
-                               psfplot=False, backend="pyqtgraph")
+                               psfplot=False, backend="pyqtgraph", lcdevice="6/xs")
     for results in pdat.make_results(400, 1):
         plotter.update(results)
 

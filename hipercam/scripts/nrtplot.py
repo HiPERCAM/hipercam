@@ -1,9 +1,6 @@
 import warnings
 
 from trm import cline
-
-# Fpar used to live here (hplot imported it); kept importable from here
-from hipercam.fitting import Fpar  # noqa: F401
 from hipercam.scripts.rtplot import rtplot
 
 __all__ = [

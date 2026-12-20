@@ -1,9 +1,8 @@
 import os
 import sys
 import warnings
-from copy import deepcopy
 
-import matplotlib as mpl
+import matplotlib.pyplot as plt
 import numpy as np
 from astropy.stats import SigmaClip
 from astropy.table import Table
@@ -20,39 +19,14 @@ try:
 except (ModuleNotFoundError, ImportError):
     raise ValueError("'psf photometry requries photutils to be installed")
 from trm import cline
-from trm.cline import Cline
 
 import hipercam as hcam
+from hipercam.cline import Cline
 from hipercam.psf_reduction import MoffatPSF, create_psf_model
 
 # DEBUG writes  out stars to FITS table for debugging purposes. It is not needed for normal operation.
 DEBUG = False
 
-# re-configure the cursors: backend specific.
-# aim to get rid of irritating 'hand' icon in
-# favour of something pointier.
-
-backend = mpl.get_backend()
-
-if backend == "Qt4Agg" or "Qt5Agg":
-    from matplotlib.backends.backend_qt5 import cursord as curs
-elif backend == "GTK3agg":
-    from matplotlib.backends.backend_gtk3 import cursord as curs
-else:
-    curs = None
-
-if curs is not None:
-    from matplotlib.backend_bases import cursors
-
-    try:
-        curs[cursors.HAND] = curs[cursors.POINTER]
-        curs[cursors.WAIT] = curs[cursors.POINTER]
-        curs[cursors.SELECT_REGION] = curs[cursors.POINTER]
-        curs[cursors.MOVE] = curs[cursors.POINTER]
-    except AttributeError:
-        pass
-
-import matplotlib.pyplot as plt
 
 __all__ = [
     "psfaper",
@@ -65,8 +39,8 @@ __all__ = [
 #
 #############################################################
 def psfaper(args=None):
-    """``psfaper mccd aper ccd [linput width height] nx method thresh
-    niters gfac msub iset (ilo ihi | plo phi) [method (beta betafix
+    """``psfaper mccd aper ccd [linput imwidth imheight imxpos imypos memory] nx method
+    thresh niters gfac msub [cmap] iset (ilo ihi | plo phi) [method (beta betafix
     betamax) fwhm fwfix (fwmin) shbox smooth splot fhbox read gain
     rejthresh]``
 
@@ -106,12 +80,24 @@ def psfaper(args=None):
          Allowed characters are 0-9, a-z, A-Z, no spaces or punctuation, but a
          single '0' on its own is not permitted.
 
-      width  : float [hidden]
-         plot width (inches). Set = 0 to let the program choose.
+      imwidth : float [hidden]
+         image display plot width in inches
+         (0 for default, and note that this will also set the height to its default)
 
-      height : float [hidden]
-         plot height (inches). Set = 0 to let the program choose. BOTH width
-         AND height must be non-zero to have any effect
+      imheight : float [hidden]
+         image display plot height in inches
+         (0 for default, and note that this will also set the height to its default)
+
+      imxpos : int [hidden]
+         image display plot X position in pixels
+
+      imypos : int [hidden]
+         image display plot Y position in pixels
+
+      memory : bool [hidden]
+         stores the plot display dimensions (width, height) and position
+         (xpos, ypos) at the end as defaults for next time.
+         This helps if you are repeatedly re-starting the script.
 
       nx     : int
          number of panels across to display, prompted if more than one CCD is
@@ -137,6 +123,11 @@ def psfaper(args=None):
 
       msub   : bool
          True/False to subtract median from each window before scaling
+
+      cmap : str [hidden]
+         The colour map to use. "Greys" is the usual; "Greys_r" reverses it.
+         There are many others; typing an incorrect one will give a list. "none"
+         for matplotlib default.
 
       iset   : string [single character]
          determines how the intensities are determined. There are three
@@ -215,13 +206,6 @@ def psfaper(args=None):
     Various standard keyboard shortcuts (e.g. 's' to save) are disabled as
     they just confuse things and are of limited use in setaper in any case.
 
-    Some aspects of the usage of matplotlib in psfaper are tricky. It is
-    possible that particular 'backends' will cause problems. I have tested
-    this with Qt4Agg, Qt5agg and GTK3Agg. One aspect is the cursor icon in pan
-    mode is a rather indistinct hand where one can't tell what is being
-    pointed at. I have therefore suppressed this, but only for the tested
-    backends. Others would need require further investigation.
-
     """
 
     command, args = cline.script_args(args)
@@ -233,14 +217,18 @@ def psfaper(args=None):
         cl.register("aper", Cline.LOCAL, Cline.PROMPT)
         cl.register("ccd", Cline.LOCAL, Cline.PROMPT)
         cl.register("linput", Cline.LOCAL, Cline.HIDE)
-        cl.register("width", Cline.LOCAL, Cline.HIDE)
-        cl.register("height", Cline.LOCAL, Cline.HIDE)
+        cl.register("imwidth", Cline.LOCAL, Cline.HIDE)
+        cl.register("imheight", Cline.LOCAL, Cline.HIDE)
+        cl.register("imxpos", Cline.LOCAL, Cline.HIDE)
+        cl.register("imypos", Cline.LOCAL, Cline.HIDE)
+        cl.register("memory", Cline.LOCAL, Cline.HIDE)
         cl.register("nx", Cline.LOCAL, Cline.PROMPT)
         cl.register("method", Cline.LOCAL, Cline.PROMPT)
         cl.register("thresh", Cline.LOCAL, Cline.PROMPT)
         cl.register("niters", Cline.LOCAL, Cline.PROMPT)
         cl.register("gfac", Cline.LOCAL, Cline.PROMPT)
         cl.register("msub", Cline.GLOBAL, Cline.PROMPT)
+        cl.register("cmap", Cline.LOCAL, Cline.HIDE)
         cl.register("iset", Cline.GLOBAL, Cline.PROMPT)
         cl.register("ilo", Cline.GLOBAL, Cline.PROMPT)
         cl.register("ihi", Cline.GLOBAL, Cline.PROMPT)
@@ -289,8 +277,25 @@ def psfaper(args=None):
         else:
             ccds = list(mccd.keys())
 
-        width = cl.get_value("width", "plot width (inches)", 0.0)
-        height = cl.get_value("height", "plot height (inches)", 0.0)
+        imwidth = cl.get_value(
+            "imwidth", "image plot width [inches, 0 for default]", 0.0, 0.0
+        )
+
+        imheight = cl.get_value(
+            "imheight", "image plot height [inches, 0 for default]", 0.0, 0.0
+        )
+
+        imxpos = cl.get_value(
+            "imxpos", "image plot X position [screen pixels]", 0,
+        )
+
+        imypos = cl.get_value(
+            "imypos", "image plot Y position [screen pixels]", 0,
+        )
+
+        memory = cl.get_value(
+            "memory", "remember final plot geometry for next time?", True
+        )
 
         # number of panels in X
         if len(ccds) > 1:
@@ -349,6 +354,9 @@ def psfaper(args=None):
         # define the display intensities
         msub = cl.get_value("msub", "subtract median from each window?", True)
 
+        cmap = cl.get_value("cmap", "colour map to use ['none' for mpl default]", "Greys")
+        cmap = None if cmap == "none" else cmap
+
         iset = cl.get_value(
             "iset",
             "set intensity a(utomatically), d(irectly) or with p(ercentiles)?",
@@ -399,92 +407,32 @@ def psfaper(args=None):
             "rejthresh", "RMS rejection threshold for sky fitting", 4.0
         )
 
-    # Inputs obtained.
+    # create the plot
+    fig, axs = hcam.mpl.plot_frame(
+        mccd=mccd,
+        cnams=ccds,
+        ncols=nx,
+        msub=msub,
+        cmap=cmap,
+        iset=iset,
+        ilim=(plo, phi) if iset == "p" else (ilo, ihi),
+        region=(xlo, xhi, ylo, yhi),
+        title='psfaper',
+        figsize=(imwidth, imheight),
+        position=(imxpos, imypos)
+    )
 
-    # re-configure keyboard shortcuts to avoid otherwise confusing behaviour
-    # quit_all does not seem to be universal, hence the try/except
-    try:
-        mpl.rcParams["keymap.back"] = ""
-        mpl.rcParams["keymap.forward"] = ""
-        mpl.rcParams["keymap.fullscreen"] = ""
-        mpl.rcParams["keymap.grid"] = ""
-        mpl.rcParams["keymap.home"] = ""
-        mpl.rcParams["keymap.pan"] = ""
-        mpl.rcParams["keymap.quit"] = ""
-        mpl.rcParams["keymap.save"] = ""
-        mpl.rcParams["keymap.pan"] = ""
-        mpl.rcParams["keymap.save"] = ""
-        mpl.rcParams["keymap.xscale"] = ""
-        mpl.rcParams["keymap.yscale"] = ""
-        mpl.rcParams["keymap.zoom"] = ""
-    except KeyError:
-        pass
-
-    # start plot
-    if width > 0 and height > 0:
-        fig = plt.figure(figsize=(width, height))
-    else:
-        fig = plt.figure()
-
-    # get the navigation toolbar.
-    toolbar = fig.canvas.manager.toolbar
-
-    nccd = len(ccds)
-    ny = nccd // nx if nccd % nx == 0 else nccd // nx + 1
-
-    # we need to store some stuff
-    ax = None
-    cnams = {}
-    anams = {}
-
-    # this is a container for all the objects used to plot apertures to allow
-    # deletion. This is Group of Group objects supporting tuple storage. The
-    # idea is that pobjs[cnam][anam] returns the objects used to plot aperture
-    # anam of CCD cnam. It is initially empty,
-    pobjs = hcam.Group(hcam.Group)
-
-    for n, cnam in enumerate(ccds):
-        if ax is None:
-            axes = ax = fig.add_subplot(ny, nx, n + 1)
-            axes.set_aspect("equal", adjustable="box")
-            axes.set_xlim(xlo, xhi)
-            axes.set_ylim(ylo, yhi)
-        else:
-            axes = fig.add_subplot(ny, nx, n + 1, sharex=ax, sharey=ax)
-            axes.set_aspect("equal")
-
-        if msub:
-            # subtract median from each window
-            pccd = deepcopy(mccd)
-            for wind in pccd[cnam].values():
-                wind -= wind.median()
-        else:
-            pccd = mccd
-
-        hcam.mpl.pCcd(
-            axes, pccd[cnam], iset, plo, phi, ilo, ihi, "CCD {:s}".format(cnam)
-        )
-
-        # keep track of the CCDs associated with each axes
-        cnams[axes] = cnam
-
-        # and axes associated with each CCD
-        anams[cnam] = axes
-
+    # add any existing apertures to the plot, storing a reference to the plot objects
+    pobjs = {}
+    for cnam, ax in axs.items():
         if cnam in mccdaper:
-            # plot any pre-existing apertures, keeping track of
-            # the plot objects
-            pobjs[cnam] = hcam.Group(list)
-            for key, value in hcam.mpl.pCcdAper(axes, mccdaper[cnam]).items():
-                pobjs[cnam][key] = value
-
+            pobjs[cnam] = hcam.mpl.pCcdAper(ax, mccdaper[cnam])
         else:
-            # add in an empty CcdApers for any CCD not already present
+            # create in an empty group to be added to later
             mccdaper[cnam] = hcam.CcdAper()
+            pobjs[cnam] = {}
 
-            # and an empty container for any new plot objects
-            pobjs[cnam] = hcam.Group(list)
-
+    # print out instructions for the user
     print(
         """
 Now use the mouse and the pan/zoom tools to zoom in to the region of interest (ROI) for
@@ -507,19 +455,14 @@ close enough.
 """
     )
 
-    try:
-        plt.tight_layout()
-    except Exception:
-        pass
-
-    # create a class for picking reference star and zooming in
+    # create the picker class and connect it to the figure
     picker = PickRef(
         mccd,
-        cnams,
-        anams,
-        toolbar,
-        fig,
         mccdaper,
+        fig,
+        axs,
+        pobjs,
+        aper,
         method,
         beta,
         beta_max,
@@ -536,34 +479,38 @@ close enough.
         read,
         gain,
         rejthresh,
-        pobjs,
-        aper,
     )
+    fig.canvas.mpl_connect("key_press_event", picker._keyPressEvent)
 
-    # squeeze space a bit
-    plt.tight_layout()
+    # save window geometry on close
+    if memory:
+        def save_geometry(event):
+            imwidth, imheight, imxpos, imypos = hcam.mpl.store_window(
+                fig, command, args,
+            )
+            print(
+                "Image display memory updated [memory=True]:",
+                f"imwidth={imwidth:.1f}, imheight={imheight:.1f}, "
+                f"imxpos={imxpos}, imypos={imypos}"
+            )
+        fig.canvas.mpl_connect("close_event", save_geometry)
 
-    # finally show stuff ....
+    # finally set up the plot for interactive mode and display
+    hcam.mpl.setup_plot(fig)
     plt.show()
 
 
-# the next class is where all the action occurs. A rather complicated matter
-# of handling events. note that standard terminal input with 'input' becomes
-# impossible, explaining some of the weirdness. Effectively the class is used
-# here to define a scope for variables that would otherwise be treated as globals
 class PickRef:
-    """
-    Class to zoom into ROI and select reference stars.
-    """
+    """Class to zoom into ROI and select reference stars."""
 
     def __init__(
         self,
         mccd,
-        cnams,
-        anams,
-        toolbar,
-        fig,
         mccdaper,
+        fig,
+        axs,
+        pobjs,
+        apernam,
         method,
         beta,
         beta_max,
@@ -580,17 +527,21 @@ class PickRef:
         read,
         gain,
         rejthresh,
-        pobjs,
-        apernam,
     ):
-        # save the inputs, tack on event handlers.
-        self.fig = fig
-        self.fig.canvas.mpl_connect("key_press_event", self._keyPressEvent)
+        # image content data
         self.mccd = mccd
-        self.cnams = cnams
-        self.anams = anams
-        self.toolbar = toolbar
         self.mccdaper = mccdaper
+
+        # figure and axes
+        self.fig = fig
+        self.axs = axs
+        self.axnams = {ax: cnam for cnam, ax in axs.items()}  # reverse for events
+        self.pobjs = pobjs
+
+        # output file
+        self.apernam = apernam
+
+        # fitting params
         self.method = method
         self.beta = beta
         self.beta_max = beta_max
@@ -608,20 +559,19 @@ class PickRef:
         self.read = read
         self.gain = gain
         self.rejthresh = rejthresh
-        self.pobjs = pobjs
-        self.apernam = apernam
+
         # dictionary to store fit data for PSFs of reference stars
         self.psf_data = dict()
 
     def _keyPressEvent(self, event):
         # shortcuts
-        key, x, y, axes = event.key, event.xdata, event.ydata, event.inaxes
-        if axes is not None:
+        key, x, y, ax = event.key, event.xdata, event.ydata, event.inaxes
+        if ax is not None:
             # store information in attributes accessible to all methods, for
             # later access: name, the key hit, the axes instance, x, y
-            self._cnam = self.cnams[axes]
+            self._cnam = self.axnams[ax]
             self._key = key
-            self._axes = axes
+            self._ax = ax
             self._x = x
             self._y = y
 
@@ -635,28 +585,19 @@ class PickRef:
                 self._find_stars_and_quit()
 
     def _unlinkaxes(self):
-        for axes in self.anams.values():
-            shared_x = axes.get_shared_x_axes()
-            shared_y = axes.get_shared_y_axes()
-            for child in shared_x.get_siblings(axes):
+        for ax in self.axs.values():
+            shared_x = ax.get_shared_x_axes()
+            shared_y = ax.get_shared_y_axes()
+            for child in shared_x.get_siblings(ax):
                 shared_x.remove(child)
-            for child in shared_y.get_siblings(axes):
+            for child in shared_y.get_siblings(ax):
                 shared_y.remove(child)
 
     def _add(self):
         """
         Add a star to be used as a reference aperture for PSF fitting
         """
-        # numerical sequence input. Try to calculate
-        # the largest number, label the new aperture
-        # with one more
-        high = 0
-        for aper in self.mccdaper[self._cnam]:
-            try:
-                high = max(high, int(aper))
-            except ValueError:
-                pass
-        self._buffer = str(high + 1)
+        self._label = self.mccdaper[self._cnam].next_label()
 
         # fitting
         ccd = self.mccd[self._cnam]
@@ -714,7 +655,7 @@ class PickRef:
                 self.rejthresh,
             )
 
-            print("Aperture {:s}: {:s}".format(self._buffer, message))
+            print("Aperture {:s}: {:s}".format(self._label, message))
             self._x = x
             self._y = y
 
@@ -725,7 +666,7 @@ class PickRef:
 
         # create and add reference aperture
         aper = hcam.Aperture(self._x, self._y, 5, 10, 12, True)
-        self.mccdaper[self._cnam][self._buffer] = aper
+        self.mccdaper[self._cnam][self._label] = aper
 
         # add fit params to object
         wf = 1.0 / efwhm**2 if efwhm > 0 else 0
@@ -741,8 +682,8 @@ class PickRef:
             self.psf_data[self._cnam]["wbsum"] += wb
 
         # add aperture to the plot, store plot objects
-        self.pobjs[self._cnam][self._buffer] = hcam.mpl.pAper(
-            self._axes, aper, self._buffer
+        self.pobjs[self._cnam][self._label] = hcam.mpl.pAper(
+            self._ax, aper, self._label
         )
 
         # make sure it appears
@@ -750,7 +691,7 @@ class PickRef:
 
         print(
             "added aperture {:s} to CCD {:s} at x,y = {:.2f},{:.2f}".format(
-                self._buffer, self._cnam, self._x, self._y
+                self._label, self._cnam, self._x, self._y
             )
         )
 
@@ -794,12 +735,12 @@ class PickRef:
         dmin = None
         apmin = None
         anmin = None
-        for anam, aper in self.mccdaper[self._cnam].items():
+        for apnam, aper in self.mccdaper[self._cnam].items():
             dist = np.sqrt((aper.x - self._x) ** 2 + (aper.y - self._y) ** 2)
             if dmin is None or dist < dmin:
                 dmin = dist
                 apmin = aper
-                anmin = anam
+                anmin = apnam
 
         return (apmin, anmin, dmin)
 
@@ -814,8 +755,8 @@ class PickRef:
         The final apertures are then saved to the aperture file and the program exits.
         """
         for cnam, ccdaper in self.mccdaper.items():
-            xlo, xhi = self.anams[cnam].get_xlim()
-            ylo, yhi = self.anams[cnam].get_ylim()
+            xlo, xhi = self.axs[cnam].get_xlim()
+            ylo, yhi = self.axs[cnam].get_ylim()
 
             if cnam not in self.psf_data:
                 warnings.warn(
@@ -1034,7 +975,7 @@ def daophot(
         maxiters=niters,
         mode="all",
         aperture_radius=1.7 * fwhm,
-        localbkg_estimator=None,
+        local_bkg_estimator=None,
     )
 
     results = photometry_task(wind.data - bkg, error=sigma)

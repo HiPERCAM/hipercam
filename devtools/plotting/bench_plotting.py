@@ -30,7 +30,7 @@ import time
 import numpy as np
 
 from hipercam import plotting
-from hipercam.reduction import ReductionPlotter
+from hipercam.scripts.reduce import ReductionPlotter
 from hipercam.tests import plotting_data as pdat
 
 
@@ -101,10 +101,10 @@ def bench_images(mode, device, nccd, nframes=40):
 
 def bench_lightcurve(mode, device, nframes=10000, checkpoints=(1000, 5000, 10000)):
     backend = "pgplot" if mode == "pgplot" else "pyqtgraph"
-    rfile = pdat.make_rfile(linear=False, ldevice=device, lwidth=10.0, lheight=7.5)
+    rfile = pdat.make_rfile(linear=False)
     rfile["lcplot"]["extend_x"] = 1000.0
     plotter = ReductionPlotter(rfile, ["1", "2"], 2, None, implot=False, lplot=True,
-                               psfplot=False, backend=backend)
+                               psfplot=False, backend=backend, lcdevice=device)
     allres = pdat.make_results(nframes, 1)
     times = []
     t0 = time.perf_counter()

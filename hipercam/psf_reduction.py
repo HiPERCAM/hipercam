@@ -4,12 +4,12 @@ import warnings
 import numpy as np
 from astropy import units as u
 from astropy.modeling import Fittable2DModel, Parameter
+from astropy.modeling.functional_models import FLOAT_EPSILON, GAUSSIAN_SIGMA_TO_FWHM
 from astropy.modeling.utils import ellipse_extent
 from astropy.stats import SigmaClip
 from astropy.table import Table
 from photutils.background import LocalBackground, MedianBackground
 from photutils.psf import GaussianPRF, PSFPhotometry
-from photutils.psf.functional_models import FLOAT_EPSILON, GAUSSIAN_FWHM_TO_SIGMA
 
 import hipercam as hcam
 
@@ -143,8 +143,8 @@ class MoffatPSF(Fittable2DModel):
             A bounding box defining the ((y_min, y_max), (x_min, x_max))
             limits of the model.
         """
-        a = factor * self.x_fwhm * GAUSSIAN_FWHM_TO_SIGMA
-        b = factor * self.y_fwhm * GAUSSIAN_FWHM_TO_SIGMA
+        a = factor * self.x_fwhm / GAUSSIAN_SIGMA_TO_FWHM
+        b = factor * self.y_fwhm / GAUSSIAN_SIGMA_TO_FWHM
         theta = self.theta
         if not isinstance(theta, u.Quantity):
             theta = np.deg2rad(theta)
@@ -663,7 +663,7 @@ def extractFluxPSF(cnam, ccd, bccd, rccd, read, gain, ccdwin, rfile, store):
         psf_model=psf_model,
         aperture_radius=aperture_radius,
         fit_shape=fit_shape,
-        localbkg_estimator=bkg,
+        local_bkg_estimator=bkg,
         xy_bounds=rfile["apertures"]["fit_max_shift"] / bin_fac,
     )
     # do the PSF photometry
@@ -681,7 +681,7 @@ def extractFluxPSF(cnam, ccd, bccd, rccd, read, gain, ccdwin, rfile, store):
         psf_model=psf_model,
         aperture_radius=aperture_radius,
         fit_shape=fit_shape,
-        localbkg_estimator=bkg,
+        local_bkg_estimator=bkg,
         xy_bounds=rfile["apertures"]["fit_max_shift"] / bin_fac,
     )
     photom_results = photometry_task(swdata.data, error=sigma, init_params=positions)

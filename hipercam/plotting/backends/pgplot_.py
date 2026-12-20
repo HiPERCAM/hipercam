@@ -20,14 +20,13 @@ import warnings
 import numpy as np
 from trm import pgplot as pg
 
-from ...core import CIS
 from ..base import Device, ImagePanel, XYPanel, Series
 from ..buffers import SeriesData
 from ..cmaps import is_default
 from ..layout import grid_shape
 from ..primitives import Polyline, Circle, Arrow, Markers, Text
 from ..scaling import ccd_image
-from ..style import Params
+from ..style import _CIS as CIS, Params, rgb
 
 INTERACTIVE = ("xs", "xw", "xwin", "xserve")
 
@@ -56,8 +55,10 @@ class PgplotDevice(Device):
         self._closed = False
 
     # colour handling: CIS indices are set up when the device is opened; any
-    # other colours given as RGB are assigned spare indices
+    # other colours, given as names or RGB, are assigned spare indices
     def _ci(self, colour):
+        if isinstance(colour, str):
+            colour = rgb(colour)
         if isinstance(colour, (tuple, list)):
             colour = tuple(colour)
             if colour not in self._extra_ci:

@@ -11,7 +11,7 @@ from . import _fitting_cpp
 from .core import HipercamError
 from .window import Window
 
-__all__ = ("combFit", "fitMoffat", "fitGaussian", "moffat", "gaussian", "Fpar")
+__all__ = ("combFit", "fitMoffat", "fitGaussian", "moffat", "gaussian", "Pfit")
 
 
 def combFit(
@@ -1546,15 +1546,18 @@ class Gfit:
 
 
 #: minimum number of pixels for measuring the readout noise near the sky
-#: level (see Fpar.fit)
+#: level (see Pfit.fit)
 NSKY = 20
 
 
-class Fpar:
+class Pfit:
     """A target for profile fits, tracked from frame to frame (as in rtplot):
     its CCD and window, its current position, FWHM and Moffat beta, and the
     centre of the box searched for it (moved to the fitted position with
-    :meth:`update_sbox`). :meth:`fit` locates and fits the target in a CCD."""
+    :meth:`update_sbox`). :meth:`fit` locates and fits the target in a CCD.
+
+    ntarg is a number to label the target with (rtplot numbers its targets
+    1, 2, ...)."""
 
     def __init__(self, cnam, wnam, x, y, shbox, fwhm, beta, ntarg=0):
         """
@@ -1583,7 +1586,7 @@ class Fpar:
         )
 
     def plot(self, ax, animated=False):
-        """Plots the Fpar on matplotlib axes 'ax' as its search box, a circle
+        """Plots the Pfit on matplotlib axes 'ax' as its search box, a circle
         of radius FWHM and a dot for the target. Returns the three artists,
         (dot, circle, box), which can be animated if they are to be updated.
         """
@@ -1609,8 +1612,8 @@ class Fpar:
         x, y, fwhm and beta will be altered but the centre
         of the search region will be unchanged.
 
-        Returns (results, message) where results = (self, fradii, fdata, fok,
-        vmin, vmax, r, f) if successful, None if not: the radii, data values
+        Returns (results, message) where results = (fradii, fdata, fok, vmin,
+        vmax, r, f) if successful, None if not: the radii, data values
         and OK flags of the pixels fitted (1D arrays), a plot range, and the
         fitted profile f(r). "message" is a string summarising the result.
 
@@ -1758,10 +1761,8 @@ class Fpar:
                     alpha = 4 * (2 ** (1 / beta) - 1) / fwhm**2
                     f = sky + height / (1 + alpha * r**2) ** beta
 
-                # save the Fpar, radii, data, flags, plot range, fit x & y
-                results = (
-                    self, R.ravel(), fwind.data.ravel(), ok.ravel(), vmin, vmax, r, f
-                )
+                # save the radii, data, flags, plot range, fit x & y
+                results = (R.ravel(), fwind.data.ravel(), ok.ravel(), vmin, vmax, r, f)
 
             else:
                 results = None

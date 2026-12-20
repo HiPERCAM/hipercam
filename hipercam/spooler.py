@@ -589,7 +589,7 @@ def get_ccd_pars(source, resource):
 
 def hang_about(obj, twait, tmax, total_time, updaters=None, tupdate=None):
     """Carries out some standard actions when we loop through frames which are
-    common to rtplot, reduce and grab. This is a case of seeing whether we
+    common to nrtplot, reduce and grab. This is a case of seeing whether we
     want to try again for a frame or a time that may have arrived while we
     wait.
 

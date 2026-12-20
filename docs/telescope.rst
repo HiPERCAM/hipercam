@@ -160,9 +160,9 @@ are in fact FITS files but the extension is to indicate that they have
 a format specific to |hiper|. For more on the format of these files consult
 :doc:`api/hcmformat`.
 
-You can then look at these with the |hiper| command |hplot| which, if you use
-the matplotlib option (``device=/mpl``), can allow you to zoom in on the same
-part of all CCDs simultaneously and also enables some simple statistics. These
+You can then look at these with the |hiper| command |hplot| which allows you
+to zoom in on the same part of all CCDs simultaneously and also enables some
+simple statistics. These
 frames can also be displayed with other packages such as
 `ds9 <http://ds9.si.edu/site/Home.html>`_ or
 `gaia <http://star-www.dur.ac.uk/~pdraper/gaia/gaia.html>`_.

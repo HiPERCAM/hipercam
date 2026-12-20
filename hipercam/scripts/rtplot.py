@@ -7,16 +7,16 @@ from astropy.coordinates import Angle
 from astropy import units as u
 
 from trm import cline
-from trm.cline import Cline
 
 import hipercam as hcam
 from hipercam.ccd import crop_calib_frame_to
+from hipercam.cline import Cline
 from hipercam import spooler, defect, fringe, plotting
 from hipercam.plotting import PanelSpec, cmaps, overlays
 from hipercam.plotting.primitives import Circle, Markers, Polyline, Text, rect
 from hipercam.plotting.style import LineStyle, Symbol
 from hipercam.instruments import available_instruments
-from hipercam.fitting import Fpar
+from hipercam.fitting import Pfit
 
 import requests
 import socket
@@ -796,7 +796,7 @@ def rtplot(args=None):
     shown = {}  # CCDs on display, by name
     gotdata = set()  # CCDs which have been displayed with genuine data
     selecting = profit  # waiting to select targets for profile fits
-    targets = []  # the targets for profile fits (Fpar)
+    targets = []  # the targets for profile fits (Pfit)
     plots = None  # plots of the profile fits (ProfitPlots)
 
     def onthefly():
@@ -815,7 +815,7 @@ def rtplot(args=None):
         if wnam is None:
             print(f"\n   x,y = {x:.2f}, {y:.2f} in CCD {cnam} is not inside a window\n")
             return
-        fpar = Fpar(cnam, wnam, x, y, shbox, fwhm, beta)
+        fpar = Pfit(cnam, wnam, x, y, shbox, fwhm, beta)
         results, message = fpar.fit(ccd, *fitargs)
         if results is None:
             print(
@@ -1053,7 +1053,7 @@ def rtplot(args=None):
                                     llxh + nxh - 0.5,
                                     llyh - 0.5,
                                     llyh + nyh - 0.5,
-                                    hcam.CNAMS["green"],
+                                    "green",
                                     1,
                                     LineStyle.DASHED,
                                 )
@@ -1121,7 +1121,7 @@ def rtplot(args=None):
                         prims.append(Circle(fpar.x, fpar.y, fpar.fwhm, ci))
                     prims.append(Markers([fpar.x], [fpar.y], Symbol.CROSS, 1.0, ci))
                     panels[ccds.index(fpar.cnam)].draw(prims)
-                    fits.append(results)
+                    fits.append(None if results is None else (fpar, results))
 
                 plots.update(fits, nfrm)
                 imdev.refresh()
@@ -1165,7 +1165,7 @@ def select_targets(
 ):
     """Selection of targets for profile fits with the cursor, over any of
     the CCDs. Each target is fitted on selection and only kept if the fit
-    succeeds. Returns the list of targets (Fpar)."""
+    succeeds. Returns the list of targets (Pfit)."""
 
     targets = []
     if not imdev.interactive:
@@ -1190,7 +1190,7 @@ def select_targets(
             print(f"  x,y = {x:.1f},{y:.1f} in CCD {cnam} is not inside a window")
             continue
 
-        fpar = Fpar(cnam, wnam, x, y, shbox, fwhm, beta, len(targets) + 1)
+        fpar = Pfit(cnam, wnam, x, y, shbox, fwhm, beta, len(targets) + 1)
         results, message = fpar.fit(ccd, *fitargs)
         if results is None:
             print(
@@ -1259,17 +1259,17 @@ class ProfitPlots:
             self.last = [None] * len(targets)
 
     def update(self, fits, nfrm):
-        """Plots the results of the fits (Fpar.fit, None if failed) for frame
-        number nfrm."""
-        for fplot, results in zip(self.fplots, fits):
-            if results is not None:
-                _, R, data, ok, vmin, vmax, r, f = results
+        """Plots the fits for frame number nfrm: one per target, either
+        (target, results of Pfit.fit) or None if the fit failed."""
+        for fplot, fit in zip(self.fplots, fits):
+            if fit is not None:
+                fpar, (R, data, ok, vmin, vmax, r, f) = fit
                 fplot.clear_overlays()
                 fplot.set_limits(0, R.max(), vmin, vmax)
                 prims = [Markers(R[ok], data[ok], Symbol.DOT)]
                 # pixels excluded from the fit are either rejected or outside
                 # the (circular) fit region: show the former, as crosses
-                if results[0].nrej and ok.any():
+                if fpar.nrej and ok.any():
                     rej = ~ok & (R <= R[ok].max())
                     prims.append(Markers(R[rej], data[rej], Symbol.CROSS, 1.0, 2))
                 prims.append(Polyline(r, f, 3))
@@ -1277,9 +1277,9 @@ class ProfitPlots:
         self.fdev.refresh()
 
         if self.fwdev is not None:
-            for n, (series, results) in enumerate(zip(self.series, fits)):
-                if results is not None:
-                    fwhm = results[0].fwhm
+            for n, (series, fit) in enumerate(zip(self.series, fits)):
+                if fit is not None:
+                    fwhm = fit[0].fwhm
                     series.append([nfrm], [fwhm], [0.0], Symbol.FILLED_CIRCLE)
                     self.last[n] = (nfrm, fwhm)
                     if fwhm > 0.95 * self.ymax:

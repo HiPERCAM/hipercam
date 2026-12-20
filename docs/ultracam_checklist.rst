@@ -18,7 +18,7 @@ comprehensive. Ask me (TRM) if you don't follow any of the points.
      say NTT on them if made with Stuart Littlefair's software.
 
   #. Download the NTT-compatible catalogue from the phase II. Get it copied
-     across to where the TO can see it. 
+     across to where the TO can see it.
 
   #. Check when sunset is so that you know when to be ready. The time for
      skyflats is ~10 to 30 minutes post sunset. Check that that
@@ -121,4 +121,4 @@ comprehensive. Ask me (TRM) if you don't follow any of the points.
      layer of redundancy on top of the filter names.
 
   #. If something goes badly wrong with a run, put "Junk!" somewhere in the
-     comment, probably the start. 
+     comment, probably the start.

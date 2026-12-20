@@ -54,7 +54,7 @@ that ``ccd['E1']`` returns window 'E1' as a |Window| object. It is worth
 perusing the methods of all of these classes.
 
 How does one get an |MCCD| in the first place? One way, probably the usual
-way, is to read it in from a file using the class method 
+way, is to read it in from a file using the class method
 :func:`hipercam.MCCD.read` as follows:
 
 .. code-block:: python
@@ -127,7 +127,7 @@ all CCDs of a run, writing out the results in a series of hcm files:
        # subtract median from each window of each CCD
        for ccd in mccd.values():
            for wind in ccd.values():
-               wind -= wind.median() 
+               wind -= wind.median()
 
        output_name = '{:s}_{:03d}.hcm'.format(input_name,n+1)
        mccd.write(output_name)
@@ -248,4 +248,3 @@ these input sections rival the "doing stuff" part of the script for
 length. Your best place to start is very probably one of the existing scripts
 where you can see how to deal with input of existing files, versus output of
 new one, getting floating point, integer or string input and other details.
-

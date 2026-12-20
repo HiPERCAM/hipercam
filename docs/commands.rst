@@ -44,8 +44,8 @@
 .. |ol-plog|     replace:: flexible plot of a |reduce| log
 .. |ol-redanal|  replace:: analyse a reduction log file
 .. |ol-reduce|   replace:: carry out photometric reduction
-.. |ol-rupdate|  replace:: updates old reduce files
 .. |ol-rtplot|   replace:: plot frames as they come in
+.. |ol-rupdate|  replace:: updates old reduce files
 .. |ol-setaper|  replace:: define the photometric apertures
 .. |ol-setdefect| replace:: define a file of CCD defects
 .. |ol-setfringe| replace:: define peak/trough pairs for fringe measurement
@@ -63,7 +63,7 @@
 This page documents the pipeline commands which are all part of
 :mod:`hipercam.scripts`. Help on any given command can be obtained at the
 terminal using e.g. ``pydoc hipercam.scripts`` or ``pydoc
-hipercam.scripts.rtplot``. This is often the most useful way to get
+hipercam.scripts.reduce``. This is often the most useful way to get
 information quickly. If you are new to the pipeline, it would be worth reading
 the :ref:`command-calling` section on how to call the pipeline commands and
 specify parameters.
@@ -202,10 +202,9 @@ Basic parameter input
 ---------------------
 
 The command |rtplot| has more parameters than most others and is a
-good one to start with. Suppose
-then that we have a raw |hiper| file, :file:`run0076.fits`, that we
-want to plot. If we type 'rtplot' and follow the prompts, the first
-few lines might be::
+good one to start with. Suppose then that we have a raw |hiper| file,
+:file:`run0076.fits`, that we want to plot.
+If we type 'rtplot' and follow the prompts, the first few lines might be::
 
   rtplot
   run - run name [run0064]: run0076
@@ -282,9 +281,6 @@ the use of a special keyword ``list```::
   rtplot list \\
   rtplot
   source = hl
-  device = 1/xs
-  width = 0.0
-  height = 0.0
   run = run0076
   first = 1
   twait = 10.0
@@ -303,16 +299,16 @@ the use of a special keyword ``list```::
   ylo = 100.0
   yhi = 400.0
 
-This reveals parameters ``source``, ``device``, ``width`` and ``height`` that
+This reveals parameters such as ``source``, ``twait`` and ``tmax`` that
 were never prompted for in the commands of the previous section. Their values
 can be changed by giving another special keyword ``prompt``:
 
   rtplot prompt
-  source - data source [hs, hl, us, ul, hf] [hl]:
-  device - plot device [1/xs]:
-  width - plot width (inches) [0.0]: 10
-  height - plot height (inches) [0.0]: 8
+  source - data source [hs, hl, us, ul, hf, or <instrument>:local/<instrument>:server] [hl]:
   run - run name [run0076]:
+  first - first frame to plot [1]:
+  twait - time to wait for a new frame [secs] [10.0]: 5
+  tmax - maximum time to wait for a new frame [secs] [20.0]: 30
 
 etc. Usually once changed in this way, the hidden parameters will keep the
 new values, although there are some which will return to a standard default

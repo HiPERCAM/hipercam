@@ -1,13 +1,12 @@
 import os
 import sys
 
-import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 from trm import cline
-from trm.cline import Cline
 
 import hipercam as hcam
+from hipercam.cline import Cline
 
 ##########################################
 #
@@ -17,7 +16,7 @@ import hipercam as hcam
 
 
 def plog(args=None):
-    """``plog log [device width height] ccd1 aper1 param1 ccd2 (aper2 param2
+    """``plog log [plotfile (dpi) width height] ccd1 aper1 param1 ccd2 (aper2 param2
     scheme) [title]``
 
     Provides quick-look plots of HiPERCAM |reduce| logs.
@@ -27,9 +26,14 @@ def plog(args=None):
       log : string
           name of |reduce| ASCII log file (text file with loads of columns)
 
-      device : string [hidden, defaults to 'term']
-         'term' for interactive plot, file name such as 'plot.pdf'
-         for a hardcopy.
+      plotfile : string [hidden, defaults to 'none']
+         File to save the plot to, e.g. 'plot.pdf' or 'plot.png' (the
+         format is set by the extension), or 'none' to display it
+         interactively.
+
+      dpi : int [hidden, if plotfile is not 'none']
+         dots per inch for the saved plot. Matters for bitmap formats such
+         as png.
 
       width : float [hidden]
          plot width (inches). Set = 0 to let the program choose.
@@ -91,7 +95,8 @@ def plog(args=None):
 
         # register parameters
         cl.register("log", Cline.LOCAL, Cline.PROMPT)
-        cl.register("device", Cline.LOCAL, Cline.HIDE)
+        cl.register("plotfile", Cline.LOCAL, Cline.HIDE)
+        cl.register("dpi", Cline.LOCAL, Cline.HIDE)
         cl.register("width", Cline.LOCAL, Cline.HIDE)
         cl.register("height", Cline.LOCAL, Cline.HIDE)
         cl.register("ccd1", Cline.LOCAL, Cline.PROMPT)
@@ -109,7 +114,15 @@ def plog(args=None):
             "log", "reduce log file to plot", cline.Fname("hcam", hcam.LOG)
         )
 
-        device = cl.get_value("device", "plot device name", "term")
+        cl.warn_obsolete("device", "Use plotfile=<file> to save the plot.")
+        cl.set_default("plotfile", "none")
+        plotfile = cl.get_value(
+            "plotfile", "file to save plot to ['none' to display it]", "none",
+            ignore="none",
+        )
+        dpi = None
+        if plotfile is not None:
+            dpi = cl.get_value("dpi", "dots per inch", 240, 10)
         width = cl.get_value("width", "plot width (inches)", 0.0)
         height = cl.get_value("height", "plot height (inches)", 0.0)
 
@@ -156,10 +169,11 @@ def plog(args=None):
     # load the reduce log
     hlog = hcam.hlog.Hlog.rascii(log)
 
+    # start plot
+    fig = plt.figure()
     if width > 0 and height > 0:
-        fig = plt.figure(figsize=(width, height))
-    else:
-        fig = plt.figure()
+        fig.set_size_inches(width, height)
+    ax = fig.add_subplot(1, 1, 1)
 
     dat1 = hlog.tseries(ccd1, aper1, pname1)
 
@@ -168,50 +182,47 @@ def plog(args=None):
     if not badtime:
         bitmask |= hcam.BAD_TIME
 
-    if ccd2 != "!":
+    if ccd2 == "!":
+        # just one
+        dat1.mplot(ax, bitmask=bitmask)
+        ax.set_xlabel("Time [MJD]")
+        ax.set_ylabel(lab1)
+
+    else:
+        # two apertures
         dat2 = hlog.tseries(ccd2, aper2, pname2)
         if scheme == "b":
-            # plots both together
-            dat1.mplot(plt, "b", bitmask=bitmask)
-            dat2.mplot(plt, "r", bitmask=bitmask)
-            xlabel = "Time [MJD]"
-            ylabel = "{:s} & {:s}".format(lab1, lab2)
+            # plot both together
+            dat1.mplot(ax, "b", bitmask=bitmask)
+            dat2.mplot(ax, "r", bitmask=bitmask)
+            ax.set_xlabel("Time [MJD]")
+            ax.set_ylabel(f"{lab1} & {lab2}")
 
         elif scheme == "r":
             # ratio
             ratio = dat1 / dat2
-            ratio.mplot(plt, "b", bitmask=bitmask)
-            xlabel = "Time [MJD]"
-            ylabel = "{:s} / {:s}".format(lab1, lab2)
+            ratio.mplot(ax, "b", bitmask=bitmask)
+            ax.set_xlabel("Time [MJD]")
+            ax.set_ylabel(f"{lab1} / {lab2}")
 
         elif scheme == "d":
             # difference
             diff = dat1 - dat2
-            diff.mplot(plt, "b", bitmask=bitmask)
-            xlabel = "Time [MJD]"
-            ylabel = "{:s} - {:s}".format(lab1, lab2)
+            diff.mplot(ax, "b", bitmask=bitmask)
+            ax.set_xlabel("Time [MJD]")
+            ax.set_ylabel(f"{lab1} - {lab2}")
 
         elif scheme == "s":
+            # scatter plot
             mask1 = dat1.get_mask(bitmask=bitmask, invert=True)
             mask2 = dat1.get_mask(bitmask=bitmask, invert=True)
             ok = ~mask1 & ~mask2
-            plt.errorbar(
+            ax.errorbar(
                 dat1.y[ok], dat2.y[ok], dat2.ye[ok], dat1.ye[ok], ".", capsize=0
             )
-            xlabel = lab1
-            ylabel = lab2
+            ax.set_xlabel(lab1)
+            ax.set_ylabel(lab2)
 
-    else:
-        # just one
-        dat1.mplot(plt, bitmask=bitmask)
-        xlabel = "Time [MJD]"
-        ylabel = lab1
+    ax.set_title(title)
 
-    plt.xlabel(xlabel)
-    plt.ylabel(ylabel)
-    plt.title(title)
-
-    if device == "term":
-        plt.show()
-    else:
-        plt.savefig(device)
+    hcam.mpl.show_or_save(fig, plotfile, dpi=dpi)

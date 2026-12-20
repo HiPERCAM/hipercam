@@ -1,14 +1,9 @@
-import sys
-import os
-
-import numpy as np
-import matplotlib as mpl
 import matplotlib.pyplot as plt
-
+import numpy as np
 from trm import cline
-from trm.cline import Cline
 
 import hipercam as hcam
+from hipercam.cline import Cline
 
 __all__ = [
     "hist",
@@ -22,7 +17,7 @@ __all__ = [
 
 
 def hist(args=None):
-    """``hist ccd window x1 x2 nbins gplot (nx) msub (nint) [device width
+    """``hist ccd window x1 x2 nbins gplot (nx) msub (nint) [plotfile (dpi) width
     height]``
 
     Plots histograms of :class:`MCCD` objects. Histograms can be powerful
@@ -67,16 +62,20 @@ def hist(args=None):
          True/False to take the nearest integer of the median or not. Can help
          with histograms of digitised data.
 
-      device : str [hidden]
-         Plot device name. Either 'term' for an interactive plot or a
-         name like 'plot.pdf' for a hard copy.
+      plotfile : str [hidden, defaults to 'none']
+         File to save the plot to, e.g. 'plot.pdf' or 'plot.png' (the format
+         is set by the extension), or 'none' to display it interactively.
+
+      dpi : int [hidden, if plotfile is not 'none']
+         dots per inch for the saved plot. Matters for bitmap formats such
+         as png.
 
       width : float [hidden]
          plot width (inches). Set = 0 to let the program choose.
 
       height : float [hidden]
-         plot height (inches). Set = 0 to let the program choose. BOTH width
-         AND height must be non-zero to have any effect
+         plot height (inches). Set = 0 to let the program choose.
+         BOTH width AND height must be non-zero to have any effect
 
     """
 
@@ -97,7 +96,8 @@ def hist(args=None):
         cl.register("nx", Cline.LOCAL, Cline.PROMPT)
         cl.register("msub", Cline.GLOBAL, Cline.PROMPT)
         cl.register("nint", Cline.GLOBAL, Cline.PROMPT)
-        cl.register("device", Cline.LOCAL, Cline.HIDE)
+        cl.register("plotfile", Cline.LOCAL, Cline.HIDE)
+        cl.register("dpi", Cline.LOCAL, Cline.HIDE)
         cl.register("width", Cline.LOCAL, Cline.HIDE)
         cl.register("height", Cline.LOCAL, Cline.HIDE)
 
@@ -147,22 +147,25 @@ def hist(args=None):
         if msub:
             nint = cl.get_value("nint", "take nearest integer median?", True)
 
-        device = cl.get_value(
-            "device", "plot device name ['term' for interactive]", "term"
+        cl.warn_obsolete("device", "Use plotfile=<file> to save the plot.")
+        cl.set_default("plotfile", "none")
+        plotfile = cl.get_value(
+            "plotfile", "file to save plot to ['none' to display it]", "none",
+            ignore="none",
         )
+        dpi = None
+        if plotfile is not None:
+            dpi = cl.get_value("dpi", "dots per inch", 240, 10)
         width = cl.get_value("width", "plot width (inches)", 0.0)
         height = cl.get_value("height", "plot height (inches)", 0.0)
-
-    mpl.rcParams["xtick.labelsize"] = hcam.mpl.Params["axis.number.fs"]
-    mpl.rcParams["ytick.labelsize"] = hcam.mpl.Params["axis.number.fs"]
 
     nccd = len(ccds)
     ny = nccd // nx if nccd % nx == 0 else nccd // nx + 1
 
+    # start plot
+    fig, axs = plt.subplots(ny, nx, sharex=True, squeeze=False)
     if width > 0 and height > 0:
-        fig,axs = plt.subplots(ny,nx,sharex=True,figsize=(width, height),squeeze=False)
-    else:
-        fig,axs = plt.subplots(ny,nx,sharex=True, squeeze=False)
+        fig.set_size_inches(width, height)
 
     for n, (cnam,ax) in enumerate(zip(ccds,axs.flat)):
         ccd = mccd[cnam]
@@ -186,10 +189,10 @@ def hist(args=None):
         mean = arr.mean()
         std = arr.std()
         if wnam == "0":
-            ax.set_title("CCD = {:s}, $\sigma = {:.2f}$".format(cnam, std))
+            ax.set_title("CCD = {:s}, σ = {:.2f}".format(cnam, std))
         else:
             ax.set_title(
-                "CCD = {:s}, window = {:s}, $\sigma = {:.2f}$".format(cnam, wnam, std)
+                "CCD = {:s}, window = {:s}, σ = {:.2f}".format(cnam, wnam, std)
             )
 
         if gplot:
@@ -209,9 +212,7 @@ def hist(args=None):
             ax.set_ylim(0,ymax)
         ax.set_ylabel("Number of pixels")
         ax.set_xlabel("Counts")
+        ax.tick_params(labelsize=hcam.mpl.Params["axis.number.fs"])
 
     plt.tight_layout()
-    if device == "term":
-        plt.show()
-    else:
-        plt.savefig(device)
+    hcam.mpl.show_or_save(fig, plotfile, dpi=dpi)

@@ -17,7 +17,7 @@ from hipercam.plotting import overlays, primitives, PanelSpec
 from hipercam.plotting.buffers import SeriesData
 from hipercam.plotting.layout import grid_shape, grid_position
 from hipercam.plotting.scaling import ccd_image, ccd_levels, intensity_limits, level_scale
-from hipercam.plotting.style import Params, Symbol, LineStyle, rgb
+from hipercam.plotting.style import _CIS, Params, Symbol, LineStyle, rgb
 from hipercam.tests import plotting_data as pdat
 
 try:
@@ -104,9 +104,11 @@ class TestDeviceNames(unittest.TestCase):
 
 class TestStyleLayout(unittest.TestCase):
     def test_rgb(self):
-        self.assertEqual(rgb(2), hcam.CIS[2])
-        self.assertEqual(rgb("blue"), hcam.CIS[4])
+        self.assertEqual(rgb(2), _CIS[2])
+        self.assertEqual(rgb("blue"), _CIS[4])
         self.assertEqual(rgb((0.1, 0.2, 0.3)), (0.1, 0.2, 0.3))
+        # names from reduce files, as master's ctrans passes them on
+        self.assertEqual(rgb("tab:blue"), (0.12156862745098039, 0.4666666666666667, 0.7058823529411765))
 
     def test_grid(self):
         self.assertEqual(grid_shape(5, 2), (2, 3))
@@ -269,11 +271,12 @@ class TestReductionPlotter(unittest.TestCase):
     """Light curve axis logic, independent of any plot device."""
 
     def run_plotter(self, tkeep, nframes=400, ngroup=1, **kwargs):
-        from hipercam.reduction import ReductionPlotter
+        from hipercam.scripts.reduce import ReductionPlotter
 
         rf = pdat.make_rfile(**kwargs)
         plotter = ReductionPlotter(
-            rf, ["1", "2"], 2, None, implot=False, lplot=True, psfplot=False, tkeep=tkeep
+            rf, ["1", "2"], 2, None, implot=False, lplot=True, psfplot=False, tkeep=tkeep,
+            lcdevice="/null",
         )
         for results in pdat.make_results(nframes, ngroup):
             plotter.update(results)
@@ -357,9 +360,9 @@ class TestProfit(unittest.TestCase):
         return CCD(winds, 200, 200)
 
     def _fit(self, ccd):
-        from hipercam.fitting import Fpar
+        from hipercam.fitting import Pfit
 
-        fpar = Fpar("1", "E", 100.0, 100.0, 11.0, 6.0, 5.0)
+        fpar = Pfit("1", "E", 100.0, 100.0, 11.0, 6.0, 5.0)
         results, message = fpar.fit(ccd, "m", 6.0, 21.0, 50.0, 1.5, -1.0, 1.0, 4.0)
         self.assertIsNotNone(results)
         return message
@@ -397,9 +400,10 @@ class TestScripts(unittest.TestCase):
         from hipercam.scripts.hplot import hplot
 
         pdat.make_mccd().write("syn.hcm")
-        hplot(["hplot", "syn", "device=/null", "ccd=0", "nx=2", "msub=yes", "iset=p",
-               "plo=5", "phi=99", "xlo=0.5", "xhi=512.5", "ylo=0.5", "yhi=384.5",
-               "width=0", "height=0"])
+        hplot(["hplot", "syn", "plotfile=syn.png", "ccd=0", "nx=2", "msub=yes",
+               "iset=p", "plo=5", "phi=99", "xlo=0.5", "xhi=512.5", "ylo=0.5",
+               "yhi=384.5"])
+        self.assertTrue(os.path.getsize("syn.png") > 10000)
 
     def test_rtplot(self):
         from hipercam.scripts.rtplot import rtplot
@@ -648,11 +652,12 @@ class TestQtBackend(unittest.TestCase):
             self.assertIn("<svg", fin.read(1000))
 
     def test_reduction(self):
-        from hipercam.reduction import ReductionPlotter
+        from hipercam.scripts.reduce import ReductionPlotter
 
-        rf = pdat.make_rfile(ldevice="lc.png/png", lwidth=8, lheight=6)
+        rf = pdat.make_rfile()
         plotter = ReductionPlotter(rf, ["1", "2"], 2, None, implot=False, lplot=True,
-                                   psfplot=False, tkeep=5.0, backend="pyqtgraph")
+                                   psfplot=False, tkeep=5.0, backend="pyqtgraph",
+                                   lcdevice="lc.png/png")
         for results in pdat.make_results(300, 2):
             plotter.update(results)
         win = plotter.lcdev.transport.dispatcher.owners[plotter.lcdev.token]
