@@ -1039,7 +1039,8 @@ class TestQtBackend(unittest.TestCase):
         self.assertTrue(x1 <= 100.5 and x2 >= 199.5 and y1 <= 100.5 and y2 >= 179.5)
         self.assertLess(x2 - x1, 250)
         self.assertLess(y2 - y1, 200)
-        self.assertEqual(vb2.viewRange(), vb1.viewRange())
+        # (linked by value, so the last digit may differ)
+        np.testing.assert_allclose(vb2.viewRange(), vb1.viewRange(), rtol=1e-12)
 
         # plain drag pans: same size, shifted
         before = vb1.viewRange()
@@ -1114,7 +1115,7 @@ class TestQtBackend(unittest.TestCase):
     def test_figure_cursor_and_events(self):
         # the figure's cursor reports the panel the mouse is over; key presses
         # with no cursor active are queued for Figure.events
-        from pyqtgraph.Qt import QtCore
+        from pyqtgraph.Qt import QtCore, QtWidgets
 
         with mock.patch(INPROCESS, True):
             fig = plotting.open_figure("test 4", backend="pyqtgraph")
@@ -1125,6 +1126,9 @@ class TestQtBackend(unittest.TestCase):
         win = fig.transport.dispatcher.windows["test 4"]
         self.assertTrue(fig.live_events)
         vb = win.image_panels[1].plot.getViewBox()
+        # let the panels' layout settle before mapping the position
+        fig.refresh()
+        QtWidgets.QApplication.processEvents()
         target = vb.mapViewToScene(QtCore.QPointF(200.0, 100.0))
 
         def act():
@@ -1133,10 +1137,9 @@ class TestQtBackend(unittest.TestCase):
 
         QtCore.QTimer.singleShot(50, act)
         pid, x, y, key = fig.cursor(10.0, 10.0, 0)
-        # (the layout may still be settling, so allow a few pixels)
         self.assertEqual((pid, key), (1, "x"))
-        self.assertLess(abs(x - 200.0), 5)
-        self.assertLess(abs(y - 100.0), 5)
+        self.assertAlmostEqual(x, 200.0, places=6)
+        self.assertAlmostEqual(y, 100.0, places=6)
 
         # no cursor active: the key is queued, and collected once
         self.assertEqual(fig.events(), [])
@@ -1144,7 +1147,7 @@ class TestQtBackend(unittest.TestCase):
         events = fig.events()
         self.assertEqual(len(events), 1)
         self.assertEqual((events[0][0], events[0][3]), (1, " "))
-        self.assertLess(abs(events[0][1] - 200.0), 5)
+        self.assertAlmostEqual(events[0][1], 200.0, places=6)
         self.assertEqual(fig.events(), [])
         fig.close()
 
