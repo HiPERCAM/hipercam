@@ -135,9 +135,8 @@ class Rfile(OrderedDict):
         if sect["scale"] <= 0:
             raise hcam.HipercamError("general.scale must be > 0")
 
-        # Plot device and size settings used to be used for PGPLOT.
-        # They are no longer needed (width/height is now set and remembered in reduce),
-        # so can we remove them.
+        # Plot device and size settings used to be used for PGPLOT. They are no
+        # longer needed (plot sizes are now reduce's parameters), so remove them.
         legacy_sizes = []
         for key in LEGACY_GENERAL_KEYS:
             value = sect.pop(key, None)
@@ -151,8 +150,8 @@ class Rfile(OrderedDict):
             print(
                 f"** {filename}: ignoring {', '.join(legacy_sizes)} in [general]."
                 " These are no longer used; set plot sizes in reduce"
-                " (lcwidth/lcheight/imwidth/imheight) instead"
-                " (remembered between runs if memory=True).",
+                " (lcwidth/lcheight/imwidth/imheight) instead. They, and"
+                " ldevice, idevice and psfdevice, can be deleted from the file.",
                 file=sys.stderr,
             )
 

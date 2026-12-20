@@ -72,7 +72,7 @@ def _reduce(backend, outdir, ext, name, rfile, nframes, ngroup, tkeep, implot):
     ccds = ["1", "2"]
     mccd = pdat.make_mccd()
     plotter = ReductionPlotter(
-        rfile, ccds, 2, (0.5, 512.5, 0.5, 384.5), implot=implot, lplot=True,
+        rfile, ccds, 2, (0.5, 512.5, 0.5, 384.5), implot=implot, lcplot=True,
         psfplot=False, msub=False, iset="p", plo=5.0, phi=99.5, ilo=0.0, ihi=1000.0,
         tkeep=tkeep, backend=backend, plotfiles=plotfiles,
     )

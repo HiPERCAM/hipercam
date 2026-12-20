@@ -7,11 +7,9 @@ __all__ = [
     "nrtplot",
 ]
 
-#: nrtplot parameters with different names in rtplot
-RENAMED = {"imwidth": "width", "imheight": "height"}
-
-#: nrtplot parameters that rtplot does not need
-DROPPED = ("tupdate", "memory", "nxf")
+#: nrtplot parameters that rtplot does not have: window positions and memory
+#: (which rtplot gets with window memory) and nxf (never used)
+DROPPED = ("imxpos", "imypos", "fwxpos", "fwypos", "memory", "nxf")
 
 
 def nrtplot(args=None):
@@ -22,10 +20,9 @@ def nrtplot(args=None):
     any CCD with a history of their FWHMs, one-off profile fits with the
     space bar, the angle between two targets) and runs it.
 
-    nrtplot runs rtplot with the arguments given, renaming 'imwidth' and
-    'imheight' to rtplot's 'width' and 'height' and ignoring 'tupdate' and
-    'memory', which rtplot does not need. Parameter defaults are those of
-    rtplot.
+    nrtplot runs rtplot with the arguments given, ignoring the window
+    positions ('imxpos', 'imypos', 'fwxpos', 'fwypos') and 'memory', which
+    rtplot does not have yet. Parameter defaults are those of rtplot.
     """
     warnings.warn(
         "nrtplot is deprecated and will be removed; use rtplot, which now has all"
@@ -37,11 +34,10 @@ def nrtplot(args=None):
 
     new = []
     for arg in args:
-        name, eq, value = arg.partition("=")
+        name, eq, _ = arg.partition("=")
         if eq:
             if name in DROPPED:
                 continue
-            arg = f"{RENAMED.get(name, name)}={value}"
         new.append(arg)
 
     return rtplot(["rtplot"] + new)

@@ -48,13 +48,13 @@ FWHM_SIZE = (11.8, 5.2)
 
 
 def rtplot(args=None):
-    """``rtplot [source width height] (run first [twait tmax] |
-    flist) trim ([ncol nrow]) (ccd (nx)) [pause plotall] bias [lowlevel
-    highlevel] dark flat fmap (fpair [nhalf rmin rmax]) defect setup
-    [drurl cmap] msub iset (ilo ihi | plo phi) xlo xhi ylo yhi profit
-    ([fwidth fheight fwnmax fwymax fwwidth fwheight])
+    """``rtplot [source] (run first [twait tmax] | flist) trim ([ncol
+    nrow]) (ccd (nx)) [pause tupdate plotall] bias [lowlevel highlevel]
+    dark flat fmap (fpair [nhalf rmin rmax]) defect setup [drurl cmap
+    imwidth imheight] msub iset (ilo ihi | plo phi) xlo xhi ylo yhi profit
+    ([pfwidth pfheight fwnmax fwymax fwwidth fwheight])
     [method beta fwhm fwhm_min shbox smooth splot fhbox hmin read gain
-    thresh] [fcosmic (crthresh nrthresh sathresh readout)]``
+    thresh] [fcosmic (crthresh nbthresh sathresh readout)]``
 
     Plots a sequence of images as a movie in near 'real time', hence
     'rt'. Designed to be used to look at images coming in while at the
@@ -109,13 +109,6 @@ def rtplot(args=None):
            Any instruments installed via plugins can be used as a source by
            specifying either ``<instrument>:local`` or ``<instrument>:server``.
 
-        width : float [hidden]
-           plot width (inches). Set = 0 to let the program choose.
-
-        height : float [hidden]
-           plot height (inches). Set = 0 to let the program choose. BOTH width
-           AND height must be non-zero to have any effect
-
         run : str [if source ends 's' or 'l']
            run number to access, e.g. 'run034'
 
@@ -156,6 +149,10 @@ def rtplot(args=None):
 
         pause : float [hidden]
            seconds to pause between frames (defaults to 0)
+
+        tupdate : float [hidden]
+           time between refreshes of the plots while waiting for new frames
+           from a server or a growing local run, seconds
 
         plotall : bool [hidden]
            plot all frames regardless of status (i.e. including blank frames
@@ -231,6 +228,13 @@ def rtplot(args=None):
            possibilities. Some will not work well with the colours used to
            plot annotations. Not available with the PGPLOT backend.
 
+        imwidth : float [hidden]
+           image plot width (inches). Set = 0 to let the program choose.
+
+        imheight : float [hidden]
+           image plot height (inches). Set = 0 to let the program choose.
+           BOTH imwidth AND imheight must be non-zero to have any effect
+
         msub : bool
            subtract the median from each window before scaling for the
            image display or not. This happens after any bias subtraction.
@@ -281,12 +285,14 @@ def rtplot(args=None):
            invoke the command with 'prompt' the first time you try profile
            fitting.
 
-        fwidth : float [if profit; hidden]
-           fit plot width (inches). Set = 0 to let the program choose.
+        pfwidth : float [if profit; hidden]
+           profile fits plot width (inches). Set = 0 to let the program
+           choose.
 
-        fheight : float [if profit; hidden]
-           fit plot height (inches). Set = 0 to let the program choose.
-           BOTH fwidth AND fheight must be non-zero to have any effect
+        pfheight : float [if profit; hidden]
+           profile fits plot height (inches). Set = 0 to let the program
+           choose. BOTH pfwidth AND pfheight must be non-zero to have any
+           effect
 
         fwnmax : int [if profit; hidden]
            maximum number of frames to show in the FWHM plot (< 2 ==> no
@@ -405,8 +411,6 @@ def rtplot(args=None):
 
         # register parameters
         cl.register("source", Cline.GLOBAL, Cline.HIDE)
-        cl.register("width", Cline.LOCAL, Cline.HIDE)
-        cl.register("height", Cline.LOCAL, Cline.HIDE)
         cl.register("run", Cline.GLOBAL, Cline.PROMPT)
         cl.register("first", Cline.LOCAL, Cline.PROMPT)
         cl.register("trim", Cline.GLOBAL, Cline.PROMPT)
@@ -418,6 +422,7 @@ def rtplot(args=None):
         cl.register("ccd", Cline.LOCAL, Cline.PROMPT)
         cl.register("nx", Cline.LOCAL, Cline.PROMPT)
         cl.register("pause", Cline.LOCAL, Cline.HIDE)
+        cl.register("tupdate", Cline.LOCAL, Cline.HIDE)
         cl.register("plotall", Cline.LOCAL, Cline.HIDE)
         cl.register("bias", Cline.GLOBAL, Cline.PROMPT)
         cl.register("lowlevel", Cline.GLOBAL, Cline.HIDE)
@@ -433,6 +438,8 @@ def rtplot(args=None):
         cl.register("setup", Cline.GLOBAL, Cline.PROMPT)
         cl.register("drurl", Cline.GLOBAL, Cline.HIDE)
         cl.register("cmap", Cline.LOCAL, Cline.HIDE)
+        cl.register("imwidth", Cline.LOCAL, Cline.HIDE)
+        cl.register("imheight", Cline.LOCAL, Cline.HIDE)
         cl.register("msub", Cline.GLOBAL, Cline.PROMPT)
         cl.register("iset", Cline.GLOBAL, Cline.PROMPT)
         cl.register("ilo", Cline.GLOBAL, Cline.PROMPT)
@@ -444,8 +451,8 @@ def rtplot(args=None):
         cl.register("ylo", Cline.GLOBAL, Cline.PROMPT)
         cl.register("yhi", Cline.GLOBAL, Cline.PROMPT)
         cl.register("profit", Cline.LOCAL, Cline.PROMPT)
-        cl.register("fwidth", Cline.LOCAL, Cline.HIDE)
-        cl.register("fheight", Cline.LOCAL, Cline.HIDE)
+        cl.register("pfwidth", Cline.LOCAL, Cline.HIDE)
+        cl.register("pfheight", Cline.LOCAL, Cline.HIDE)
         cl.register("fwnmax", Cline.LOCAL, Cline.HIDE)
         cl.register("fwymax", Cline.LOCAL, Cline.HIDE)
         cl.register("fwwidth", Cline.LOCAL, Cline.HIDE)
@@ -464,7 +471,7 @@ def rtplot(args=None):
         cl.register("thresh", Cline.LOCAL, Cline.HIDE)
         cl.register("fcosmic", Cline.LOCAL, Cline.HIDE)
         cl.register("crthresh", Cline.LOCAL, Cline.PROMPT)
-        cl.register("nrthresh", Cline.LOCAL, Cline.PROMPT)
+        cl.register("nbthresh", Cline.LOCAL, Cline.PROMPT)
         cl.register("sathresh", Cline.LOCAL, Cline.PROMPT)
         cl.register("readout", Cline.LOCAL, Cline.PROMPT)
 
@@ -479,10 +486,6 @@ def rtplot(args=None):
 
         # set some flags
         server_or_local = source.endswith("s") or source.endswith("l")
-
-        # plot size
-        width = cl.get_value("width", "plot width (inches)", 0.0)
-        height = cl.get_value("height", "plot height (inches)", 0.0)
 
         if server_or_local:
             resource = cl.get_value("run", "run name", "run005")
@@ -537,6 +540,10 @@ def rtplot(args=None):
         cl.set_default("pause", 0.0)
         pause = cl.get_value(
             "pause", "time delay to add between" " frame plots [secs]", 0.0, 0.0
+        )
+
+        tupdate = cl.get_value(
+            "tupdate", "target time between plot updates [secs]", 0.2, 0.01
         )
 
         cl.set_default("plotall", False)
@@ -634,6 +641,13 @@ def rtplot(args=None):
         except ValueError as err:
             raise hcam.HipercamError(str(err))
 
+        imwidth = cl.get_value(
+            "imwidth", "image plot width [inches, 0 for default]", 0.0, 0.0
+        )
+        imheight = cl.get_value(
+            "imheight", "image plot height [inches, 0 for default]", 0.0, 0.0
+        )
+
         # define the display intensities
         msub = cl.get_value("msub", "subtract median from each window?", True)
 
@@ -679,8 +693,12 @@ def rtplot(args=None):
         profit = cl.get_value("profit", "do you want profile fits?", False)
 
         if profit:
-            fwidth = cl.get_value("fwidth", "fit plot width (inches)", 0.0)
-            fheight = cl.get_value("fheight", "fit plot height (inches)", 0.0)
+            pfwidth = cl.get_value(
+                "pfwidth", "profile fits plot width [inches, 0 for default]", 0.0, 0.0
+            )
+            pfheight = cl.get_value(
+                "pfheight", "profile fits plot height [inches, 0 for default]", 0.0, 0.0
+            )
             fwnmax = cl.get_value(
                 "fwnmax", "maximum number of frames to show in FWHM plot [< 2 for none]",
                 100, 0,
@@ -766,7 +784,7 @@ def rtplot(args=None):
     fitargs = (method, smooth, fhbox, hmin, fwhm_min, read, gain, thresh)
 
     # open the image plot
-    imfig = plotting.open_figure("rtplot: images", (width, height))
+    imfig = plotting.open_figure("rtplot: images", (imwidth, imheight))
     panels = imfig.image_panels(
         ["CCD {:s}".format(cnam) for cnam in ccds], nx, xlo, xhi, ylo, yhi, cmap
     )
@@ -826,7 +844,7 @@ def rtplot(args=None):
             if server_or_local:
                 # Handle the waiting game ...
                 give_up, try_again, total_time = spooler.hang_about(
-                    mccd, twait, tmax, total_time, (imfig.refresh, onthefly), 0.25
+                    mccd, twait, tmax, total_time, (imfig.refresh, onthefly), tupdate
                 )
 
                 if give_up:
@@ -1075,7 +1093,7 @@ def rtplot(args=None):
                 )
                 if targets:
                     plots = ProfitPlots(
-                        targets, nfrm, fwidth, fheight, fwnmax, fwymax,
+                        targets, nfrm, pfwidth, pfheight, fwnmax, fwymax,
                         fwwidth, fwheight,
                     )
 
@@ -1208,11 +1226,11 @@ class ProfitPlots:
     panel each) and, optionally, the history of their FWHMs."""
 
     def __init__(
-        self, targets, nfrm, fwidth, fheight, fwnmax, fwymax, fwwidth, fwheight,
+        self, targets, nfrm, pfwidth, pfheight, fwnmax, fwymax, fwwidth, fwheight,
     ):
         self.targets = targets
         self.pffig = plotting.open_figure(
-            "rtplot: profile fits", (fwidth, fheight), default_size=FIT_SIZE
+            "rtplot: profile fits", (pfwidth, pfheight), default_size=FIT_SIZE
         )
         self.fplots = self.pffig.xy_panels(
             [PanelSpec(f"Counts [{fpar.ntarg}]") for fpar in targets],

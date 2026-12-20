@@ -44,8 +44,9 @@ NaN = float("NaN")
 ################################################
 def reduce(args=None):
     """``reduce [source] rfile (run first last [twait tmax]| flist) trim
-    ([ncol nrow]) log lplot implot (ccd nx [cmap] msub xlo xhi ylo yhi iset
-    (ilo ihi | plo phi))``
+    ([ncol nrow]) log lcplot [lcwidth lcheight] implot [imwidth imheight]
+    psfplot [psfwidth psfheight] [tupdate plotall] (ccd nx [cmap] msub xlo
+    xhi ylo yhi iset (ilo ihi | plo phi))``
 
     Reduces a sequence of multi-CCD images, plotting lightcurves as
     images come in. It can extract with either simple aperture
@@ -150,16 +151,50 @@ def reduce(args=None):
            of "max_xrange" parameter in the ULTRACAM pipeline whereby just
            the last few minutes are shown.
 
-        lplot : bool
+        lcplot : bool
            flag to indicate you want to plot the light curve. Saves time not
            to especially in high-speed runs.
+
+        lcwidth : float [hidden]
+           light curve plot width in inches (0 for default, and note that this
+           will also set the height to its default)
+
+        lcheight : float [hidden]
+           light curve plot height in inches (0 for default, and note that
+           this will also set the width to its default)
 
         implot : bool
            flag to indicate you want to plot images.
 
-        psfplot : bool
+        imwidth : float [hidden]
+           image plot width in inches (0 for default, and note that this will
+           also set the height to its default)
+
+        imheight : float [hidden]
+           image plot height in inches (0 for default, and note that this will
+           also set the width to its default)
+
+        psfplot : bool [if use_psf in the reduce file]
            flag to indicate you want to plot images after subtraction of PSF model.
            inherits all other parameters from the image plot
+
+        psfwidth : float [if use_psf in the reduce file, hidden]
+           PSF plot width in inches (0 for default, and note that this will
+           also set the height to its default)
+
+        psfheight : float [if use_psf in the reduce file, hidden]
+           PSF plot height in inches (0 for default, and note that this will
+           also set the width to its default)
+
+        tupdate : float [hidden]
+           time between refreshes of the plots while waiting for new frames
+           from a server or a growing local run, seconds
+
+        plotall : bool [hidden]
+           plot all image frames regardless of status (i.e. including blank
+           frames when nskips are enabled). Defaults to False. Apertures are
+           only drawn on frames with data, and bad frames are still not
+           reduced.
 
         ccd : string [if implot]
            CCD(s) to plot, '0' for all, '1 3' to plot '1' and '3' only, etc.
@@ -235,9 +270,17 @@ def reduce(args=None):
         cl.register("rfile", Cline.GLOBAL, Cline.PROMPT)
         cl.register("log", Cline.GLOBAL, Cline.PROMPT)
         cl.register("tkeep", Cline.GLOBAL, Cline.PROMPT)
-        cl.register("lplot", Cline.LOCAL, Cline.PROMPT)
+        cl.register("lcplot", Cline.LOCAL, Cline.PROMPT)
+        cl.register("lcwidth", Cline.LOCAL, Cline.HIDE)
+        cl.register("lcheight", Cline.LOCAL, Cline.HIDE)
         cl.register("implot", Cline.LOCAL, Cline.PROMPT)
+        cl.register("imwidth", Cline.LOCAL, Cline.HIDE)
+        cl.register("imheight", Cline.LOCAL, Cline.HIDE)
         cl.register("psfplot", Cline.LOCAL, Cline.PROMPT)
+        cl.register("psfwidth", Cline.LOCAL, Cline.HIDE)
+        cl.register("psfheight", Cline.LOCAL, Cline.HIDE)
+        cl.register("tupdate", Cline.LOCAL, Cline.HIDE)
+        cl.register("plotall", Cline.LOCAL, Cline.HIDE)
         cl.register("ccd", Cline.LOCAL, Cline.PROMPT)
         cl.register("nx", Cline.LOCAL, Cline.PROMPT)
         cl.register("cmap", Cline.LOCAL, Cline.HIDE)
@@ -329,15 +372,44 @@ def reduce(args=None):
             0.0,
         )
 
-        lplot = cl.get_value("lplot", "do you want to plot light curves?", True)
+        lcplot = cl.get_value("lcplot", "do you want to plot light curves?", True)
+        lcwidth = cl.get_value(
+            "lcwidth", "light curve plot width [inches, 0 for default]", 0.0, 0.0
+        )
+        lcheight = cl.get_value(
+            "lcheight", "light curve plot height [inches, 0 for default]", 0.0, 0.0
+        )
 
         implot = cl.get_value("implot", "do you want to plot images?", True)
+        imwidth = cl.get_value(
+            "imwidth", "image plot width [inches, 0 for default]", 0.0, 0.0
+        )
+        imheight = cl.get_value(
+            "imheight", "image plot height [inches, 0 for default]", 0.0, 0.0
+        )
+
+        psfwidth = psfheight = 0.0
         if rfile["psf_photom"].get("use_psf", "no").lower().strip() != "no":
             psfplot = cl.get_value(
                 "psfplot", "do you want to plot residual of PSF model?", True
             )
+            psfwidth = cl.get_value(
+                "psfwidth", "PSF plot width [inches, 0 for default]", 0.0, 0.0
+            )
+            psfheight = cl.get_value(
+                "psfheight", "PSF plot height [inches, 0 for default]", 0.0, 0.0
+            )
         else:
             psfplot = False
+
+        tupdate = cl.get_value(
+            "tupdate", "target time between plot updates [secs]", 0.2, 0.01
+        )
+
+        cl.set_default("plotall", False)
+        plotall = cl.get_value(
+            "plotall", "plot all frames, regardless of status?", False
+        )
 
         if implot or psfplot:
             # define the panel grid. first get the labels and maximum
@@ -438,7 +510,7 @@ def reduce(args=None):
         nx,
         plot_lims,
         implot,
-        lplot,
+        lcplot,
         psfplot,
         msub,
         iset,
@@ -448,6 +520,12 @@ def reduce(args=None):
         ihi,
         tkeep,
         cmap=cmap,
+        sizes={
+            "lc": (lcwidth, lcheight),
+            "im": (imwidth, imheight),
+            "psf": (psfwidth, psfheight),
+        },
+        plotall=plotall,
     )
 
     # a couple of initialisations
@@ -488,7 +566,7 @@ def reduce(args=None):
                 if server_or_local:
                     # Handle the waiting game ...
                     give_up, try_again, total_time = spooler.hang_about(
-                        mccd, twait, tmx, total_time, (plotter.refresh,), 0.25
+                        mccd, twait, tmx, total_time, (plotter.refresh,), tupdate
                     )
 
                     if give_up:
@@ -709,7 +787,7 @@ class ReductionPlotter:
           (xlo, xhi, ylo, yhi) image plot limits (also used to restrict the
           region used to compute percentiles)
 
-       implot, lplot, psfplot : bool
+       implot, lcplot, psfplot : bool
           which plots to make
 
        msub : bool
@@ -727,19 +805,28 @@ class ReductionPlotter:
        cmap : str | None
           matplotlib colour map for the images, None for greyscale
 
+       sizes : dict | None
+          (width, height) in inches of the plots, keyed by 'lc', 'im' or
+          'psf'; 0 for the backend's default size
+
+       plotall : bool
+          plot images of blank frames too (frames without data, when nskips
+          are enabled)
+
        plotfiles : dict | None
           for tests: files to write plots to instead of opening windows,
           keyed by 'lc', 'im' or 'psf'. Plots not named are shown as usual.
     """
 
     def __init__(
-        self, rfile, ccds, nx, plot_lims, implot=True, lplot=True, psfplot=False,
+        self, rfile, ccds, nx, plot_lims, implot=True, lcplot=True, psfplot=False,
         msub=False, iset="p", plo=5.0, phi=95.0, ilo=0.0, ihi=1000.0, tkeep=0.0,
-        backend=None, cmap=None, plotfiles=None,
+        backend=None, cmap=None, sizes=None, plotall=False, plotfiles=None,
     ):
         self.rfile = rfile
         self.ccds = ccds
-        self.implot, self.lplot, self.psfplot = implot, lplot, psfplot
+        self.implot, self.lcplot, self.psfplot = implot, lcplot, psfplot
+        self.plotall = plotall
         self.msub = msub
         self.iset, self.plo, self.phi, self.ilo, self.ihi = iset, plo, phi, ilo, ihi
         self.tkeep = tkeep
@@ -748,6 +835,7 @@ class ReductionPlotter:
             plot_lims = (None, None, None, None)
         self.xlo, self.xhi, self.ylo, self.yhi = plot_lims
 
+        self.sizes = sizes or {}
         self.plotfiles = plotfiles or {}
         self.figures = []
         self.imfig = self.psffig = self.lcfig = None
@@ -764,13 +852,12 @@ class ReductionPlotter:
                 ["CCD {:s}".format(cnam) for cnam in ccds], nx, *plot_lims, cmap
             )
 
-        if lplot:
+        if lcplot:
             self._setup_lightcurves(backend)
 
     def _open(self, key, title, backend):
-        # no geometry: the backend's default size
         fig = plotting.open_figure(
-            title, plotfile=self.plotfiles.get(key), backend=backend
+            title, self.sizes.get(key), self.plotfiles.get(key), backend
         )
         self.figures.append(fig)
         return fig
@@ -853,7 +940,7 @@ class ReductionPlotter:
             self._plot_images(results, pccd)
         if self.psfplot:
             self._plot_psf(results, pccd)
-        if self.lplot:
+        if self.lcplot:
             self._plot_lightcurves(results)
 
     def refresh(self):
@@ -885,30 +972,32 @@ class ReductionPlotter:
         for nc, cnam in enumerate(self.ccds):
             ccd = pccd[cnam]
 
-            if ccd.is_data():
-                # this should be data as opposed to a blank frame
-                # between data frames that occur with nskip > 0
+            # blank frames between data frames (nskip > 0) are only shown
+            # with plotall
+            if not (ccd.is_data() or self.plotall):
+                continue
 
-                if self.msub:
-                    # subtract median from each window
-                    for wind in ccd.values():
-                        wind -= wind.median()
+            if self.msub:
+                # subtract median from each window
+                for wind in ccd.values():
+                    wind -= wind.median()
 
-                panel = self.impanels[nc]
-                vmin, vmax = panel.plot_ccd(
-                    ccd, self.iset, self.plo, self.phi, self.ilo, self.ihi,
-                    xlo=self.xlo, xhi=self.xhi, ylo=self.ylo, yhi=self.yhi,
-                )
+            panel = self.impanels[nc]
+            vmin, vmax = panel.plot_ccd(
+                ccd, self.iset, self.plo, self.phi, self.ilo, self.ihi,
+                xlo=self.xlo, xhi=self.xhi, ylo=self.ylo, yhi=self.yhi,
+            )
 
-                # accumulate string of image scalings
-                if nc:
-                    message += ", ccd {:s}: {:.2f} to {:.2f}".format(cnam, vmin, vmax)
-                else:
-                    message += "ccd {:s}: {:.2f} to {:.2f}".format(cnam, vmin, vmax)
+            # accumulate string of image scalings
+            if nc:
+                message += ", ccd {:s}: {:.2f} to {:.2f}".format(cnam, vmin, vmax)
+            else:
+                message += "ccd {:s}: {:.2f} to {:.2f}".format(cnam, vmin, vmax)
 
-                ccd_aper = self._apertures(results, cnam)
-                if ccd_aper is not None:
-                    panel.apertures(ccd_aper)
+            # a blank frame has no photometry, so no apertures
+            ccd_aper = self._apertures(results, cnam) if ccd.is_data() else None
+            if ccd_aper is not None:
+                panel.apertures(ccd_aper)
 
         self.imfig.refresh()
         print(message)

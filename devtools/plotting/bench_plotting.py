@@ -103,7 +103,7 @@ def bench_lightcurve(mode, plotfile, nframes=10000, checkpoints=(1000, 5000, 100
     backend = "pgplot" if mode == "pgplot" else "pyqtgraph"
     rfile = pdat.make_rfile(linear=False)
     rfile["lcplot"]["extend_x"] = 1000.0
-    plotter = ReductionPlotter(rfile, ["1", "2"], 2, None, implot=False, lplot=True,
+    plotter = ReductionPlotter(rfile, ["1", "2"], 2, None, implot=False, lcplot=True,
                                psfplot=False, backend=backend,
                                plotfiles={"lc": plotfile} if plotfile else None)
     allres = pdat.make_results(nframes, 1)

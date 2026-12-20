@@ -305,7 +305,7 @@ class TestReductionPlotter(unittest.TestCase):
 
         rf = pdat.make_rfile(**kwargs)
         plotter = ReductionPlotter(
-            rf, ["1", "2"], 2, None, implot=False, lplot=True, psfplot=False, tkeep=tkeep,
+            rf, ["1", "2"], 2, None, implot=False, lcplot=True, psfplot=False, tkeep=tkeep,
             backend="null",
         )
         for results in pdat.make_results(nframes, ngroup):
@@ -348,6 +348,46 @@ class TestReductionPlotter(unittest.TestCase):
         # normalisation will have been increased at the start
         self.assertTrue(all(100 * b.f[0] / b.fmax <= 110 for b, s in p.buffers["trans"]))
 
+    def test_sizes(self):
+        red = importlib.import_module("hipercam.scripts.reduce")
+
+        opened = []
+        real = plotting.open_figure
+
+        def record(title, geometry=None, plotfile=None, backend=None, **kwargs):
+            opened.append((title, geometry))
+            return real(title, geometry, plotfile, backend, **kwargs)
+
+        with mock.patch.object(red.plotting, "open_figure", record):
+            red.ReductionPlotter(
+                pdat.make_rfile(), ["1", "2"], 2, (0.5, 512.5, 0.5, 384.5), backend="null",
+                sizes={"lc": (8, 6), "im": (10, 5)},
+            )
+        self.assertEqual(
+            sorted(opened), [("reduce: images", (10, 5)), ("reduce: light curves", (8, 6))]
+        )
+
+    def test_plotall(self):
+        # blank frames (nskip > 0) are only shown with plotall, and never
+        # with apertures
+        from hipercam.scripts.reduce import ReductionPlotter
+
+        for plotall in (False, True):
+            plotter = ReductionPlotter(
+                pdat.make_rfile(), ["1", "2"], 2, (0.5, 512.5, 0.5, 384.5),
+                lcplot=False, backend="null", plotall=plotall,
+            )
+            plotter.impanels = [mock.Mock(**{"plot_ccd.return_value": (0.0, 1.0)})
+                                for _ in range(2)]
+            pccd = pdat.make_mccd()
+            for ccd in pccd.values():
+                ccd.head["DSTATUS"] = False
+            with mock.patch("builtins.print"):
+                plotter._plot_images(None, pccd)
+            for panel in plotter.impanels:
+                self.assertEqual(panel.plot_ccd.called, plotall)
+                panel.apertures.assert_not_called()
+
 
 def write_frames(n=3):
     """Writes n synthetic frames and a list of them ('frames.lis') in the
@@ -365,7 +405,7 @@ def write_frames(n=3):
 
 #: rtplot arguments for the synthetic frames
 RTPLOT_ARGS = [
-    "source=hf", "width=0", "height=0", "flist=frames.lis", "trim=no", "ccd=0",
+    "source=hf", "imwidth=0", "imheight=0", "flist=frames.lis", "trim=no", "ccd=0",
     "nx=2", "pause=0", "plotall=no", "bias=none", "dark=none", "flat=none",
     "fmap=none", "setup=no", "msub=no", "iset=p", "plo=5", "phi=99.5",
     "xlo=0.5", "xhi=512.5", "ylo=0.5", "yhi=384.5",
@@ -448,21 +488,20 @@ class TestScripts(unittest.TestCase):
         rtplot(["rtplot", "defect=syn", "profit=no"] + RTPLOT_ARGS)
 
     def test_nrtplot_alias(self):
-        # nrtplot runs rtplot, translating or dropping its own parameters
-        import importlib
-
+        # nrtplot runs rtplot, dropping the parameters rtplot does not have
         nrt = importlib.import_module("hipercam.scripts.nrtplot")
 
         write_frames()
         with mock.patch.object(nrt, "rtplot") as rtplot:
             with self.assertWarns(FutureWarning):
                 nrt.nrtplot(["nrtplot", "hf", "imwidth=5", "imheight=4", "tupdate=0.2",
-                             "memory=yes", "cmap=hot"])
-        rtplot.assert_called_once_with(["rtplot", "hf", "width=5", "height=4", "cmap=hot"])
+                             "imxpos=10", "memory=yes", "cmap=hot"])
+        rtplot.assert_called_once_with(
+            ["rtplot", "hf", "imwidth=5", "imheight=4", "tupdate=0.2", "cmap=hot"]
+        )
         with self.assertWarns(FutureWarning):
-            nrt.nrtplot(["nrtplot", "defect=none", "profit=no", "imwidth=0",
-                         "imheight=0", "tupdate=0.2"]
-                        + [a for a in RTPLOT_ARGS if not a.startswith(("width", "height"))])
+            nrt.nrtplot(["nrtplot", "defect=none", "profit=no", "tupdate=0.2", "memory=no"]
+                        + RTPLOT_ARGS)
 
 
 @unittest.skipUnless(HAVE_PGPLOT, "needs trm.pgplot")
@@ -648,7 +687,7 @@ class TestQtBackend(unittest.TestCase):
         from hipercam.scripts.reduce import ReductionPlotter
 
         rf = pdat.make_rfile()
-        plotter = ReductionPlotter(rf, ["1", "2"], 2, None, implot=False, lplot=True,
+        plotter = ReductionPlotter(rf, ["1", "2"], 2, None, implot=False, lcplot=True,
                                    psfplot=False, tkeep=5.0, backend="pyqtgraph",
                                    plotfiles={"lc": "lc.png"})
         for results in pdat.make_results(300, 2):
