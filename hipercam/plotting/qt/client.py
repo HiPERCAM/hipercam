@@ -11,10 +11,10 @@ did). Programs never import Qt for on-screen plots; messages are sent from
 a background thread and images that the server has not yet drawn are
 replaced by newer ones, so slow drawing never holds up a reduction.
 
-Hardcopy devices (png, svg) are drawn in-process. Setting the environment
-variable HIPERCAM_PLOT_INPROCESS=1 also draws on-screen windows in-process
-(mainly for debugging); windows then close when the program ends, after
-waiting for the user to close them unless HIPERCAM_PLOT_NOHOLD=1.
+Hardcopy devices (png, svg) are drawn in-process. Setting INPROCESS (below)
+to True also draws on-screen windows in-process, for tests and debugging;
+windows then close when the program ends, after waiting for the user to
+close any that are on screen.
 
 The server's socket, key and log files are kept in HIPERCAM_PLOT_DIR if
 set, otherwise in $XDG_RUNTIME_DIR or the system temporary directory.
@@ -41,11 +41,15 @@ from ..base import Device, ImagePanel, Series, XYPanel
 from ..cmaps import is_default, lut
 from ..layout import grid_shape
 from ..scaling import CcdImage, WindowImage, ccd_levels
-from .app import env_flag, exec_loop
+from .app import exec_loop
 from .protocol import PROTOCOL_VERSION, Outbox, recv_msg, send_msg, tune_connection
 
 INTERACTIVE_KINDS = ("xs", "xw", "xwin", "xserve", "qt")
 HARDCOPY_KINDS = ("png", "svg")
+
+# draw on-screen windows in this process rather than in the plot server
+# (for tests and debugging; read when each device is opened)
+INPROCESS = False
 
 
 #
@@ -326,7 +330,7 @@ class InProcessTransport:
         self.hidden = hidden
         self._last_refresh = 0.0
         # hardcopy needs no display, unless windows will be shown too
-        self.app = get_app(offscreen=hidden and not env_flag("HIPERCAM_PLOT_INPROCESS"))
+        self.app = get_app(offscreen=hidden and not INPROCESS)
         self.dispatcher = Dispatcher(hidden=hidden)
 
     def send(self, msg):
@@ -387,7 +391,7 @@ class InProcessTransport:
         return ("sync",)
 
     def hold(self):
-        if self.hidden or env_flag("HIPERCAM_PLOT_NOHOLD"):
+        if self.hidden:
             return
         self.refresh(True)
         if not self.dispatcher.visible_windows():
@@ -730,10 +734,7 @@ def open_qt_device(spec, name, kind, width, height, title, default_size=None):
         )
 
     if kind in INTERACTIVE_KINDS:
-        if env_flag("HIPERCAM_PLOT_INPROCESS"):
-            transport = inprocess_transport(False)
-        else:
-            transport = socket_transport()
+        transport = inprocess_transport(False) if INPROCESS else socket_transport()
         return QtDevice(
             transport, name or "1", title, width, height, default_size=default_size
         )

@@ -38,6 +38,9 @@ BASELINES = os.path.join(
     os.path.dirname(__file__), "..", "..", "devtools", "plotting", "baselines"
 )
 
+#: patch target that draws Qt windows in the test's own process
+INPROCESS = "hipercam.plotting.qt.client.INPROCESS"
+
 
 class TestDeviceNames(unittest.TestCase):
     def test_parse(self):
@@ -671,7 +674,7 @@ class TestQtBackend(unittest.TestCase):
     def test_cursor(self):
         from pyqtgraph.Qt import QtCore, QtGui, QtWidgets
 
-        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+        with mock.patch(INPROCESS, True):
             dev = plotting.open_device("9/xs", backend="pyqtgraph")
         (panel,) = dev.image_panels(["CCD 1"], 1, 0.5, 512.5, 0.5, 384.5)
         panel.plot_ccd(pdat.make_ccd(), "p", 5, 99)
@@ -750,7 +753,7 @@ class TestQtBackend(unittest.TestCase):
         # the limits
         from pyqtgraph.Qt import QtWidgets
 
-        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+        with mock.patch(INPROCESS, True):
             dev = plotting.open_device("7/xs", 8, 4, backend="pyqtgraph")
         dev.image_panels(["CCD 1", "CCD 2"], 2, 0.5, 512.5, 0.5, 384.5)
         dev.refresh()
@@ -784,7 +787,7 @@ class TestQtBackend(unittest.TestCase):
         # the stack following in X; a double-click restores the limits
         from pyqtgraph.Qt import QtWidgets
 
-        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+        with mock.patch(INPROCESS, True):
             dev = plotting.open_device("6/xs", 6, 6, backend="pyqtgraph")
         dev.xy_panels(
             [PanelSpec("Flux", 0, 10, 0, 1), PanelSpec("FWHM", 0, 10, 0, 5)], "Time"
@@ -810,7 +813,7 @@ class TestQtBackend(unittest.TestCase):
         # Ctrl+W (Cmd+W on macOS) closes, i.e. hides, a window
         from pyqtgraph.Qt import QtCore, QtTest, QtWidgets
 
-        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+        with mock.patch(INPROCESS, True):
             dev = plotting.open_device("8/xs", backend="pyqtgraph")
         dev.image_panels(["CCD 1"], 1, 0.5, 512.5, 0.5, 384.5)
         dev.refresh()
@@ -841,7 +844,7 @@ class TestQtBackend(unittest.TestCase):
         # with no cursor active are queued for Device.events
         from pyqtgraph.Qt import QtCore
 
-        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+        with mock.patch(INPROCESS, True):
             dev = plotting.open_device("4/xs", backend="pyqtgraph")
         panels = dev.image_panels(["1", "2"], 2, 0.5, 512.5, 0.5, 384.5)
         for panel, ccd in zip(panels, pdat.make_mccd().values()):
@@ -883,7 +886,7 @@ class TestQtBackend(unittest.TestCase):
             cmaps.lut("no-such-map")
         hot = cmaps.lut("hot")
         self.assertEqual(hot.shape, (256, 3))
-        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+        with mock.patch(INPROCESS, True):
             dev = plotting.open_device("7/xs", backend="pyqtgraph")
         (panel,) = dev.image_panels(["1"], 1, 0.5, 512.5, 0.5, 384.5, cmap="hot")
         panel.plot_ccd(pdat.make_ccd(), "p", 5, 99)
@@ -909,9 +912,8 @@ class TestQtBackend(unittest.TestCase):
             calls.append(real_events(dev))
             return [(1, 79.0, 59.0, " ")] if len(calls) == 2 else []
 
-        env = {"HIPERCAM_PLOT_INPROCESS": "1", "HIPERCAM_PLOT_NOHOLD": "1",
-               "HIPERCAM_ENV": self.tmp.name}
-        with mock.patch.dict(os.environ, env), \
+        env = {"HIPERCAM_ENV": self.tmp.name}
+        with mock.patch.dict(os.environ, env), mock.patch(INPROCESS, True), \
              mock.patch.object(client.QtDevice, "cursor", lambda *args: next(clicks)), \
              mock.patch.object(client.QtDevice, "events", events), \
              mock.patch("builtins.print") as printed:
@@ -946,11 +948,10 @@ class TestQtBackend(unittest.TestCase):
 
         write_frames(2)
         clicks = iter([(0, 81.0, 61.0, "a"), (0, 340.0, 260.0, "a"), (0, 0.0, 0.0, "q")])
-        env = {"HIPERCAM_PLOT_INPROCESS": "1", "HIPERCAM_PLOT_NOHOLD": "1",
-               "HIPERCAM_ENV": self.tmp.name}
+        env = {"HIPERCAM_ENV": self.tmp.name}
         from hipercam.plotting.qt import client
 
-        with mock.patch.dict(os.environ, env), \
+        with mock.patch.dict(os.environ, env), mock.patch(INPROCESS, True), \
              mock.patch.object(client.QtDevice, "cursor", lambda *args: next(clicks)), \
              mock.patch("builtins.print") as printed:
             rtplot(["rtplot", "device=11/xs", "defect=none", "profit=yes",
@@ -960,7 +961,7 @@ class TestQtBackend(unittest.TestCase):
 
     def test_limits_keep_zoom(self):
         # setting X limits or panning keeps the user's zoom in Y and X
-        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+        with mock.patch(INPROCESS, True):
             dev = plotting.open_device("14/xs", backend="pyqtgraph", default_size=(6, 3))
         (panel,) = dev.xy_panels([PanelSpec("y", 0, 10, 0, 100)], "x")
         dev.transport.sync()
@@ -978,26 +979,11 @@ class TestQtBackend(unittest.TestCase):
         dev.close()
         # an existing window keeps its size
         win.resize(500, 400)
-        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+        with mock.patch(INPROCESS, True):
             dev = plotting.open_device("14/xs", backend="pyqtgraph", default_size=(6, 3))
         dev.transport.sync()
         self.assertEqual((win.width(), win.height()), (500, 400))
         dev.close()
-
-    def test_minmax_decimate(self):
-        from hipercam.plotting.qt.fastitems import minmax_decimate
-
-        t = np.arange(1005.0)
-        f = np.sin(t / 30)
-        f[500] = 10.0
-        f[700] = -10.0
-        td, fd = minmax_decimate(t, f, 100)
-        self.assertLessEqual(len(td), 2 * 100 + 10)
-        self.assertEqual(fd.max(), 10.0)
-        self.assertEqual(fd.min(), -10.0)
-        self.assertTrue(np.all(np.diff(td) > 0))  # order kept
-        self.assertEqual(list(td[-5:]), [1000.0, 1001.0, 1002.0, 1003.0, 1004.0])
-        self.assertEqual(minmax_decimate(t[:50], f[:50], 100)[0].size, 50)
 
     def test_stride_slice(self):
         from hipercam.plotting.qt.fastitems import stride_slice
@@ -1103,7 +1089,7 @@ class TestQtBackend(unittest.TestCase):
     def test_zoom_resamples(self):
         from hipercam.plotting.qt.fastitems import FastImageItem
 
-        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+        with mock.patch(INPROCESS, True):
             dev = plotting.open_device("8/xs", backend="pyqtgraph")
         (panel,) = dev.image_panels(["big"], 1, 0.5, 2048.5, 0.5, 1024.5)
         panel.show_ccd(pdat.make_fullframe_ccd(), 0.0, 3000.0)
@@ -1143,7 +1129,7 @@ class TestQtBackend(unittest.TestCase):
         from hipercam.plotting.qt.client import sample_image
         from hipercam.plotting.qt.fastitems import FastImageItem
 
-        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+        with mock.patch(INPROCESS, True):
             dev = plotting.open_device("8/xs", backend="pyqtgraph")
         (panel,) = dev.image_panels(["big"], 1, 0.5, 2048.5, 0.5, 1024.5)
         ccd = pdat.make_fullframe_ccd()
@@ -1171,7 +1157,7 @@ class TestQtBackend(unittest.TestCase):
     def test_context_menu_numpy_limits(self):
         # numpy limits once left numpy bools in the ViewBox state, which PyQt
         # rejected when the right-click menu was raised (no menu appeared)
-        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+        with mock.patch(INPROCESS, True):
             dev = plotting.open_device("8/xs", backend="pyqtgraph")
         lo, hi = np.float64(0.5), np.float64(100.5)
         dev.image_panels(["CCD"], 1, lo, hi, hi, lo)
@@ -1188,7 +1174,7 @@ class TestQtBackend(unittest.TestCase):
         dev.close()
 
     def test_linked_image_panels(self):
-        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+        with mock.patch(INPROCESS, True):
             dev = plotting.open_device("6/xs", backend="pyqtgraph")
         panels = dev.image_panels(["1", "2", "3"], 2, 0.5, 512.5, 0.5, 384.5)
         mccd = pdat.make_mccd(nccd=3)
@@ -1212,7 +1198,7 @@ class TestQtBackend(unittest.TestCase):
     def test_window_labels_hidden_out_of_view(self):
         from hipercam.plotting.qt.scene import FreeText
 
-        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+        with mock.patch(INPROCESS, True):
             dev = plotting.open_device("5/xs", backend="pyqtgraph")
         (panel,) = dev.image_panels(["1"], 1, 0.5, 512.5, 0.5, 384.5)
         panel.plot_ccd(pdat.make_ccd(), "p", 5, 99)
@@ -1237,7 +1223,7 @@ class TestQtBackend(unittest.TestCase):
         import hipercam.plotting.qt.client as client
 
         sockdir = tempfile.mkdtemp(dir="/tmp" if os.path.isdir("/tmp") else None)
-        env = {"HIPERCAM_PLOT_DIR": sockdir, "HIPERCAM_PLOT_INPROCESS": ""}
+        env = {"HIPERCAM_PLOT_DIR": sockdir}
         with mock.patch.dict(os.environ, env):
             saved, client._socket = client._socket, None
             try:

@@ -2,18 +2,14 @@
 Creation and configuration of the Qt application used by the pyqtgraph
 backend.
 
-Performance options (environment variables):
+The environment variable HIPERCAM_PLOT_OPENGL ('1' / '0') forces OpenGL
+rendering on / off. By default it is on, except on macOS (where OpenGL runs
+on top of Metal and measured slower than Qt's raster drawing), over SSH
+(OpenGL via X forwarding is often slow or broken) and on the offscreen
+platform.
 
-  HIPERCAM_PLOT_OPENGL      '1' / '0' to force OpenGL rendering on / off.
-                            By default it is on, except on macOS (where
-                            OpenGL runs on top of Metal and measured slower
-                            than Qt's raster drawing), over SSH (OpenGL via
-                            X forwarding is often slow or broken) and on the
-                            offscreen platform.
-  HIPERCAM_PLOT_VSYNC       '1' to keep vsync (default off, for speed; the
-                            macOS compositor syncs to the display regardless).
-  HIPERCAM_PLOT_EXPERIMENTAL '1' to use pyqtgraph's experimental raw OpenGL
-                            curve drawing (faster, but ignores line widths).
+Vsync is turned off, for speed (the macOS compositor syncs to the display
+regardless).
 """
 
 import os
@@ -86,11 +82,10 @@ def get_app(offscreen=False):
     # an application may already exist if a program uses Qt itself
     app = QtWidgets.QApplication.instance()
     if app is None:
-        if not env_flag("HIPERCAM_PLOT_VSYNC"):
-            # must be set before the application is created
-            fmt = QtGui.QSurfaceFormat.defaultFormat()
-            fmt.setSwapInterval(0)
-            QtGui.QSurfaceFormat.setDefaultFormat(fmt)
+        # no vsync, for speed (must be set before the application is created)
+        fmt = QtGui.QSurfaceFormat.defaultFormat()
+        fmt.setSwapInterval(0)
+        QtGui.QSurfaceFormat.setDefaultFormat(fmt)
         app = pg.mkQApp("hipercam")
 
     pg.setConfigOptions(
@@ -98,7 +93,6 @@ def get_app(offscreen=False):
         imageAxisOrder="row-major",
         background="w",
         foreground="k",
-        enableExperimental=env_flag("HIPERCAM_PLOT_EXPERIMENTAL"),
     )
     _app = app
     return app

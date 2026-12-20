@@ -9,7 +9,6 @@ updated or replaced, not re-drawn from scratch. Look and feel follows
 """
 
 import collections
-import os
 
 import numpy as np
 import pyqtgraph as pg
@@ -20,7 +19,7 @@ from ..cmaps import GREY, to_argb32
 from ..primitives import Arrow, Circle, Markers, Polyline, Text
 from ..style import FSCALE, Params, Symbol, rgb
 from .app import offscreen_platform
-from .fastitems import DotsItem, FastImageItem, minmax_decimate, stride_slice
+from .fastitems import DotsItem, FastImageItem, stride_slice
 
 Qt = QtCore.Qt
 
@@ -32,14 +31,6 @@ MARKER_PX = 6.0
 
 #: default window size in pixels
 DEFAULT_SIZE = (900, 700)
-
-#: how to draw images: 'fast' (FastImageItem) or 'pyqtgraph' (ImageItem)
-#: (environment variable HIPERCAM_PLOT_IMAGE)
-IMAGE_ITEM = os.environ.get("HIPERCAM_PLOT_IMAGE", "fast").strip().lower()
-
-#: how to draw light curve points: 'dots' or 'lines'
-#: (environment variable HIPERCAM_PLOT_LC)
-LC_STYLE = os.environ.get("HIPERCAM_PLOT_LC", "dots").strip().lower()
 
 #: maximum number of key presses kept for Device.events
 MAX_EVENTS = 100
@@ -310,16 +301,13 @@ class ImagePanelView(PanelView):
 
     def __init__(self, window, plot, title, limits, ch, lut=None):
         super().__init__(window, plot, ch)
-        # colour table, lowest values first (RGB, and ARGB32 for FastImageItem)
-        self.lut = GREY if lut is None else np.asarray(lut, dtype=np.uint8)
-        self.lut_argb = to_argb32(self.lut)
+        # colour table, lowest values first, as ARGB32 for FastImageItem
+        self.lut_argb = to_argb32(GREY if lut is None else np.asarray(lut, dtype=np.uint8))
         # downsampling images to the screen resolution speeds up display; it
-        # is not needed (and misbehaves) when exporting hardcopy
+        # is not needed (and misbehaves) when exporting hardcopy. On screen,
+        # the panel tells the program its scale, so that it can send images
+        # already downsampled.
         self.downsample = not window.hidden
-        # whether to tell the program the panel's scale, so that it can send
-        # images already downsampled (not for 'fast-full', which is for
-        # benchmarking drawing every pixel)
-        self.reports = self.downsample and IMAGE_ITEM != "fast-full"
         # the scale last reported, and the intensity limits of the image
         # shown (kept for 'resample')
         self.scale = None
@@ -338,8 +326,6 @@ class ImagePanelView(PanelView):
         self.images = []
         self.static = []
         self.signature = None
-        # whether the ImageItem colour table is reversed (vmin > vmax)
-        self.inverted = False
         # pan / zoom in one panel applies to all panels of the window
         self.vb.sigRangeChanged.connect(lambda *args: self.window.sync_images(self))
         # report the scale once the view has settled after a change
@@ -353,7 +339,7 @@ class ImagePanelView(PanelView):
         """Tells the program the panel's scale (data units per device pixel)
         if it has changed, so that it can send images sampled to suit."""
         win = self.window
-        if not self.reports or win.closed or self not in win.image_panels:
+        if not self.downsample or win.closed or self not in win.image_panels:
             return
         ux, uy = self.vb.viewPixelSize()
         dpr = win.devicePixelRatioF()
@@ -384,16 +370,7 @@ class ImagePanelView(PanelView):
         for wimg in image.windows:
             left, right, bottom, top = wimg.extent
             rect = QtCore.QRectF(left, bottom, right - left, top - bottom)
-            if IMAGE_ITEM == "pyqtgraph":
-                item = pg.ImageItem(axisOrder="row-major", autoDownsample=self.downsample)
-                item.setLookupTable(self.lut[::-1] if self.inverted else self.lut)
-                # the position is set after the data (setRect needs the image size)
-                item.hc_rect = rect
-            else:
-                # ('fast-full' draws every pixel; for benchmarking)
-                item = FastImageItem(
-                    rect, self.downsample and IMAGE_ITEM != "fast-full", self.lut_argb
-                )
+            item = FastImageItem(rect, self.downsample, self.lut_argb)
             self.plot.addItem(item)
             self.images.append(item)
 
@@ -446,28 +423,8 @@ class ImagePanelView(PanelView):
         # items: their size and position are set from the data)
         if image.signature() != self.signature:
             self._build(image)
-        if IMAGE_ITEM == "pyqtgraph":
-            self._set_imageitems(image, self.vmin, self.vmax)
-        else:
-            for item, wimg in zip(self.images, image.windows):
-                item.set_image(wimg.data, self.vmin, self.vmax)
-
-    def _set_imageitems(self, image, vmin, vmax):
-        """Updates pyqtgraph ImageItems (HIPERCAM_PLOT_IMAGE=pyqtgraph)."""
-        inverted = vmin > vmax
-        if inverted:
-            vmin, vmax = vmax, vmin
-        if vmax == vmin:
-            vmax = vmin + 1.0
-        if inverted != self.inverted:
-            self.inverted = inverted
-            for item in self.images:
-                item.setLookupTable(self.lut[::-1] if inverted else self.lut)
         for item, wimg in zip(self.images, image.windows):
-            first = item.image is None
-            item.setImage(wimg.data, autoLevels=False, levels=(vmin, vmax))
-            if first:
-                item.setRect(item.hc_rect)
+            item.set_image(wimg.data, self.vmin, self.vmax)
 
     def to_data(self, scene_pos):
         """Data coordinates of a scene position."""
@@ -479,10 +436,9 @@ class SeriesView:
     """Points of one series with optional error bars.
 
     All points are kept in one buffer. When drawn, only those in the visible
-    X range are used: as points, stride sampled to at most POINTS_PER_PIXEL
-    per device pixel column (see stride_slice); as a line, min/max decimated
-    to one bucket per column. Filled circles (nearly all points) are drawn
-    as DotsItem dots, or as a line if HIPERCAM_PLOT_LC=lines; other symbols
+    X range are used, stride sampled to at most POINTS_PER_PIXEL per device
+    pixel column (see stride_slice). Filled circles (nearly all points) are
+    drawn as DotsItem dots; other symbols
     (rare: saturated, non-linear) as scatter points, all of them unless
     there are more than the sampled points; error bars (of the sampled
     points) as one multi-segment curve."""
@@ -495,10 +451,7 @@ class SeriesView:
         self.ch = Params["lc.symbol.ch"] if ch is None else ch
         self.data = SeriesData()
         size = symbol_style(Symbol.FILLED_CIRCLE, self.ch, dcol)["size"]
-        if LC_STYLE == "lines":
-            self.main = pg.PlotCurveItem(pen=qpen(dcol), skipFiniteCheck=True)
-        else:
-            self.main = DotsItem(qcolor(dcol), size)
+        self.main = DotsItem(qcolor(dcol), size)
         self.main.setZValue(1)
         panel.plot.addItem(self.main)
         self.others = {}
@@ -550,13 +503,8 @@ class SeriesView:
         sub = stride_slice(len(t), d.ntrimmed + sl.start, nmax)
         ts, fs, fes, ss = t[sub], f[sub], fe[sub], symb[sub]
 
-        if LC_STYLE == "lines":
-            # the line goes through all points, whatever their symbol
-            tm, fm = minmax_decimate(t, f, ncol)
-            self.main.setData(tm, fm, skipFiniteCheck=True)
-        else:
-            main = ss == Symbol.FILLED_CIRCLE
-            self.main.set_points(ts[main], fs[main])
+        main = ss == Symbol.FILLED_CIRCLE
+        self.main.set_points(ts[main], fs[main])
 
         # other symbols (also emptied if no longer visible)
         for code in set(np.unique(symb).tolist()) | set(self.others):

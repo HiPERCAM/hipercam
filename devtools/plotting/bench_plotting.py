@@ -132,8 +132,9 @@ if __name__ == "__main__":
     mode = sys.argv[1]
     device = sys.argv[2] if len(sys.argv) > 2 else "7/xs"
     if mode == "inprocess":
-        os.environ["HIPERCAM_PLOT_INPROCESS"] = "1"
-        os.environ["HIPERCAM_PLOT_NOHOLD"] = "1"
+        from hipercam.plotting.qt import client
+
+        client.INPROCESS = True
     for nccd in (1, 5):
         print(json.dumps(bench_images(mode, device, nccd)), flush=True)
     for r in bench_lightcurve(mode, device):

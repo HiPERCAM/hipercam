@@ -1,7 +1,6 @@
 """
 Fast plot items for pyqtgraph views: an image item and a "dots" item for
-light curve points, plus decimation of light curves (stride sampling for
-points, min/max for lines).
+light curve points, plus the stride sampling of light curve points.
 
 FastImageItem
 -------------
@@ -169,30 +168,6 @@ def stride_slice(n, start, nmax):
     while n > step * nmax:
         step *= 2
     return slice((-start) % step, n, step)
-
-
-def minmax_decimate(t, f, nbucket):
-    """Reduces points (t, f) to at most ~2*nbucket by keeping the minimum and
-    maximum f of each of nbucket runs of consecutive points (the last
-    incomplete run is kept whole). Extremes and outliers survive and the
-    order of the points is preserved (so the result can be drawn as a
-    line). With nbucket = the number of pixel columns, a line through the
-    result covers the same pixels as one through all the points; that is
-    not so for points (see stride_slice)."""
-    n = len(t)
-    if n <= 2 * nbucket:
-        return t, f
-    k = n // nbucket
-    m = k * nbucket
-    ff = f[:m].reshape(nbucket, k)
-    base = np.arange(nbucket) * k
-    imin = base + ff.argmin(axis=1)
-    imax = base + ff.argmax(axis=1)
-    idx = np.empty(2 * nbucket, dtype=np.intp)
-    idx[0::2] = np.minimum(imin, imax)
-    idx[1::2] = np.maximum(imin, imax)
-    idx = np.concatenate((idx, np.arange(m, n)))
-    return t[idx], f[idx]
 
 
 class DotsItem(pg.GraphicsObject):
