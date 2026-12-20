@@ -1498,6 +1498,34 @@ class TestQtBackend(unittest.TestCase):
         self.assertEqual(items[0].strides, (1, 1))
         fig.close()
 
+    def test_images_below_overlays(self):
+        # the image stays below what is drawn on it when the program sends it
+        # sampled differently, as it does after a zoom (new image items, as
+        # the sampled image has a new shape)
+        from hipercam.plotting.qt.client import sample_image
+        from hipercam.plotting.qt.fastitems import FastImageItem
+
+        with mock.patch(INPROCESS, True):
+            fig = plotting.open_figure("test 11", backend="pyqtgraph")
+        (panel,) = fig.image_panels(["big"], 1, (0.5, 2048.5, 0.5, 1024.5))
+        image = ccd_levels(pdat.make_fullframe_ccd(), 0.0, 3000.0)
+        panel.show_ccd(pdat.make_fullframe_ccd(), 0.0, 3000.0)
+        panel.draw([primitives.Circle(25.0, 20.0, 5.0, "red")])
+        fig.transport.sync()
+        view = fig.transport.dispatcher.windows["test 11"].image_panels[0]
+        old = list(view.images)
+        view.resample(sample_image(image, 4.0, 4.0)[0])
+        images = [i for i in view.images if isinstance(i, FastImageItem)]
+        self.assertTrue(images and images[0] not in old)
+        # the scene's items, topmost first
+        order = view.plot.scene().items()
+        top_image = min(order.index(item) for item in images)
+        self.assertTrue(view.overlays)
+        for item in view.overlays + view.static:
+            item = getattr(item, "item", item)  # FreeText wraps its item
+            self.assertLess(order.index(item), top_image)
+        fig.close()
+
     def test_sample_image(self):
         from hipercam.plotting.qt.client import sample_image
 

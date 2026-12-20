@@ -24,6 +24,13 @@ from .fastitems import DotsItem, FastImageItem, stride_slice
 
 Qt = QtCore.Qt
 
+#: z-level of an image panel's images, below everything drawn on them
+#: (overlays, cursor lines: z 0; window and CCD outlines: 5; window labels:
+#: 10), however the items were added: the images' items are replaced when
+#: their shape changes, and Qt puts later items above earlier ones of the
+#: same z-level
+IMAGE_Z = -1
+
 #: length of the axes' ticks, points
 TICK_PT = 4
 
@@ -376,6 +383,7 @@ class ImagePanelView(PanelView):
             left, right, bottom, top = wimg.extent
             rect = QtCore.QRectF(left, bottom, right - left, top - bottom)
             item = FastImageItem(rect, self.downsample, self.lut_argb)
+            item.setZValue(IMAGE_Z)
             self.plot.addItem(item)
             self.images.append(item)
 
