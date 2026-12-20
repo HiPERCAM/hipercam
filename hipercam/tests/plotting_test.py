@@ -228,17 +228,20 @@ class TestScaling(unittest.TestCase):
         self.ccd = pdat.make_ccd()
 
     def test_modes(self):
-        self.assertEqual(intensity_limits(self.ccd, "d", ilo=1, ihi=2), (1, 2))
+        self.assertEqual(intensity_limits(self.ccd, "d", (1, 2)), (1, 2))
+        self.assertEqual(intensity_limits(self.ccd, "d"), (0.0, 1000.0))
+        self.assertEqual(intensity_limits(self.ccd, "p"), intensity_limits(self.ccd, "p", (5, 95)))
         self.assertEqual(intensity_limits(self.ccd, "a"), (self.ccd.min(), self.ccd.max()))
-        vmin, vmax = intensity_limits(self.ccd, "p", 5, 95)
+        vmin, vmax = intensity_limits(self.ccd, "p", (5, 95))
         self.assertTrue(vmin < vmax)
         with self.assertRaises(ValueError):
             intensity_limits(self.ccd, "z")
 
     def test_swapped_region(self):
-        a = intensity_limits(self.ccd, "p", 5, 95, 10, 200, 10, 150)
-        b = intensity_limits(self.ccd, "p", 5, 95, 200, 10, 150, 10)
+        a = intensity_limits(self.ccd, "p", (5, 95), (10, 200, 10, 150))
+        b = intensity_limits(self.ccd, "p", (5, 95), (200, 10, 150, 10))
         self.assertEqual(a, b)
+        self.assertNotEqual(a, intensity_limits(self.ccd, "p", (5, 95)))
 
     def test_ccd_image(self):
         img = ccd_image(self.ccd)
@@ -250,7 +253,7 @@ class TestScaling(unittest.TestCase):
         self.assertEqual(img.signature(), copy.signature())
 
     def test_ccd_levels(self):
-        vmin, vmax = intensity_limits(self.ccd, "p", 5, 95)
+        vmin, vmax = intensity_limits(self.ccd, "p", (5, 95))
         img = ccd_levels(self.ccd, vmin, vmax)
         self.assertEqual(img.signature()[:2], ccd_image(self.ccd).signature()[:2])
         lo, scale = level_scale(vmin, vmax)
@@ -270,6 +273,26 @@ class TestScaling(unittest.TestCase):
         self.assertEqual(level_scale(2.0, 2.0), (2.0, 255.0))
         lo, scale = level_scale(10.0, 5.0)
         self.assertEqual((lo, scale), (10.0, -51.0))
+
+    def test_plot_frame_limits(self):
+        # the matplotlib frame passes its (iset, ilim, region) on to
+        # intensity_limits
+        import matplotlib.pyplot as plt
+        from hipercam.plotting import mpl
+
+        mccd = pdat.make_mccd()
+        ccd = mccd["1"]
+        region = (10, 200, 10, 150)
+        for iset, ilim, region, expect in [
+            ("d", (1.0, 2.0), None, (1.0, 2.0)),
+            ("d", None, None, (0.0, 1000.0)),
+            ("p", (5.0, 95.0), region, intensity_limits(ccd, "p", (5, 95), region)),
+            ("p", None, None, intensity_limits(ccd, "p", (5, 95))),
+            ("a", None, None, (ccd.min(), ccd.max())),
+        ]:
+            fig, axs = mpl.plot_frame(mccd, "1", iset=iset, ilim=ilim, region=region)
+            self.assertEqual(axs["1"].images[0].get_clim(), expect)
+            plt.close(fig)
 
 
 class TestSeriesData(unittest.TestCase):
@@ -302,7 +325,7 @@ class TestSeriesData(unittest.TestCase):
 class TestNullBackend(unittest.TestCase):
     def test_everything(self):
         fig = plotting.open_figure("test", backend="null")
-        panels = fig.image_panels(["1", "2"], 2, 0, 10, 0, 10)
+        panels = fig.image_panels(["1", "2"], 2, (0, 10, 0, 10))
         panels[0].show_ccd(pdat.make_ccd(), 0, 1)
         panels[0].apertures(pdat.make_ccdaper())
         panels[1].defects(pdat.make_ccddefect())
@@ -425,6 +448,29 @@ class TestReductionPlotter(unittest.TestCase):
             for panel in plotter.impanels:
                 self.assertEqual(panel.plot_ccd.called, plotall)
                 panel.apertures.assert_not_called()
+
+    def test_image_scaling(self):
+        # the images get iset, ilim and region as given, and msub works on a
+        # copy, leaving the frame for the PSF residuals as it was
+        from hipercam.scripts.reduce import ReductionPlotter
+
+        region = (0.5, 512.5, 0.5, 384.5)
+        plotter = ReductionPlotter(
+            pdat.make_rfile(), ["1", "2"], 2, region, lcplot=False, backend="null",
+            msub=True, iset="d", ilim=(10.0, 20.0),
+        )
+        plotter.impanels = [mock.Mock(**{"plot_ccd.return_value": (0.0, 1.0)})
+                            for _ in range(2)]
+        pccd = pdat.make_mccd()
+        before = pccd.copy()
+        with mock.patch("builtins.print"), \
+             mock.patch.object(plotter, "_apertures", return_value=None):
+            plotter._plot_images([], pccd)
+        for panel, cnam in zip(plotter.impanels, ["1", "2"]):
+            ccd, iset, ilim, reg = panel.plot_ccd.call_args.args
+            self.assertEqual((iset, ilim, reg), ("d", (10.0, 20.0), region))
+            self.assertAlmostEqual(ccd["E1"].median(), 0.0)
+            np.testing.assert_array_equal(pccd[cnam]["E1"].data, before[cnam]["E1"].data)
 
 
 def write_frames(n=3):
@@ -610,7 +656,7 @@ class TestPgplotBackend(unittest.TestCase):
         from hipercam.plotting.backends import pgplot_
 
         fig = plotting.open_figure("test", (8, 4), "c.png", backend="pgplot")
-        fig.image_panels(["1", "2", "3"], 2, 0.5, 100.5, 0.5, 50.5)
+        fig.image_panels(["1", "2", "3"], 2, (0.5, 100.5, 0.5, 50.5))
         vx1, vx2, vy1, vy2 = pgplot_.pg.pgqvp(0)
         sx = 100.0 / (vx2 - vx1)  # data units per panel width
         sy = 50.0 / (vy2 - vy1)
@@ -637,7 +683,7 @@ class TestPgplotBackend(unittest.TestCase):
         self.assertAlmostEqual(y, 30.0, 3)
         with self.assertWarns(UserWarning):
             plotting.open_figure("test", plotfile="d.png", backend="pgplot").image_panels(
-                ["1"], 1, 0.5, 100.5, 0.5, 50.5, cmap="hot"
+                ["1"], 1, (0.5, 100.5, 0.5, 50.5), cmap="hot"
             )
 
     def test_xy_replot(self):
@@ -749,11 +795,11 @@ class TestQtBackend(unittest.TestCase):
 
     def test_png(self):
         fig = plotting.open_figure("test", (8, 4), "im.png", backend="pyqtgraph")
-        p1, p2 = fig.image_panels(["CCD 1", "CCD 2"], 2, 0.5, 512.5, 0.5, 384.5)
+        p1, p2 = fig.image_panels(["CCD 1", "CCD 2"], 2, (0.5, 512.5, 0.5, 384.5))
         mccd = pdat.make_mccd()
-        p1.plot_ccd(mccd["1"], "p", 5, 99)
+        p1.plot_ccd(mccd["1"], "p", (5, 99))
         p1.apertures(pdat.make_ccdaper())
-        p2.plot_ccd(mccd["2"], "p", 5, 99)
+        p2.plot_ccd(mccd["2"], "p", (5, 99))
         p2.defects(pdat.make_ccddefect())
         fig.close()
         img = self._load("im.png")
@@ -791,8 +837,8 @@ class TestQtBackend(unittest.TestCase):
 
         with mock.patch(INPROCESS, True):
             fig = plotting.open_figure("test 9", backend="pyqtgraph")
-        (panel,) = fig.image_panels(["CCD 1"], 1, 0.5, 512.5, 0.5, 384.5)
-        panel.plot_ccd(pdat.make_ccd(), "p", 5, 99)
+        (panel,) = fig.image_panels(["CCD 1"], 1, (0.5, 512.5, 0.5, 384.5))
+        panel.plot_ccd(pdat.make_ccd(), "p", (5, 99))
         fig.refresh()
         win = fig.transport.dispatcher.windows["test 9"]
 
@@ -870,7 +916,7 @@ class TestQtBackend(unittest.TestCase):
 
         with mock.patch(INPROCESS, True):
             fig = plotting.open_figure("test 7", (8, 4), backend="pyqtgraph")
-        fig.image_panels(["CCD 1", "CCD 2"], 2, 0.5, 512.5, 0.5, 384.5)
+        fig.image_panels(["CCD 1", "CCD 2"], 2, (0.5, 512.5, 0.5, 384.5))
         fig.refresh()
         QtWidgets.QApplication.processEvents()
         win = fig.transport.dispatcher.windows["test 7"]
@@ -930,7 +976,7 @@ class TestQtBackend(unittest.TestCase):
 
         with mock.patch(INPROCESS, True):
             fig = plotting.open_figure("test 8", backend="pyqtgraph")
-        fig.image_panels(["CCD 1"], 1, 0.5, 512.5, 0.5, 384.5)
+        fig.image_panels(["CCD 1"], 1, (0.5, 512.5, 0.5, 384.5))
         fig.refresh()
         win = fig.transport.dispatcher.windows["test 8"]
         win.activateWindow()
@@ -961,9 +1007,9 @@ class TestQtBackend(unittest.TestCase):
 
         with mock.patch(INPROCESS, True):
             fig = plotting.open_figure("test 4", backend="pyqtgraph")
-        panels = fig.image_panels(["1", "2"], 2, 0.5, 512.5, 0.5, 384.5)
+        panels = fig.image_panels(["1", "2"], 2, (0.5, 512.5, 0.5, 384.5))
         for panel, ccd in zip(panels, pdat.make_mccd().values()):
-            panel.plot_ccd(ccd, "p", 5, 99)
+            panel.plot_ccd(ccd, "p", (5, 99))
         fig.transport.sync()
         win = fig.transport.dispatcher.windows["test 4"]
         self.assertTrue(fig.live_events)
@@ -1015,8 +1061,8 @@ class TestQtBackend(unittest.TestCase):
 
         with mock.patch(INPROCESS, True):
             fig = plotting.open_figure("test 4", backend="pyqtgraph")
-        (panel,) = fig.image_panels(["1"], 1, 0.5, 512.5, 0.5, 384.5)
-        panel.plot_ccd(pdat.make_ccd(), "p", 5, 99)
+        (panel,) = fig.image_panels(["1"], 1, (0.5, 512.5, 0.5, 384.5))
+        panel.plot_ccd(pdat.make_ccd(), "p", (5, 99))
         fig.transport.sync()
         win = fig.transport.dispatcher.windows["test 4"]
         vb = win.image_panels[0].plot.getViewBox()
@@ -1035,7 +1081,7 @@ class TestQtBackend(unittest.TestCase):
         # a cursor in it ends at once with 'q'
         with mock.patch(INPROCESS, True):
             fig = plotting.open_figure("test 4", backend="pyqtgraph")
-        (panel,) = fig.image_panels(["1"], 1, 0.5, 512.5, 0.5, 384.5)
+        (panel,) = fig.image_panels(["1"], 1, (0.5, 512.5, 0.5, 384.5))
         fig.transport.sync()
         self.assertTrue(fig.is_open)
         fig.transport.dispatcher.windows["test 4"].close()
@@ -1045,7 +1091,7 @@ class TestQtBackend(unittest.TestCase):
         # the next figure with that title gets a new, open window
         with mock.patch(INPROCESS, True):
             fig = plotting.open_figure("test 4", backend="pyqtgraph")
-        fig.image_panels(["1"], 1, 0.5, 512.5, 0.5, 384.5)
+        fig.image_panels(["1"], 1, (0.5, 512.5, 0.5, 384.5))
         fig.transport.sync()
         self.assertTrue(fig.is_open)
         fig.close()
@@ -1088,8 +1134,8 @@ class TestQtBackend(unittest.TestCase):
         self.assertEqual(hot.shape, (256, 3))
         with mock.patch(INPROCESS, True):
             fig = plotting.open_figure("test 7", backend="pyqtgraph")
-        (panel,) = fig.image_panels(["1"], 1, 0.5, 512.5, 0.5, 384.5, cmap="hot")
-        panel.plot_ccd(pdat.make_ccd(), "p", 5, 99)
+        (panel,) = fig.image_panels(["1"], 1, (0.5, 512.5, 0.5, 384.5), cmap="hot")
+        panel.plot_ccd(pdat.make_ccd(), "p", (5, 99))
         fig.transport.sync()
         view = fig.transport.dispatcher.windows["test 7"].image_panels[0]
         item = [i for i in view.images if isinstance(i, FastImageItem)][0]
@@ -1309,7 +1355,7 @@ class TestQtBackend(unittest.TestCase):
         winds["E"] = Window(Winhead(1, 1, 100, 100, 1, 1, "LL"), data)
         ccd = CCD(winds, 100, 100)
         fig = plotting.open_figure("test", (4, 4), "o.png", backend="pyqtgraph")
-        (panel,) = fig.image_panels([""], 1, 0.5, 100.5, 0.5, 100.5)
+        (panel,) = fig.image_panels([""], 1, (0.5, 100.5, 0.5, 100.5))
         panel.show_ccd(ccd, 0.0, 1.0)
         fig.close()
         img = self._load("o.png")[:, :, :3].sum(axis=2)
@@ -1323,7 +1369,7 @@ class TestQtBackend(unittest.TestCase):
 
         with mock.patch(INPROCESS, True):
             fig = plotting.open_figure("test 8", backend="pyqtgraph")
-        (panel,) = fig.image_panels(["big"], 1, 0.5, 2048.5, 0.5, 1024.5)
+        (panel,) = fig.image_panels(["big"], 1, (0.5, 2048.5, 0.5, 1024.5))
         panel.show_ccd(pdat.make_fullframe_ccd(), 0.0, 3000.0)
         fig.transport.sync()
         win = fig.transport.dispatcher.windows["test 8"]
@@ -1363,7 +1409,7 @@ class TestQtBackend(unittest.TestCase):
 
         with mock.patch(INPROCESS, True):
             fig = plotting.open_figure("test 8", backend="pyqtgraph")
-        (panel,) = fig.image_panels(["big"], 1, 0.5, 2048.5, 0.5, 1024.5)
+        (panel,) = fig.image_panels(["big"], 1, (0.5, 2048.5, 0.5, 1024.5))
         ccd = pdat.make_fullframe_ccd()
         win = fig.transport.dispatcher.windows["test 8"]
         for size in ((400, 300), (900, 700)):
@@ -1392,7 +1438,7 @@ class TestQtBackend(unittest.TestCase):
         with mock.patch(INPROCESS, True):
             fig = plotting.open_figure("test 8", backend="pyqtgraph")
         lo, hi = np.float64(0.5), np.float64(100.5)
-        fig.image_panels(["CCD"], 1, lo, hi, hi, lo)
+        fig.image_panels(["CCD"], 1, (lo, hi, hi, lo))
         fig.transport.sync()
         win = fig.transport.dispatcher.windows["test 8"]
         vb = win.image_panels[0].vb
@@ -1408,10 +1454,10 @@ class TestQtBackend(unittest.TestCase):
     def test_linked_image_panels(self):
         with mock.patch(INPROCESS, True):
             fig = plotting.open_figure("test 6", backend="pyqtgraph")
-        panels = fig.image_panels(["1", "2", "3"], 2, 0.5, 512.5, 0.5, 384.5)
+        panels = fig.image_panels(["1", "2", "3"], 2, (0.5, 512.5, 0.5, 384.5))
         mccd = pdat.make_mccd(nccd=3)
         for panel, ccd in zip(panels, mccd.values()):
-            panel.plot_ccd(ccd, "p", 5, 99)
+            panel.plot_ccd(ccd, "p", (5, 99))
         fig.transport.sync()
         views = [p.plot.getViewBox() for p in fig.transport.dispatcher.windows["test 6"].image_panels]
         views[1].setRange(xRange=(100, 200), yRange=(50, 150), padding=0)
@@ -1432,8 +1478,8 @@ class TestQtBackend(unittest.TestCase):
 
         with mock.patch(INPROCESS, True):
             fig = plotting.open_figure("test 5", backend="pyqtgraph")
-        (panel,) = fig.image_panels(["1"], 1, 0.5, 512.5, 0.5, 384.5)
-        panel.plot_ccd(pdat.make_ccd(), "p", 5, 99)
+        (panel,) = fig.image_panels(["1"], 1, (0.5, 512.5, 0.5, 384.5))
+        panel.plot_ccd(pdat.make_ccd(), "p", (5, 99))
         fig.transport.sync()
         view = fig.transport.dispatcher.windows["test 5"].image_panels[0]
         labels = {lab.item.text(): lab for lab in view.static if isinstance(lab, FreeText)}
@@ -1460,10 +1506,10 @@ class TestQtBackend(unittest.TestCase):
             saved, client._socket = client._socket, None
             try:
                 fig = plotting.open_figure("test", (6, 4), backend="pyqtgraph")
-                (panel,) = fig.image_panels(["CCD 1"], 1, 0.5, 512.5, 0.5, 384.5)
+                (panel,) = fig.image_panels(["CCD 1"], 1, (0.5, 512.5, 0.5, 384.5))
                 ccd = pdat.make_ccd()
                 for n in range(10):
-                    panel.plot_ccd(ccd, "p", 5, 99)
+                    panel.plot_ccd(ccd, "p", (5, 99))
                     panel.apertures(pdat.make_ccdaper())
                     fig.refresh()
                 transport = fig.transport
@@ -1480,7 +1526,7 @@ class TestQtBackend(unittest.TestCase):
                 # once the server has reported the panel's scale, large
                 # images are sent sampled; closing sends the last one in full
                 fig = plotting.open_figure("test", (4, 3), backend="pyqtgraph")
-                (panel,) = fig.image_panels(["big"], 1, 0.5, 2048.5, 0.5, 1024.5)
+                (panel,) = fig.image_panels(["big"], 1, (0.5, 2048.5, 0.5, 1024.5))
                 big = pdat.make_fullframe_ccd()
                 deadline = time.monotonic() + 10
                 while panel._scale == (None, None) and time.monotonic() < deadline:

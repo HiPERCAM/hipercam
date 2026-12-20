@@ -67,9 +67,10 @@ class Figure(ABC):
         return True
 
     @abstractmethod
-    def image_panels(self, titles, nx, xlo, xhi, ylo, yhi, cmap=None):
+    def image_panels(self, titles, nx, region, cmap=None):
         """Divides the figure into a grid nx panels across, one per title,
-        each showing X/Y axes with equal scales over the given limits.
+        each showing X/Y axes with equal scales over region, (xlo, xhi, ylo,
+        yhi).
         'cmap' names a matplotlib colour map for the images (None for the
         standard greyscale; see :mod:`hipercam.plotting.cmaps`; backends
         that cannot show colour maps use greyscale). Returns the list of
@@ -147,15 +148,12 @@ class ImagePanel(ABC):
         where key is the character typed, or 'left', 'middle' or 'right' for
         a mouse button. If the window is closed, key is 'q'."""
 
-    def plot_ccd(
-        self, ccd, iset="p", plo=5.0, phi=95.0, ilo=0.0, ihi=1000.0,
-        xlo=None, xhi=None, ylo=None, yhi=None,
-    ):
+    def plot_ccd(self, ccd, mode, limits=None, region=None):
         """Works out the intensity range (see
         :func:`hipercam.plotting.scaling.intensity_limits` for the arguments)
         and shows the CCD. Returns (vmin, vmax);
         nothing is shown if they could not be determined (None)."""
-        vmin, vmax = intensity_limits(ccd, iset, plo, phi, ilo, ihi, xlo, xhi, ylo, yhi)
+        vmin, vmax = intensity_limits(ccd, mode, limits, region)
         if vmin is not None:
             self.show_ccd(ccd, vmin, vmax)
         return vmin, vmax

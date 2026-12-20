@@ -500,24 +500,22 @@ def reduce(args=None):
     #
     # all the inputs have now been obtained. Get on with doing stuff
     if implot or psfplot:
-        plot_lims = (xlo, xhi, ylo, yhi)
+        region = (xlo, xhi, ylo, yhi)
+        ilim = (plo, phi) if iset == "p" else (ilo, ihi)
     else:
-        plot_lims = None
+        region, ilim = None, None
 
     plotter = ReductionPlotter(
         rfile,
         ccds,
         nx,
-        plot_lims,
+        region,
         implot,
         lcplot,
         psfplot,
         msub,
         iset,
-        plo,
-        phi,
-        ilo,
-        ihi,
+        ilim,
         tkeep,
         cmap=cmap,
         sizes={
@@ -790,9 +788,9 @@ class ReductionPlotter:
        nx : int
           number of image panels in X
 
-       plot_lims : tuple | None
-          (xlo, xhi, ylo, yhi) image plot limits (also used to restrict the
-          region used to compute percentiles)
+       region : tuple | None
+          (xlo, xhi, ylo, yhi), the region shown by the image and PSF plots,
+          also used to compute percentiles. Needed if implot or psfplot.
 
        implot, lcplot, psfplot : bool
           which plots to make
@@ -800,8 +798,14 @@ class ReductionPlotter:
        msub : bool
           subtract the median from each window before plotting images
 
-       iset, plo, phi, ilo, ihi :
-          image intensity scaling (see hipercam.plotting.intensity_limits)
+       iset : str
+          how to set the intensity scale of the image and PSF plots: 'p' for
+          percentiles, 'a' for the minimum and maximum, 'd' for direct values
+
+       ilim : tuple | None
+          (lower, upper) limits: percentiles if iset == 'p', intensities if
+          iset == 'd'; None for the defaults (see
+          :func:`hipercam.plotting.scaling.intensity_limits`)
 
        tkeep : float
           number of minutes of light curve to keep on display (0 for all)
@@ -826,21 +830,18 @@ class ReductionPlotter:
     """
 
     def __init__(
-        self, rfile, ccds, nx, plot_lims, implot=True, lcplot=True, psfplot=False,
-        msub=False, iset="p", plo=5.0, phi=95.0, ilo=0.0, ihi=1000.0, tkeep=0.0,
-        backend=None, cmap=None, sizes=None, plotall=False, plotfiles=None,
+        self, rfile, ccds, nx, region, implot=True, lcplot=True, psfplot=False,
+        msub=False, iset="p", ilim=None, tkeep=0.0, backend=None, cmap=None,
+        sizes=None, plotall=False, plotfiles=None,
     ):
         self.rfile = rfile
         self.ccds = ccds
         self.implot, self.lcplot, self.psfplot = implot, lcplot, psfplot
         self.plotall = plotall
         self.msub = msub
-        self.iset, self.plo, self.phi, self.ilo, self.ihi = iset, plo, phi, ilo, ihi
+        self.iset, self.ilim, self.region = iset, ilim, region
         self.tkeep = tkeep
         self.tzero = None
-        if plot_lims is None:
-            plot_lims = (None, None, None, None)
-        self.xlo, self.xhi, self.ylo, self.yhi = plot_lims
 
         self.sizes = sizes or {}
         self.plotfiles = plotfiles or {}
@@ -850,13 +851,13 @@ class ReductionPlotter:
         if implot:
             self.imfig = self._open("im", "reduce: images", backend)
             self.impanels = self.imfig.image_panels(
-                ["CCD {:s}".format(cnam) for cnam in ccds], nx, *plot_lims, cmap
+                ["CCD {:s}".format(cnam) for cnam in ccds], nx, region, cmap
             )
 
         if psfplot:
             self.psffig = self._open("psf", "reduce: PSF residuals", backend)
             self.psfpanels = self.psffig.image_panels(
-                ["CCD {:s}".format(cnam) for cnam in ccds], nx, *plot_lims, cmap
+                ["CCD {:s}".format(cnam) for cnam in ccds], nx, region, cmap
             )
 
         if lcplot:
@@ -992,15 +993,14 @@ class ReductionPlotter:
                 continue
 
             if self.msub:
-                # subtract median from each window
+                # subtract median from each window, of a copy, since the PSF
+                # residuals need the frame as it is
+                ccd = ccd.copy()
                 for wind in ccd.values():
                     wind -= wind.median()
 
             panel = self.impanels[nc]
-            vmin, vmax = panel.plot_ccd(
-                ccd, self.iset, self.plo, self.phi, self.ilo, self.ihi,
-                xlo=self.xlo, xhi=self.xhi, ylo=self.ylo, yhi=self.yhi,
-            )
+            vmin, vmax = panel.plot_ccd(ccd, self.iset, self.ilim, self.region)
 
             # accumulate string of image scalings
             if nc:
@@ -1045,11 +1045,7 @@ class ReductionPlotter:
                     data = window.data[iy1:iy2, ix1:ix2]
                     resid = psf_model.make_residual_image(data)
                     data_minus_model[box_wnam].data[iy1:iy2, ix1:ix2] = resid
-                    vmin, vmax = ccd.percentile(
-                        (self.plo, self.phi), self.xlo, self.xhi, self.ylo, self.yhi,
-                        sample=True,
-                    )
-                    panel.show_ccd(data_minus_model, vmin, vmax)
+                    panel.plot_ccd(data_minus_model, self.iset, self.ilim, self.region)
 
                 ccd_aper = self._apertures(results, cnam)
                 if ccd_aper is not None:

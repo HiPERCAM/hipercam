@@ -14,7 +14,7 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 
 from ...cline import Cline, ClineError
-from ..scaling import get_scale_limits
+from ..scaling import intensity_limits
 from .draw import plot_ccd, plot_ccd_defects
 
 if TYPE_CHECKING:
@@ -273,14 +273,14 @@ def plot_frame(
                 'a' for automatic min/max range
                 'd' for direct values (set using `ilim`)
                 'p' for percentiles (set using `ilim`)
-            See :func:`get_scale_limits` for details.
+            See :func:`hipercam.plotting.scaling.intensity_limits`.
 
         ilim : tuple[float, float] | None
             Lower and upper limits for the intensity scaling:
                 If iset='d' these are the lower and upper intensity limits
                 If iset='p' these are the lower and upper percentiles
                 If iset='a' this argument is ignored
-            See :func:`get_scale_limits` for details.
+            None for the defaults: (5, 95) percentiles, or 0 to 1000.
 
         region : tuple[int, int, int, int] | None
             The region to plot, values are (xmin, xmax, ymin, ymax)
@@ -330,7 +330,7 @@ def plot_frame(
                 wind -= wind.median()
 
         # Get scale limits
-        vmin, vmax = get_scale_limits(mccd[cnam], iset, ilim, region)
+        vmin, vmax = intensity_limits(mccd[cnam], iset, ilim, region)
 
         # Plot the ccd
         plot_ccd(

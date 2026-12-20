@@ -49,7 +49,7 @@ class NullImagePanel(ImagePanel):
 
 
 class NullFigure(Figure):
-    def image_panels(self, titles, nx, xlo, xhi, ylo, yhi, cmap=None):
+    def image_panels(self, titles, nx, region, cmap=None):
         return [NullImagePanel() for _ in titles]
 
     def cursor(self, x, y, panel=0):

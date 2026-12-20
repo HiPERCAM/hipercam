@@ -145,8 +145,8 @@ that take plain data, e.g.::
   from hipercam import plotting
 
   fig = plotting.open_figure("example", (8, 6))
-  panels = fig.image_panels(["CCD 1", "CCD 2"], 2, xlo, xhi, ylo, yhi)
-  vmin, vmax = panels[0].plot_ccd(mccd["1"], "p", 5, 99)
+  panels = fig.image_panels(["CCD 1", "CCD 2"], 2, (xlo, xhi, ylo, yhi))
+  vmin, vmax = panels[0].plot_ccd(mccd["1"], "p", (5, 99))
   panels[0].apertures(ccd_aper)
   fig.refresh()
 

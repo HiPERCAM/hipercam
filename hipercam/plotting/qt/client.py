@@ -110,12 +110,12 @@ class QtFigure(Figure):
     def is_open(self):
         return not (self._closed or self._window_closed)
 
-    def image_panels(self, titles, nx, xlo, xhi, ylo, yhi, cmap=None):
+    def image_panels(self, titles, nx, region, cmap=None):
         titles = list(titles)
         nx, ny = grid_shape(len(titles), nx)
         # no table means the server's default greyscale
         table = None if is_default(cmap) else lut(cmap)
-        self._send("image_panels", titles, nx, ny, (xlo, xhi, ylo, yhi), table)
+        self._send("image_panels", titles, nx, ny, tuple(region), table)
         self._image_panels = [QtImagePanel(self, n) for n in range(len(titles))]
         return list(self._image_panels)
 

@@ -27,11 +27,11 @@ def _fig(backend, outdir, name, ext, width, height):
 def scenario_images(backend, outdir, ext="png"):
     mccd = pdat.make_mccd()
     fig = _fig(backend, outdir, "images", ext, 10, 5)
-    p1, p2 = fig.image_panels(["CCD 1", "CCD 2"], 2, 0.5, 512.5, 0.5, 384.5)
-    vmin, vmax = plotting.intensity_limits(mccd["1"], "p", 5.0, 99.5)
+    p1, p2 = fig.image_panels(["CCD 1", "CCD 2"], 2, (0.5, 512.5, 0.5, 384.5))
+    vmin, vmax = plotting.intensity_limits(mccd["1"], "p", (5.0, 99.5))
     p1.show_ccd(mccd["1"], vmin, vmax)
     p1.apertures(pdat.make_ccdaper())
-    vmin, vmax = plotting.intensity_limits(mccd["2"], "p", 5.0, 99.5)
+    vmin, vmax = plotting.intensity_limits(mccd["2"], "p", (5.0, 99.5))
     p2.show_ccd(mccd["2"], vmin, vmax)
     p2.defects(pdat.make_ccddefect())
     fig.close()
@@ -73,7 +73,7 @@ def _reduce(backend, outdir, ext, name, rfile, nframes, ngroup, tkeep, implot):
     mccd = pdat.make_mccd()
     plotter = ReductionPlotter(
         rfile, ccds, 2, (0.5, 512.5, 0.5, 384.5), implot=implot, lcplot=True,
-        psfplot=False, msub=False, iset="p", plo=5.0, phi=99.5, ilo=0.0, ihi=1000.0,
+        psfplot=False, msub=False, iset="p", ilim=(5.0, 99.5),
         tkeep=tkeep, backend=backend, plotfiles=plotfiles,
     )
     for results in pdat.make_results(nframes, ngroup):

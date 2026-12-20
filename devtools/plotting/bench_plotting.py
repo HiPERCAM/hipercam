@@ -60,7 +60,7 @@ def bench_images(mode, plotfile, nccd, nframes=40):
     fig = plotting.open_figure("bench: images", (12, 7.2), plotfile, backend=backend)
     nx = min(nccd, 3)
     panels = fig.image_panels([f"CCD {n + 1}" for n in range(nccd)], nx,
-                              0.5, 2048.5, 0.5, 1024.5)
+                              (0.5, 2048.5, 0.5, 1024.5))
     # one frame to set things up
     for panel, ccd, (vmin, vmax) in zip(panels, ccds, lims):
         panel.show_ccd(ccd, vmin, vmax)

@@ -92,7 +92,7 @@ class PgplotFigure(Figure):
             pg.pgebuf()
             self._buffered = False
 
-    def image_panels(self, titles, nx, xlo, xhi, ylo, yhi, cmap=None):
+    def image_panels(self, titles, nx, region, cmap=None):
         P = Params
         if not is_default(cmap):
             warnings.warn(
@@ -102,7 +102,7 @@ class PgplotFigure(Figure):
         self._select()
         nx, ny = grid_shape(len(titles), nx)
         self._grid = (nx, ny)
-        self._limits = (xlo, xhi, ylo, yhi)
+        self._limits = xlo, xhi, ylo, yhi = region
         pg.pgsubp(nx, ny)
         panels = []
         for n, title in enumerate(titles):

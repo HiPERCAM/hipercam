@@ -784,12 +784,14 @@ def rtplot(args=None):
     # all the inputs have now been obtained. Get on with doing stuff
 
     fitargs = (method, smooth, fhbox, hmin, fwhm_min, read, gain, thresh)
+    region = (xlo, xhi, ylo, yhi)
+    ilim = (plo, phi) if iset == "p" else (ilo, ihi)
 
     def open_images():
         """Opens the image plot, returning the figure and its panels."""
         fig = plotting.open_figure("rtplot: images", (imwidth, imheight))
         return fig, fig.image_panels(
-            ["CCD {:s}".format(cnam) for cnam in ccds], nx, xlo, xhi, ylo, yhi, cmap
+            ["CCD {:s}".format(cnam) for cnam in ccds], nx, region, cmap
         )
 
     imfig, panels = open_images()
@@ -1041,18 +1043,7 @@ def rtplot(args=None):
 
                     # plot the CCD
                     panel = panels[nc]
-                    vmin, vmax = panel.plot_ccd(
-                        ccd,
-                        iset,
-                        plo,
-                        phi,
-                        ilo,
-                        ihi,
-                        xlo=xlo,
-                        xhi=xhi,
-                        ylo=ylo,
-                        yhi=yhi,
-                    )
+                    vmin, vmax = panel.plot_ccd(ccd, iset, ilim, region)
 
                     prims = []
                     if got_windows:
@@ -1101,7 +1092,7 @@ def rtplot(args=None):
                 # targets for profile fits
                 selecting = False
                 targets = select_targets(
-                    imfig, panels, ccds, shown, xlo, xhi, ylo, yhi,
+                    imfig, panels, ccds, shown, region,
                     shbox, fwhm, beta, splot, fitargs,
                 )
                 if not imfig.is_open:
@@ -1188,10 +1179,11 @@ def rtplot(args=None):
 
 
 def select_targets(
-    imfig, panels, ccds, shown, xlo, xhi, ylo, yhi, shbox, fwhm, beta, splot, fitargs
+    imfig, panels, ccds, shown, region, shbox, fwhm, beta, splot, fitargs
 ):
     """Selection of targets for profile fits with the cursor, over any of
-    the CCDs. Each target is fitted on selection and only kept if the fit
+    the CCDs; the cursor starts in the middle of region, (xlo, xhi, ylo,
+    yhi). Each target is fitted on selection and only kept if the fit
     succeeds. Returns the list of targets (Pfit)."""
 
     targets = []
@@ -1202,6 +1194,7 @@ def select_targets(
     print(
         "Please select targets for profile fitting. You can select as many as you like."
     )
+    xlo, xhi, ylo, yhi = region
     pid, x, y = 0, (xlo + xhi) / 2, (ylo + yhi) / 2
     while True:
         print(

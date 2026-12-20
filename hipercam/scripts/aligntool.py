@@ -17,7 +17,7 @@ from trm import cline
 
 import hipercam as hcam
 from hipercam.plotting import mpl
-from hipercam.plotting.scaling import get_scale_limits
+from hipercam.plotting.scaling import intensity_limits
 from hipercam import spooler
 from hipercam.ccd import crop_calib_frame_to
 from hipercam.cline import Cline
@@ -780,12 +780,7 @@ class ImageManager(mpl.AnimationManager):
             new_artists = True
 
             # get scale limits
-            vmin, vmax = get_scale_limits(
-                self.ref_ccd,
-                mode=self.iset,
-                limits=self.ilim,
-                region=self.region,
-            )
+            vmin, vmax = intensity_limits(self.ref_ccd, self.iset, self.ilim, self.region)
 
             # plot the reference CCD
             self.artists['reference'] = mpl.plot_ccd(
@@ -802,12 +797,7 @@ class ImageManager(mpl.AnimationManager):
         # Update CCD artists for the new data frame
         if ccd.is_data():
             # get scale limits
-            vmin, vmax = get_scale_limits(
-                ccd=ccd,
-                mode=self.iset,
-                limits=self.ilim,
-                region=self.region,
-            )
+            vmin, vmax = intensity_limits(ccd, self.iset, self.ilim, self.region)
 
             # plot the CCD
             # plot_ccd will update the existing artists if they exist,
