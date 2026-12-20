@@ -16,6 +16,8 @@ from sklearn.cluster import KMeans
 from trm import cline
 
 import hipercam as hcam
+from hipercam.plotting import mpl
+from hipercam.plotting.scaling import get_scale_limits
 from hipercam import spooler
 from hipercam.ccd import crop_calib_frame_to
 from hipercam.cline import Cline
@@ -652,7 +654,7 @@ def aligntool(args=None):
                 plt.close(fwhmmanager.fig)
 
 
-class ImageManager(hcam.mpl.AnimationManager):
+class ImageManager(mpl.AnimationManager):
     """Class to control the image animation.
 
     Initialising it creates and opens the empty figure.
@@ -715,7 +717,7 @@ class ImageManager(hcam.mpl.AnimationManager):
 
         """
         # create empty figure and axes
-        self.fig, self.axs = hcam.mpl.create_figure(
+        self.fig, self.axs = mpl.create_figure(
             cnams = ['reference', 'data'],
             ncols=1,
             region=region,
@@ -739,7 +741,7 @@ class ImageManager(hcam.mpl.AnimationManager):
         # save window geometry on close
         if memory_args:
             def save_geometry(event):
-                imwidth, imheight, imxpos, imypos = hcam.mpl.store_window(
+                imwidth, imheight, imxpos, imypos = mpl.store_window(
                     self.fig, memory_args[0], memory_args[1],
                 )
                 print(
@@ -756,7 +758,7 @@ class ImageManager(hcam.mpl.AnimationManager):
         """Draw all of the animated artists."""
         # Draw the CCD artists
         for cnam in self.artists:
-            # each CCD has a dictionary of artists (returned by pCcd)
+            # each CCD has a dictionary of artists (returned by plot_ccd)
             for artists in self.artists[cnam].values():
                 for artist in artists:
                     self.fig.draw_artist(artist)
@@ -778,7 +780,7 @@ class ImageManager(hcam.mpl.AnimationManager):
             new_artists = True
 
             # get scale limits
-            vmin, vmax = hcam.mpl.get_scale_limits(
+            vmin, vmax = get_scale_limits(
                 self.ref_ccd,
                 mode=self.iset,
                 limits=self.ilim,
@@ -786,7 +788,7 @@ class ImageManager(hcam.mpl.AnimationManager):
             )
 
             # plot the reference CCD
-            self.artists['reference'] = hcam.mpl.pCcd(
+            self.artists['reference'] = mpl.plot_ccd(
                 ax=self.axs['reference'],
                 ccd=self.ref_ccd,
                 vmin=vmin,
@@ -800,7 +802,7 @@ class ImageManager(hcam.mpl.AnimationManager):
         # Update CCD artists for the new data frame
         if ccd.is_data():
             # get scale limits
-            vmin, vmax = hcam.mpl.get_scale_limits(
+            vmin, vmax = get_scale_limits(
                 ccd=ccd,
                 mode=self.iset,
                 limits=self.ilim,
@@ -808,11 +810,11 @@ class ImageManager(hcam.mpl.AnimationManager):
             )
 
             # plot the CCD
-            # pCcd will update the existing artists if they exist,
+            # plot_ccd will update the existing artists if they exist,
             # otherwise it will create new ones
             if "data" not in self.artists:
                 new_artists = True
-            self.artists['data'] = hcam.mpl.pCcd(
+            self.artists['data'] = mpl.plot_ccd(
                 ax=self.axs['data'],
                 ccd=ccd,
                 vmin=vmin,
@@ -840,7 +842,7 @@ class ImageManager(hcam.mpl.AnimationManager):
         return imgs[0].get_clim()  # for the first window, but should be the same
 
 
-class FwhmManager(hcam.mpl.AnimationManager):
+class FwhmManager(mpl.AnimationManager):
     """Class to start and control the FWHM history animation."""
 
     def __init__(
@@ -882,7 +884,7 @@ class FwhmManager(hcam.mpl.AnimationManager):
         if figsize is not None and figsize[0] > 0 and figsize[1] > 0:
             self.fig.set_size_inches(figsize)
         if position is not None:
-            hcam.mpl.set_window_position(self.fig, position[0], position[1])
+            mpl.set_window_position(self.fig, position[0], position[1])
 
         # initialise the animation manager with the figure
         super().__init__(self.fig)
@@ -932,7 +934,7 @@ class FwhmManager(hcam.mpl.AnimationManager):
         # save window geometry on close
         if memory_args:
             def save_geometry(event):
-                fwwidth, fwheight, fwxpos, fwypos = hcam.mpl.store_window(
+                fwwidth, fwheight, fwxpos, fwypos = mpl.store_window(
                     self.fig, memory_args[0], memory_args[1], prefix="fw",
                 )
                 print(

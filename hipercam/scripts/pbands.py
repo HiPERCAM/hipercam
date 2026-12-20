@@ -9,6 +9,7 @@ from astropy.timeseries import LombScargle
 from trm import cline, utils
 
 import hipercam as hcam
+from hipercam.plotting import mpl
 from hipercam.cline import Cline
 
 
@@ -277,4 +278,4 @@ def pbands(args=None):
         axs[-1, 0].set_xlabel("Time [MJD]")
 
     plt.tight_layout()
-    hcam.mpl.show_or_save(fig, plotfile, dpi=dpi)
+    mpl.show_or_save(fig, plotfile, dpi=dpi)

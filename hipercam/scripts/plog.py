@@ -6,6 +6,7 @@ import numpy as np
 from trm import cline
 
 import hipercam as hcam
+from hipercam.plotting import mpl
 from hipercam.cline import Cline
 
 ##########################################
@@ -225,4 +226,4 @@ def plog(args=None):
 
     ax.set_title(title)
 
-    hcam.mpl.show_or_save(fig, plotfile, dpi=dpi)
+    mpl.show_or_save(fig, plotfile, dpi=dpi)

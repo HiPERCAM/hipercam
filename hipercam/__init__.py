@@ -55,7 +55,6 @@ from .aperture import *
 from .target import *
 from .header import *
 from . import spooler
-from .plotting import mpl
 from . import ucam
 from . import utils
 from . import hcam

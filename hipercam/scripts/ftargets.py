@@ -13,6 +13,8 @@ from scipy import spatial
 from trm import cline
 
 import hipercam as hcam
+from hipercam.plotting import mpl
+from hipercam.plotting.scaling import get_scale_limits
 from hipercam import spooler
 from hipercam.ccd import crop_calib_frame_to
 from hipercam.cline import Cline
@@ -894,7 +896,7 @@ def find_objects(
     return np.concatenate(all_objects), messages
 
 
-class ImageManager(hcam.mpl.AnimationManager):
+class ImageManager(mpl.AnimationManager):
     """Class to control the image animation."""
 
     def __init__(
@@ -956,7 +958,7 @@ class ImageManager(hcam.mpl.AnimationManager):
 
         """
         # create empty figure and axes
-        self.fig, self.axs = hcam.mpl.create_figure(
+        self.fig, self.axs = mpl.create_figure(
             cnams=cnams,
             ncols=ncols,
             region=region,
@@ -984,7 +986,7 @@ class ImageManager(hcam.mpl.AnimationManager):
         # save window geometry on close
         if memory_args:
             def save_geometry(event):
-                imwidth, imheight, imxpos, imypos = hcam.mpl.store_window(
+                imwidth, imheight, imxpos, imypos = mpl.store_window(
                     self.fig, memory_args[0], memory_args[1],
                 )
                 print(
@@ -1001,7 +1003,7 @@ class ImageManager(hcam.mpl.AnimationManager):
         """Draw all of the animated artists."""
         # Draw the CCD artists
         for cnam in self.artists:
-            # each CCD has a dictionary of artists (returned by pCcd)
+            # each CCD has a dictionary of artists (returned by plot_ccd)
             for artists in self.artists[cnam].values():
                 for artist in artists:
                     self.fig.draw_artist(artist)
@@ -1048,7 +1050,7 @@ class ImageManager(hcam.mpl.AnimationManager):
                 continue
 
             # get scale limits
-            vmin, vmax = hcam.mpl.get_scale_limits(
+            vmin, vmax = get_scale_limits(
                 mccd[cnam],
                 mode=self.iset,
                 limits=self.ilim,
@@ -1056,11 +1058,11 @@ class ImageManager(hcam.mpl.AnimationManager):
             )
 
             # plot the CCD
-            # pCcd will update the existing artists if they exist,
+            # plot_ccd will update the existing artists if they exist,
             # otherwise it will create new ones
             if cnam not in self.artists:
                 new_artists = True
-            self.artists[cnam] = hcam.mpl.pCcd(
+            self.artists[cnam] = mpl.plot_ccd(
                 ax=self.axs[cnam],
                 ccd=mccd[cnam],
                 vmin=vmin,

@@ -5,6 +5,8 @@ backend and (if PGPLOT is available) the PGPLOT backend.
 
 import importlib
 import os
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -36,6 +38,23 @@ except Exception:
 
 #: patch target that draws Qt windows in the test's own process
 INPROCESS = "hipercam.plotting.qt.client.INPROCESS"
+
+
+class TestImports(unittest.TestCase):
+    """What importing hipercam.plotting loads."""
+
+    def test_no_qt(self):
+        # importing hipercam.plotting loads no Qt; backends load when used.
+        # (It does load pyplot, through hipercam.scripts, until 'import
+        # hipercam' stops importing every script.)
+        code = (
+            "import sys, hipercam.plotting; "
+            "print(sorted(m for m in sys.modules "
+            "if m.split('.')[0] in ('pyqtgraph', 'PySide6', 'PyQt5', 'PyQt6')))"
+        )
+        out = subprocess.run([sys.executable, "-c", code], capture_output=True,
+                             text=True, check=True).stdout
+        self.assertEqual(out.strip(), "[]")
 
 
 class TestBackendChoice(unittest.TestCase):

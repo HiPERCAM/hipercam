@@ -9,6 +9,7 @@ from astropy.time import Time
 from trm import cline
 
 import hipercam as hcam
+from hipercam.plotting import mpl
 from hipercam import spooler, defect
 from hipercam.ccd import crop_calib_frame_to
 from hipercam.cline import Cline
@@ -357,7 +358,7 @@ def filtid(args=None):
                 if cnam == ccds[-1]:
                     ax.set_xlabel(f'CCD = {ccdref} counts/pixel')
                 print(f'{cnam}-vs-{ccdref} = {mratio:.4f}')
-        hcam.mpl.show_or_save(fig, plotfile, dpi=dpi)
+        mpl.show_or_save(fig, plotfile, dpi=dpi)
 
     else:
         for cnam in ccds:

@@ -7,6 +7,7 @@ import matplotlib.pyplot as plt
 from trm import cline
 
 import hipercam as hcam
+from hipercam.plotting import mpl
 from hipercam.ccd import crop_calib_frame_to
 from hipercam.cline import Cline
 from hipercam import support, spooler
@@ -408,4 +409,4 @@ def combine(args=None):
     if plot:
         ax.set_xlabel("Frame number")
         ax.set_ylabel("Mean counts" if usemean else "Median counts")
-        hcam.mpl.show_or_save(fig, plotfile, dpi=dpi)
+        mpl.show_or_save(fig, plotfile, dpi=dpi)

@@ -5,6 +5,7 @@ import matplotlib.pyplot as plt
 from trm import cline
 
 import hipercam as hcam
+from hipercam.plotting import mpl
 from hipercam.cline import Cline
 
 __all__ = [
@@ -223,7 +224,7 @@ def flagcloud(args=None):
     picker.action_prompt(False)
 
     # finally set up the plot for interactive mode and display
-    hcam.mpl.setup_plot(fig)
+    mpl.setup_plot(fig)
     plt.show()
 
 

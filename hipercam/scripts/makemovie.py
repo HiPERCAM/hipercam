@@ -14,6 +14,7 @@ from trm import cline
 import hipercam as hcam
 from hipercam import defect, fringe, hlog, spooler
 from hipercam.plotting import mpl
+from hipercam.plotting.scaling import get_scale_limits
 from hipercam.ccd import crop_calib_frame_to
 from hipercam.cline import Cline
 from hipercam.instruments import available_instruments
@@ -768,13 +769,13 @@ def makemovie(args=None):
                 # plot images
                 for n, (cnam, ccd, ilo, ihi)  in enumerate(zip(ccds, current_ccds, ilos, ihis)):
                     ax = fig.add_subplot(gs[n // nx, n % nx])
-                    vmin, vmax = mpl.get_scale_limits(
+                    vmin, vmax = get_scale_limits(
                         ccd,
                         iset,
                         (ilo, ihi) if iset == 'd' else (plo, phi),
                         (xlo, xhi,ylo, yhi),
                     )
-                    mpl.pCcd(
+                    mpl.plot_ccd(
                         ax, ccd, vmin, vmax, cmap, f'CCD {cnam}',
                     )
                     ax.set_xlim(xlo,xhi)

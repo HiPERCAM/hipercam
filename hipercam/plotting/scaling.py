@@ -71,6 +71,84 @@ def intensity_limits(
     return (vmin, vmax)
 
 
+def get_scale_limits(ccd, mode, limits, region=None):
+    """Returns the intensity limits for a CCD based on the given mode.
+
+    Arguments::
+        ccd : :class:`CCD`
+            The CCD to compute intensity limits for.
+
+        mode : str
+            How to set the intensity scale for the images:
+                'a' for automatic min/max range
+                'd' for direct values (set using `limits`)
+                'p' for percentiles (set using `limits`)
+
+        limits : tuple[float, float] | None
+            Lower and upper limits for the intensity scaling:
+                If mode='d' these are the lower and upper intensity limits
+                If mode='p' these are the lower and upper percentiles
+                If mode='a' this argument is ignored
+            If None, default values are used:
+                (0.0, 1000.0) if mode='d'
+                (5.0, 95.0) if mode='p'
+
+        region : tuple[int, int, int, int] | None
+            The region to consider for computing intensity limits,
+            values are (xmin, xmax, ymin, ymax).
+            Only used if mode is 'p'. If None, the entire CCD is considered.
+
+    Returns::
+        vmin, vmax : tuple[float, float]
+            The computed minimum and maximum intensity limits.
+    """
+    if mode not in ("a", "p", "d"):
+        raise ValueError(f"Invalid mode '{mode}'. Must be 'a', 'p', or 'd'.")
+    if limits is None:
+        if mode == "p":
+            limits = (5.0, 95.0)
+        elif mode == "d":
+            limits = (0.0, 1000.0)
+        else:  # mode == "a"
+            limits = (None, None)
+
+    if mode == "a":
+        # Set intensities from min/max range
+        vmin, vmax = ccd.min(), ccd.max()
+
+    elif mode == "d":
+        # Set intensities from direct values
+        if limits[0] > limits[1]:
+            raise ValueError("Lower limit must be less than or equal to upper limit.")
+        vmin, vmax = limits[0], limits[1]
+
+    elif mode == "p":
+        # Set intensities from percentiles for the given region
+        if limits[0] > limits[1]:
+            raise ValueError("Lower limit must be less than or equal to upper limit.")
+        if limits[0] < 0.0 or limits[1] > 100.0:
+            raise ValueError("Percentile limits must be in the range [0, 100].")
+        if region is not None:
+            xlo, xhi, ylo, yhi = region
+        else:
+            xlo, xhi, ylo, yhi = None, None, None, None
+        if xlo is not None and xhi is not None:
+            pxlo = min(xlo, xhi)
+            pxhi = max(xlo, xhi)
+        else:
+            pxlo, pxhi = None, None
+        if ylo is not None and yhi is not None:
+            pylo = min(ylo, yhi)
+            pyhi = max(ylo, yhi)
+        else:
+            pylo, pyhi = None, None
+        vmin, vmax = ccd.percentile(
+            (limits[0], limits[1]), pxlo, pxhi, pylo, pyhi, sample=True
+        )
+
+    return vmin, vmax
+
+
 class WindowImage(NamedTuple):
     label: str
     # 2D array, [ny, nx], row 0 at the bottom: float32 intensities, or
