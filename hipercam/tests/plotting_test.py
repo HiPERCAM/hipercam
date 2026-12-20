@@ -367,6 +367,25 @@ class TestReductionPlotter(unittest.TestCase):
             sorted(opened), [("reduce: images", (10, 5)), ("reduce: light curves", (8, 6))]
         )
 
+    def test_closed_windows(self):
+        # closed windows are no longer drawn in; a closed image window stops
+        # reduce
+        from hipercam.plotting.backends.null import NullFigure
+        from hipercam.scripts.reduce import ReductionPlotter
+
+        plotter = ReductionPlotter(
+            pdat.make_rfile(), ["1", "2"], 2, (0.5, 512.5, 0.5, 384.5), backend="null"
+        )
+        self.assertFalse(plotter.images_closed)
+        with mock.patch.object(NullFigure, "is_open", new_callable=mock.PropertyMock,
+                               return_value=False), \
+             mock.patch.object(plotter, "_plot_images") as images, \
+             mock.patch.object(plotter, "_plot_lightcurves") as lightcurves:
+            self.assertTrue(plotter.images_closed)
+            plotter.update([], None)
+        images.assert_not_called()
+        lightcurves.assert_not_called()
+
     def test_plotall(self):
         # blank frames (nskip > 0) are only shown with plotall, and never
         # with apertures
@@ -486,6 +505,20 @@ class TestScripts(unittest.TestCase):
         md["1"] = pdat.make_ccddefect()
         md.write("syn.dft")
         rtplot(["rtplot", "defect=syn", "profit=no"] + RTPLOT_ARGS)
+
+    def test_rtplot_stops_when_closed(self):
+        # closing the image window stops rtplot after the frame on display
+        from hipercam.plotting.backends.null import NullFigure
+        from hipercam.scripts.rtplot import rtplot
+
+        write_frames()
+        with mock.patch.object(NullFigure, "is_open", new_callable=mock.PropertyMock,
+                               side_effect=[True, False]) as is_open, \
+             mock.patch("builtins.print") as printed:
+            rtplot(["rtplot", "defect=none", "profit=no"] + RTPLOT_ARGS)
+        out = "\n".join(" ".join(map(str, c.args)) for c in printed.call_args_list)
+        self.assertIn("rtplot stopped: image window closed", out)
+        self.assertEqual(is_open.call_count, 2)
 
     def test_nrtplot_alias(self):
         # nrtplot runs rtplot, dropping the parameters rtplot does not have
@@ -905,6 +938,91 @@ class TestQtBackend(unittest.TestCase):
         self.assertEqual(fig.events(), [])
         fig.close()
 
+    def test_mouse_buttons(self):
+        # mouse buttons end a cursor as 'left', 'middle' or 'right'
+        from pyqtgraph.Qt import QtCore
+
+        Qt = QtCore.Qt
+
+        class Click:
+            def __init__(self, pos, button):
+                self.pos, self.btn = pos, button
+
+            def scenePos(self):
+                return self.pos
+
+            def button(self):
+                return self.btn
+
+            def double(self):
+                return False
+
+            def accept(self):
+                pass
+
+        with mock.patch(INPROCESS, True):
+            fig = plotting.open_figure("test 4", backend="pyqtgraph")
+        (panel,) = fig.image_panels(["1"], 1, 0.5, 512.5, 0.5, 384.5)
+        panel.plot_ccd(pdat.make_ccd(), "p", 5, 99)
+        fig.transport.sync()
+        win = fig.transport.dispatcher.windows["test 4"]
+        vb = win.image_panels[0].plot.getViewBox()
+        target = vb.mapViewToScene(QtCore.QPointF(200.0, 100.0))
+        for button, name in ((Qt.MouseButton.LeftButton, "left"),
+                             (Qt.MouseButton.MiddleButton, "middle"),
+                             (Qt.MouseButton.RightButton, "right")):
+            QtCore.QTimer.singleShot(
+                50, lambda b=button: win._mouse_clicked(Click(target, b))
+            )
+            self.assertEqual(fig.cursor(10.0, 10.0, 0)[3], name)
+        fig.close()
+
+    def test_window_closed(self):
+        # closing a window tells its figure, which then reports it closed;
+        # a cursor in it ends at once with 'q'
+        with mock.patch(INPROCESS, True):
+            fig = plotting.open_figure("test 4", backend="pyqtgraph")
+        (panel,) = fig.image_panels(["1"], 1, 0.5, 512.5, 0.5, 384.5)
+        fig.transport.sync()
+        self.assertTrue(fig.is_open)
+        fig.transport.dispatcher.windows["test 4"].close()
+        self.assertFalse(fig.is_open)
+        self.assertEqual(fig.cursor(1.0, 2.0, 0), (0, 1.0, 2.0, "q"))
+        fig.close()
+        # the next figure with that title gets a new, open window
+        with mock.patch(INPROCESS, True):
+            fig = plotting.open_figure("test 4", backend="pyqtgraph")
+        fig.image_panels(["1"], 1, 0.5, 512.5, 0.5, 384.5)
+        fig.transport.sync()
+        self.assertTrue(fig.is_open)
+        fig.close()
+
+    def test_notices_reach_figures(self):
+        # the socket transport's reader passes the server's unprompted
+        # messages to the figure they are for, and replies to the caller
+        import pickle
+        import queue
+
+        from hipercam.plotting.qt.client import SocketTransport
+
+        messages = [("view", "t1", 0, 2.0, 3.0), ("closed", "t1"), ("closed", "t2"),
+                    ("sync",)]
+
+        class Conn:
+            def recv_bytes(self):
+                if not messages:
+                    raise EOFError
+                return pickle.dumps(messages.pop(0))
+
+        got = []
+        transport = SocketTransport.__new__(SocketTransport)
+        transport.conn, transport.alive = Conn(), False
+        transport._replies, transport._listeners = queue.Queue(), {}
+        transport.add_listener("t1", lambda *args: got.append(args))
+        transport._read_loop()
+        self.assertEqual(got, [("view", 0, 2.0, 3.0), ("closed",)])
+        self.assertEqual(transport._replies.get_nowait(), ("sync",))
+
     def test_colour_map(self):
         from hipercam.plotting import cmaps
         from hipercam.plotting.qt.fastitems import FastImageItem
@@ -987,6 +1105,38 @@ class TestQtBackend(unittest.TestCase):
                    + RTPLOT_ARGS)
         out = "\n".join(" ".join(map(str, c.args)) for c in printed.call_args_list)
         self.assertIn("From target 1 to 2", out)
+
+    def test_rtplot_closed_while_selecting(self):
+        # closing the image window while selecting targets finishes the
+        # selection, as 'q' does: rtplot carries on in a new window
+        from hipercam.plotting.qt import client
+        from hipercam.scripts.rtplot import rtplot
+
+        write_frames(3)
+        clicks = iter([(0, 81.0, 61.0, "a"), None])
+
+        def cursor(fig, x, y, panel=0):
+            click = next(clicks)
+            if click is None:
+                fig.transport.dispatcher.windows["rtplot: images"].close()
+                return (panel, x, y, "q")
+            return click
+
+        env = {"HIPERCAM_ENV": self.tmp.name}
+        with mock.patch.dict(os.environ, env), mock.patch(INPROCESS, True), \
+             mock.patch.object(client.QtFigure, "cursor", cursor), \
+             mock.patch("builtins.print") as printed:
+            rtplot(["rtplot", "defect=none", "profit=yes", "fwhm=5"] + RTPLOT_ARGS)
+        out = "\n".join(" ".join(map(str, c.args)) for c in printed.call_args_list)
+        self.assertIn("Target 1 selected", out)
+        self.assertIn("target selection finished", out)
+        self.assertIn("1 targets selected", out)
+        self.assertEqual(out.count("targ 1:"), 3)  # fitted in every frame
+        self.assertNotIn("stopped", out)
+        self.assertEqual(out.count("ccd 1:"), 3)  # every frame shown
+        win = client._inprocess[False].dispatcher.windows["rtplot: images"]
+        self.assertFalse(win.closed)
+        self.assertEqual(len(win.image_panels), 2)
 
     def test_limits_keep_zoom(self):
         # setting X limits or panning keeps the user's zoom in Y and X

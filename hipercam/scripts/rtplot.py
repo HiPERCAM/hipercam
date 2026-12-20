@@ -277,7 +277,9 @@ def rtplot(args=None):
            carry out profile fits or not. If you say yes, then once all
            CCDs have been plotted, you will have the option to pick objects
            with a cursor in any of them: any key (or mouse click) over a
-           target to select it, 'q' to finish. Each target is fitted on
+           target to select it, 'q' to finish. Closing the image window
+           finishes the selection too, and the window is then reopened.
+           Each target is fitted on
            selection and dropped if the fit fails. The program will then
            attempt to track the targets from frame to frame, and fit their
            profiles. You may need to adjust 'first' to see anything. The
@@ -783,17 +785,21 @@ def rtplot(args=None):
 
     fitargs = (method, smooth, fhbox, hmin, fwhm_min, read, gain, thresh)
 
-    # open the image plot
-    imfig = plotting.open_figure("rtplot: images", (imwidth, imheight))
-    panels = imfig.image_panels(
-        ["CCD {:s}".format(cnam) for cnam in ccds], nx, xlo, xhi, ylo, yhi, cmap
-    )
+    def open_images():
+        """Opens the image plot, returning the figure and its panels."""
+        fig = plotting.open_figure("rtplot: images", (imwidth, imheight))
+        return fig, fig.image_panels(
+            ["CCD {:s}".format(cnam) for cnam in ccds], nx, xlo, xhi, ylo, yhi, cmap
+        )
+
+    imfig, panels = open_images()
     if imfig.live_events:
         print("(space bar over a target for a one-off profile fit)\n")
 
     # initialisations
     total_time = 0  # time waiting for new frame
     shown = {}  # CCDs on display, by name
+    drawn = {}  # how they were drawn, (vmin, vmax, overlays), by name
     gotdata = set()  # CCDs which have been displayed with genuine data
     selecting = profit  # waiting to select targets for profile fits
     targets = []  # the targets for profile fits (Pfit)
@@ -840,6 +846,12 @@ def rtplot(args=None):
         # 'spool' is an iterable source of MCCDs
         nframe = 0
         for mccd in spool:
+
+            if not imfig.is_open:
+                # the user has closed the image window (perhaps while we
+                # were waiting for a frame)
+                print("rtplot stopped: image window closed")
+                break
 
             if server_or_local:
                 # Handle the waiting game ...
@@ -1064,6 +1076,7 @@ def rtplot(args=None):
                     panel.draw(prims)
 
                     shown[cnam] = ccd
+                    drawn[cnam] = (vmin, vmax, prims)
                     if ccd.is_data():
                         current[cnam] = ccd
                         gotdata.add(cnam)
@@ -1091,6 +1104,17 @@ def rtplot(args=None):
                     imfig, panels, ccds, shown, xlo, xhi, ylo, yhi,
                     shbox, fwhm, beta, splot, fitargs,
                 )
+                if not imfig.is_open:
+                    # closing the window ended the selection: carry on in a
+                    # new window showing the same frame
+                    imfig.close()
+                    imfig, panels = open_images()
+                    for panel, cnam in zip(panels, ccds):
+                        if cnam in drawn:
+                            vmin, vmax, prims = drawn[cnam]
+                            panel.show_ccd(shown[cnam], vmin, vmax)
+                            panel.draw(prims)
+                    imfig.refresh()
                 if targets:
                     plots = ProfitPlots(
                         targets, nfrm, pfwidth, pfheight, fwnmax, fwymax,
@@ -1142,6 +1166,10 @@ def rtplot(args=None):
                         " (anti-clockwise from horizontal)"
                     )
 
+            if not imfig.is_open:
+                print("rtplot stopped: image window closed")
+                break
+
             if pause > 0.0:
                 # pause between frames
                 imfig.idle(pause)
@@ -1176,8 +1204,15 @@ def select_targets(
     )
     pid, x, y = 0, (xlo + xhi) / 2, (ylo + yhi) / 2
     while True:
-        print("Place cursor on fit target. Any key to register, 'q' to quit")
+        print(
+            "Place cursor on fit target. Any key or click to register, 'q' (or"
+            " closing the window) when done"
+        )
         pid, x, y, reply = imfig.cursor(x, y, pid)
+        if not imfig.is_open:
+            # closing the window finishes the selection, as 'q' does
+            print("Image window closed: target selection finished")
+            break
         if reply in ("q", "Q"):
             break
 
@@ -1258,7 +1293,14 @@ class ProfitPlots:
 
     def update(self, fits, nfrm):
         """Plots the fits for frame number nfrm: one per target, either
-        (target, results of Pfit.fit) or None if the fit failed."""
+        (target, results of Pfit.fit) or None if the fit failed. Windows
+        the user has closed are no longer updated."""
+        if self.pffig.is_open:
+            self._update_fits(fits)
+        if self.fwfig is not None and self.fwfig.is_open:
+            self._update_fwhms(fits, nfrm)
+
+    def _update_fits(self, fits):
         for fplot, fit in zip(self.fplots, fits):
             if fit is not None:
                 fpar, (R, data, ok, vmin, vmax, r, f) = fit
@@ -1274,37 +1316,37 @@ class ProfitPlots:
                 fplot.draw(prims)
         self.pffig.refresh()
 
-        if self.fwfig is not None:
-            for n, (series, fit) in enumerate(zip(self.series, fits)):
-                if fit is not None:
-                    fwhm = fit[0].fwhm
-                    series.append([nfrm], [fwhm], [0.0], Symbol.FILLED_CIRCLE)
-                    self.last[n] = (nfrm, fwhm)
-                    if fwhm > 0.95 * self.ymax:
-                        # extend the plot upwards to show the FWHM
-                        self.ymax = 1.25 * fwhm
-                        self.fwplot.set_limits(y1=0.0, y2=self.ymax)
+    def _update_fwhms(self, fits, nfrm):
+        for n, (series, fit) in enumerate(zip(self.series, fits)):
+            if fit is not None:
+                fwhm = fit[0].fwhm
+                series.append([nfrm], [fwhm], [0.0], Symbol.FILLED_CIRCLE)
+                self.last[n] = (nfrm, fwhm)
+                if fwhm > 0.95 * self.ymax:
+                    # extend the plot upwards to show the FWHM
+                    self.ymax = 1.25 * fwhm
+                    self.fwplot.set_limits(y1=0.0, y2=self.ymax)
 
-            if nfrm > self.x2 - 1:
-                # scroll the plot along (keeping any zoom), forgetting
-                # points that have scrolled out of view
-                shift = nfrm - self.x2 + 1
-                self.x2 += shift
-                self.fwplot.pan(shift)
-                for series in self.series:
-                    series.trim(self.x2 - self.fwnmax - 2)
+        if nfrm > self.x2 - 1:
+            # scroll the plot along (keeping any zoom), forgetting
+            # points that have scrolled out of view
+            shift = nfrm - self.x2 + 1
+            self.x2 += shift
+            self.fwplot.pan(shift)
+            for series in self.series:
+                series.trim(self.x2 - self.fwnmax - 2)
 
-            # label the latest point of each target with its number
-            self.fwplot.clear_overlays()
-            self.fwplot.draw(
-                [
-                    Text(x, y, f" {fpar.ntarg}", col, 1.0, 0.0, 0.0, 2)
-                    for fpar, col, last in zip(self.targets, self.colours, self.last)
-                    if last is not None
-                    for x, y in (last,)
-                ]
-            )
-            self.fwfig.refresh()
+        # label the latest point of each target with its number
+        self.fwplot.clear_overlays()
+        self.fwplot.draw(
+            [
+                Text(x, y, f" {fpar.ntarg}", col, 1.0, 0.0, 0.0, 2)
+                for fpar, col, last in zip(self.targets, self.colours, self.last)
+                if last is not None
+                for x, y in (last,)
+            ]
+        )
+        self.fwfig.refresh()
 
     def close(self):
         self.pffig.close()

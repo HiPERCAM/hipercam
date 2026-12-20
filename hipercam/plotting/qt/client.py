@@ -42,7 +42,9 @@ from ..cmaps import is_default, lut
 from ..layout import grid_shape
 from ..scaling import CcdImage, WindowImage, ccd_levels
 from .app import exec_loop
-from .protocol import PROTOCOL_VERSION, Outbox, recv_msg, send_msg, tune_connection
+from .protocol import (
+    NOTICES, PROTOCOL_VERSION, Outbox, recv_msg, send_msg, tune_connection,
+)
 
 #: file types that the pyqtgraph backend can write
 FILE_TYPES = ("png", "svg")
@@ -73,16 +75,18 @@ class QtFigure(Figure):
         # series ids, unique within the device
         self._sids = itertools.count()
         self._closed = False
+        # set when the user closes the window
+        self._window_closed = False
         self._image_panels = []
         self._finished = False
         if hardcopy is not None:
             # make sure the file is written even if close() is not called
             atexit.register(self.close)
         else:
-            # hear about the scale of image panels (see QtImagePanel), and
-            # leave full-resolution images behind when the program ends, as
-            # the windows outlive it
-            transport.add_view_listener(self.token, self._on_view)
+            # hear about the scale of image panels (see QtImagePanel) and the
+            # window being closed, and leave full-resolution images behind
+            # when the program ends, as the windows outlive it
+            transport.add_listener(self.token, self._on_notice)
             atexit.register(self._full_resolution)
         self._send(
             "open", name, title, width, height, not self.interactive, default_size
@@ -102,6 +106,10 @@ class QtFigure(Figure):
     def live_events(self):
         return self.interactive
 
+    @property
+    def is_open(self):
+        return not (self._closed or self._window_closed)
+
     def image_panels(self, titles, nx, xlo, xhi, ylo, yhi, cmap=None):
         titles = list(titles)
         nx, ny = grid_shape(len(titles), nx)
@@ -111,12 +119,17 @@ class QtFigure(Figure):
         self._image_panels = [QtImagePanel(self, n) for n in range(len(titles))]
         return list(self._image_panels)
 
-    def _on_view(self, pid, ux, uy):
-        """Called (from the transport's reader thread) with the scale of an
-        image panel."""
-        panels = self._image_panels
-        if 0 <= pid < len(panels):
-            panels[pid].set_scale(ux, uy)
+    def _on_notice(self, op, *args):
+        """Called (from the transport's reader thread) with the messages the
+        server sends unprompted: the scale of an image panel, or the window
+        having been closed (see protocol.py)."""
+        if op == "view":
+            pid, ux, uy = args
+            panels = self._image_panels
+            if 0 <= pid < len(panels):
+                panels[pid].set_scale(ux, uy)
+        elif op == "closed":
+            self._window_closed = True
 
     def _full_resolution(self):
         """Sends the last image of each panel at full resolution if it was
@@ -125,7 +138,7 @@ class QtFigure(Figure):
         if self._finished:
             return
         self._finished = True
-        self.transport.remove_view_listener(self.token)
+        self.transport.remove_listener(self.token)
         for panel in self._image_panels:
             panel.set_scale(None, None)
 
@@ -332,17 +345,27 @@ class InProcessTransport:
         # hardcopy needs no display, unless windows will be shown too
         self.app = get_app(offscreen=hidden and not INPROCESS)
         self.dispatcher = Dispatcher(hidden=hidden)
+        self._listeners = {}
 
     def send(self, msg):
-        self.dispatcher.handle(msg, lambda reply: None)
+        self.dispatcher.handle(msg, self._notice)
 
-    # images need no sampling to be drawn in-process, so the dispatcher
-    # sends no image panel scales (it has nowhere to send them)
-    def add_view_listener(self, token, callback):
-        pass
+    def _notice(self, msg):
+        """Passes on the dispatcher's unprompted messages: only 'closed', as
+        images need no sampling to be drawn in-process (so 'view' is
+        ignored)."""
+        if msg[0] == "closed":
+            callback = self._listeners.get(msg[1])
+            if callback is not None:
+                callback(msg[0], *msg[2:])
 
-    def remove_view_listener(self, token):
-        pass
+    def add_listener(self, token, callback):
+        """Calls ``callback(op, *args)`` for the unprompted messages the
+        dispatcher sends to figure 'token'."""
+        self._listeners[token] = callback
+
+    def remove_listener(self, token):
+        self._listeners.pop(token, None)
 
     def call(self, msg):
         from pyqtgraph.Qt import QtCore
@@ -533,10 +556,10 @@ class SocketTransport:
         self._warned = False
         self.outbox = Outbox()
         self._call_lock = threading.Lock()
-        # replies to calls, and the callbacks for image panel scales by
-        # device token, both fed by the reader thread
+        # replies to calls, and the callbacks for unprompted messages by
+        # figure token, both fed by the reader thread
         self._replies = queue.Queue()
-        self._view_listeners = {}
+        self._listeners = {}
 
         key = read_or_make_key(keyfile)
         conn = None
@@ -625,7 +648,8 @@ class SocketTransport:
 
     def _read_loop(self):
         """Reads messages from the server (in the background thread): replies
-        go to the waiting call, image panel scales to their device."""
+        go to the waiting call, unprompted messages (image panel scales, a
+        window closed) to their figure."""
         while True:
             try:
                 msg = recv_msg(self.conn)
@@ -635,24 +659,23 @@ class SocketTransport:
                 # wake up any call waiting for a reply
                 self._replies.put(None)
                 return
-            if msg[0] == "view":
-                token, pid, ux, uy = msg[1:]
-                callback = self._view_listeners.get(token)
+            if msg[0] in NOTICES:
+                callback = self._listeners.get(msg[1])
                 if callback is not None:
                     try:
-                        callback(pid, ux, uy)
+                        callback(msg[0], *msg[2:])
                     except Exception as err:  # never kill the reader
-                        warnings.warn(f"error handling a plot panel scale: {err!r}")
+                        warnings.warn(f"error handling a plot server notice: {err!r}")
             else:
                 self._replies.put(msg)
 
-    def add_view_listener(self, token, callback):
-        """Calls callback(pid, ux, uy), from the reader thread, whenever the
-        server reports the scale of an image panel of device 'token'."""
-        self._view_listeners[token] = callback
+    def add_listener(self, token, callback):
+        """Calls ``callback(op, *args)``, from the reader thread, for the
+        unprompted messages the server sends to figure 'token'."""
+        self._listeners[token] = callback
 
-    def remove_view_listener(self, token):
-        self._view_listeners.pop(token, None)
+    def remove_listener(self, token):
+        self._listeners.pop(token, None)
 
     def send(self, msg):
         if self.alive:

@@ -29,6 +29,9 @@ from ..primitives import Polyline, Circle, Arrow, Markers, Text
 from ..scaling import ccd_image
 from ..style import _CIS as CIS, Params, rgb
 
+#: pgcurs reports mouse buttons as these keys
+BUTTONS = {"A": "left", "D": "middle", "X": "right"}
+
 #: PGPLOT device types for the file types it can write
 FILE_DEVICES = {"png": "png", "ps": "cps"}
 
@@ -286,7 +289,9 @@ class PgplotImagePanel(ImagePanel):
         fig._dev.select()
         pg.pgpanl(self.ix, self.iy)
         x, y, key = pg.pgcurs(x, y)
-        return (x, y, key)
+        # PGPLOT cannot tell a button from its key (typing 'A' counts as the
+        # left button)
+        return (x, y, BUTTONS.get(key, key))
 
 
 class PgplotXYPanel(XYPanel):

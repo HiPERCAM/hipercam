@@ -887,6 +887,9 @@ class PlotWindow(pg.GraphicsView):
     def closeEvent(self, event):
         self.closed = True
         self.finish_cursor("q")
+        # tell the program drawing here that the user has closed the window
+        if self.notify is not None and self.owner is not None:
+            self.notify(("closed", self.owner))
         event.accept()
 
     def keyPressEvent(self, event):
@@ -917,12 +920,11 @@ class PlotWindow(pg.GraphicsView):
         pos = event.scenePos()
         if self.panel_at(pos, self.active_cursor["pids"]) is not None:
             self._track(pos)
-            # mouse buttons stand for keys, as in PGPLOT's pgcurs
             button = event.button()
             key = (
-                "A" if button == Qt.MouseButton.LeftButton
-                else "D" if button == Qt.MouseButton.MiddleButton
-                else "X"
+                "left" if button == Qt.MouseButton.LeftButton
+                else "middle" if button == Qt.MouseButton.MiddleButton
+                else "right"
             )
             event.accept()
             self.finish_cursor(key)

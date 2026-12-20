@@ -36,12 +36,14 @@ Client -> server (no reply unless noted)::
 Server -> client, unprompted (not a reply)::
 
   ("view", token, pid, ux, uy)
+  ("closed", token)
 
 'view' gives the scale of an image panel, in data units per device pixel
 in x and y, when it is first shown and whenever zooming or resizing
 changes it. The client uses it to send images sampled at about the
 resolution of the screen (every n-th pixel, as the server would draw them
-anyway), so that large images cost less to send. 'resample' replaces the
+anyway), so that large images cost less to send. 'closed' tells a figure that
+the user has closed its window, so that the program can stop. 'resample' replaces the
 image shown in a panel by the same image sampled differently (after the
 scale has changed, or at full resolution when the program finishes),
 leaving overlays and intensity limits as they are.
@@ -59,9 +61,13 @@ import threading
 import time
 
 #: bump whenever the messages change incompatibly
-PROTOCOL_VERSION = 5
+PROTOCOL_VERSION = 6
 
 COALESCED = ("frame", "resample", "xy_draw", "limits")
+
+#: messages the server sends unprompted, each to the figure whose token
+#: follows the message's name
+NOTICES = ("view", "closed")
 
 
 #: socket buffer size. The small default buffers of Unix sockets (8 kB on

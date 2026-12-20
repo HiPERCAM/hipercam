@@ -62,8 +62,10 @@ Dragging with Shift held zooms to the rectangle drawn, and a double-click
 restores the plot's original limits.
 Commands can also react to keys pressed over images while they run (e.g.
 the space bar in |rtplot| for a one-off profile fit).
-Right-click gives a menu which includes exporting the plot to a file. Closing a window just hides it until a
-command plots to it again. The server exits by itself once no command is
+Right-click gives a menu which includes exporting the plot to a file. Closing a window
+just hides it until a command plots to it again. Closing the image window of
+|reduce| or |rtplot| while it runs stops the command; closing their other windows
+just stops those plots. The server exits by itself once no command is
 using it and all its windows have been closed. To stop it at once::
 
   python -m hipercam.plotting.qt.server --stop
@@ -150,8 +152,11 @@ that take plain data, e.g.::
 ``image_panels`` takes an optional ``cmap``, the name of a matplotlib colour
 map (default greyscale, white for low values). ``fig.cursor(x, y)`` waits for
 a key press or click over any of the image panels and returns the panel
-number, position and key; ``fig.events()`` returns, without waiting, the keys
-pressed over image panels since it was last called. ``XYPanel.set_limits``
+number, position and key (``"left"``, ``"middle"`` or ``"right"`` for a mouse
+button, ``"q"`` if the window is closed); ``fig.events()`` returns, without
+waiting, the keys pressed over image panels since it was last called.
+``fig.is_open`` turns False once the user has closed the window (PGPLOT
+cannot tell, so stays True). ``XYPanel.set_limits``
 resets only the axes it is given, and ``XYPanel.pan(dx)`` scrolls the X
 range, so neither undoes zooming by the user in the other axis.
 ``open_figure`` takes the window's title, which identifies it, and optionally

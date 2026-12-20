@@ -563,6 +563,13 @@ def reduce(args=None):
         with spooler.data_source(source, resource, first, full=False) as spool:
             # 'spool' is an iterable source of MCCDs
             for nf, mccd in enumerate(spool):
+                if plotter.images_closed:
+                    # the user has closed the image window (perhaps while
+                    # waiting for a frame); remaining frames of a group are
+                    # processed after the loop
+                    print("reduce stopped: image window closed")
+                    break
+
                 if server_or_local:
                     # Handle the waiting game ...
                     give_up, try_again, total_time = spooler.hang_about(
@@ -936,12 +943,19 @@ class ReductionPlotter:
               current debiassed, flat-fielded frame (needed for image plots).
               In the case of frame groups, this will be the last one added.
         """
-        if self.implot:
+        # windows the user has closed are no longer updated
+        if self.implot and self.imfig.is_open:
             self._plot_images(results, pccd)
-        if self.psfplot:
+        if self.psfplot and self.psffig.is_open:
             self._plot_psf(results, pccd)
-        if self.lcplot:
+        if self.lcplot and self.lcfig.is_open:
             self._plot_lightcurves(results)
+
+    @property
+    def images_closed(self):
+        """True once the user has closed the image window, which stops
+        reduce, as closing the other windows does not."""
+        return self.implot and not self.imfig.is_open
 
     def refresh(self):
         """Refreshes all plots (keeps windows responsive while waiting)."""

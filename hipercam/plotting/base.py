@@ -60,6 +60,12 @@ class Figure(ABC):
     #: is running
     live_events = False
 
+    @property
+    def is_open(self):
+        """False once the user has closed the window, so that a program can
+        stop (or stop drawing in it). Backends that cannot tell report True."""
+        return True
+
     @abstractmethod
     def image_panels(self, titles, nx, xlo, xhi, ylo, yhi, cmap=None):
         """Divides the figure into a grid nx panels across, one per title,
@@ -138,8 +144,8 @@ class ImagePanel(ABC):
     def cursor(self, x, y):
         """Waits for the user to press a key or click with the cursor over
         this panel. (x, y) is the initial cursor position. Returns (x, y, key)
-        where key is the character typed, or 'A', 'D' or 'X' for the left,
-        middle and right mouse buttons, as PGPLOT's pgcurs does."""
+        where key is the character typed, or 'left', 'middle' or 'right' for
+        a mouse button. If the window is closed, key is 'q'."""
 
     def plot_ccd(
         self, ccd, iset="p", plo=5.0, phi=95.0, ilo=0.0, ihi=1000.0,
