@@ -88,7 +88,7 @@ def aperture(aper, label="", ccdaper=None):
     if label != "":
         prims.append(
             Text(aper.x - aper.rsky2, aper.y - aper.rsky2, label, P["aper.label.col"],
-                 P["aper.label.ch"], 0.0, 1.0, lw)
+                 P["aper.label.fs"], 0.0, 1.0, True)
         )
 
     return prims
@@ -112,8 +112,8 @@ def defect(dfct):
     if isinstance(dfct, _defect.Point):
         if not (moderate or severe):
             return []
-        ch = P["defect.point.moderate.ch"] if moderate else P["defect.point.severe.ch"]
-        return [Markers(np.array([dfct.x]), np.array([dfct.y]), Symbol.FILLED_CIRCLE, ch, col)]
+        ms = P["defect.point.moderate.ms"] if moderate else P["defect.point.severe.ms"]
+        return [Markers(np.array([dfct.x]), np.array([dfct.y]), Symbol.FILLED_CIRCLE, ms, col)]
 
     elif isinstance(dfct, _defect.Line):
         if not (moderate or severe):
@@ -124,8 +124,8 @@ def defect(dfct):
         ]
 
     elif isinstance(dfct, _defect.Hot):
-        ch = P["defect.hot.moderate.ch"] if moderate else P["defect.hot.severe.ch"]
-        return [Text(dfct.x, dfct.y, f"{int(round(dfct.rate))}", col, ch, 0.0, 0.5)]
+        fs = P["defect.hot.moderate.fs"] if moderate else P["defect.hot.severe.fs"]
+        return [Text(dfct.x, dfct.y, f"{int(round(dfct.rate))}", col, fs, 0.0, 0.5)]
 
     else:
         raise HipercamError("Did not recognise Defect")
@@ -139,12 +139,12 @@ def ccd_defects(ccd_dfct):
     for dfct in ccd_dfct.values():
         for prim in defect(dfct):
             if isinstance(prim, Markers):
-                key = (prim.symbol, prim.ch, prim.col)
+                key = (prim.symbol, prim.ms, prim.col)
                 points.setdefault(key, ([], []))
                 points[key][0].append(prim.x[0])
                 points[key][1].append(prim.y[0])
             else:
                 prims.append(prim)
-    for (symbol, ch, col), (xs, ys) in points.items():
-        prims.append(Markers(np.array(xs), np.array(ys), symbol, ch, col))
+    for (symbol, ms, col), (xs, ys) in points.items():
+        prims.append(Markers(np.array(xs), np.array(ys), symbol, ms, col))
     return prims

@@ -14,7 +14,7 @@ from hipercam.cline import Cline
 from hipercam import spooler, defect, fringe, plotting
 from hipercam.plotting import PanelSpec, cmaps, overlays
 from hipercam.plotting.primitives import Circle, Markers, Polyline, Text, rect
-from hipercam.plotting.style import LineStyle, Symbol
+from hipercam.plotting.style import LineStyle, Params, Symbol
 from hipercam.instruments import available_instruments
 from hipercam.fitting import Pfit
 
@@ -841,7 +841,7 @@ def rtplot(args=None):
             panel.draw(
                 [
                     Circle(pfit.x, pfit.y, pfit.fwhm, ONTHEFLY_COL),
-                    Markers([pfit.x], [pfit.y], Symbol.CROSS, 1.0, ONTHEFLY_COL),
+                    Markers([pfit.x], [pfit.y], Symbol.CROSS, col=ONTHEFLY_COL),
                 ]
             )
 
@@ -1136,7 +1136,7 @@ def rtplot(args=None):
                     else:
                         col = "green"
                         prims.append(Circle(pfit.x, pfit.y, pfit.fwhm, col))
-                    prims.append(Markers([pfit.x], [pfit.y], Symbol.CROSS, 1.0, col))
+                    prims.append(Markers([pfit.x], [pfit.y], Symbol.CROSS, col=col))
                     panels[ccds.index(pfit.cnam)].draw(prims)
                     fits.append(None if results is None else (pfit, results))
 
@@ -1247,8 +1247,8 @@ def search_prims(pfit, col="red"):
     labelled with the target number."""
     xlo, xhi, ylo, yhi = pfit.region()
     return [
-        rect(xlo, xhi, ylo, yhi, col, 2),
-        Text(xlo, ylo, str(pfit.ntarg), col, 1.0, 0.0, 1.3, 2),
+        rect(xlo, xhi, ylo, yhi, col, 1.5),
+        Text(xlo, ylo, str(pfit.ntarg), col, Params["aper.label.fs"], 0.0, 1.3),
     ]
 
 
@@ -1284,7 +1284,7 @@ class ProfitPlots:
             self.colours = [
                 FWHM_COLOURS[n % len(FWHM_COLOURS)] for n in range(len(targets))
             ]
-            self.series = [self.fwplot.series(col, ch=1.0) for col in self.colours]
+            self.series = [self.fwplot.series(col, ms=5) for col in self.colours]
             self.last = [None] * len(targets)
 
     def update(self, fits, nfrm):
@@ -1307,7 +1307,7 @@ class ProfitPlots:
                 # the (circular) fit region: show the former, as crosses
                 if pfit.nrej and ok.any():
                     rej = ~ok & (R <= R[ok].max())
-                    prims.append(Markers(R[rej], data[rej], Symbol.CROSS, 1.0, "red"))
+                    prims.append(Markers(R[rej], data[rej], Symbol.CROSS, col="red"))
                 prims.append(Polyline(r, f, "green"))
                 fplot.draw(prims)
         self.pffig.refresh()
@@ -1336,7 +1336,7 @@ class ProfitPlots:
         self.fwplot.clear_overlays()
         self.fwplot.draw(
             [
-                Text(x, y, f" {pfit.ntarg}", col, 1.0, 0.0, 0.0, 2)
+                Text(x, y, f" {pfit.ntarg}", col, Params["aper.label.fs"])
                 for pfit, col, last in zip(self.targets, self.colours, self.last)
                 if last is not None
                 for x, y in (last,)

@@ -5,7 +5,8 @@ server and in-process.
 
 Everything here is retained-mode: images and overlays are items that are
 updated or replaced, not re-drawn from scratch. Look and feel follows
-:mod:`hipercam.plotting.style`, converted from PGPLOT units to pixels.
+:mod:`hipercam.plotting.style`, converted from points to pixels. Sizes are
+fixed: text, markers and lines keep their size when a window is resized.
 """
 
 import collections
@@ -17,17 +18,17 @@ from pyqtgraph.Qt import QtCore, QtGui, QtWidgets
 from ..buffers import SeriesData
 from ..cmaps import GREY, to_argb32
 from ..primitives import Arrow, Circle, Markers, Polyline, Text
-from ..style import FSCALE, Params, Symbol, rgb
+from ..style import Params, Symbol, rgb
 from .app import offscreen_platform
 from .fastitems import DotsItem, FastImageItem, stride_slice
 
 Qt = QtCore.Qt
 
-#: pixels per PGPLOT line-width unit (0.005 inch)
-LW_PX = 0.6
+#: length of the axes' ticks, points
+TICK_PT = 4
 
-#: marker size in pixels per unit of PGPLOT character height
-MARKER_PX = 6.0
+#: length of an arrow's head, points
+ARROW_HEAD_PT = 10
 
 #: default window size in pixels
 DEFAULT_SIZE = (900, 700)
@@ -54,25 +55,29 @@ def qcolor(colour):
     return QtGui.QColor.fromRgbF(r, g, b)
 
 
+def pt_px(pt):
+    """Pixels in a length of 'pt' points, at the screen's logical
+    resolution, the one Qt uses to size fonts given in points."""
+    screen = QtGui.QGuiApplication.primaryScreen()
+    dpi = screen.logicalDotsPerInch() if screen is not None else 96.0
+    return pt * dpi / 72
+
+
 def qpen(colour, lw=1, ls=1):
+    """A pen of width 'lw' points (at least a pixel)."""
     pen = QtGui.QPen(qcolor(colour))
     pen.setCosmetic(True)
-    pen.setWidthF(max(1.0, LW_PX * lw))
+    pen.setWidthF(max(1.0, pt_px(lw)))
     pen.setStyle(_PEN_STYLES.get(int(ls), Qt.PenStyle.SolidLine))
     return pen
 
 
-def qfont(px, bold=False):
+def qfont(fs, bold=False):
+    """A font of size 'fs' points."""
     font = QtGui.QFont()
-    font.setPixelSize(max(6, int(round(px))))
+    font.setPointSizeF(max(4.0, fs))
     font.setBold(bold)
     return font
-
-
-def char_px(width, height):
-    """Pixel size of a font of PGPLOT character height 1 in a panel of the
-    given size (PGPLOT: 1/40 of the panel size)."""
-    return FSCALE * min(16.0, max(7.0, 0.85 * min(width, height) / 40))
 
 
 #: PGPLOT marker number -> (pyqtgraph symbol, filled); others are drawn as
@@ -88,8 +93,8 @@ _SYMBOLS = {
 }
 
 
-def symbol_style(code, ch, colour):
-    """pyqtgraph symbol options for a PGPLOT marker number."""
+def symbol_style(code, ms, colour):
+    """pyqtgraph symbol options for a PGPLOT marker number, 'ms' points wide."""
     col = qcolor(colour)
     brush = pg.mkBrush(col)
     if int(code) == Symbol.DOT:
@@ -98,22 +103,24 @@ def symbol_style(code, ch, colour):
     symbol, filled = _SYMBOLS.get(int(code), ("o", True))
     return dict(
         symbol=symbol,
-        size=max(2.0, MARKER_PX * ch * FSCALE),
+        size=max(2.0, pt_px(ms)),
         pen=pg.mkPen(col),
         brush=brush if filled else None,
     )
 
 
-def style_plot(plot, ch, title="", xlabel="", ylabel="", show_x_values=True):
+def style_plot(plot, prefix, title="", xlabel="", ylabel="", show_x_values=True):
     """Gives a PlotItem the hipercam look: a box of four axes in the axis
-    colour with inward ticks, numbers on the left and bottom only."""
+    colour with inward ticks, numbers on the left and bottom only. The font
+    sizes are the style's '<prefix>axis.label.fs' and '<prefix>axis.number.fs'."""
     P = Params
     axis_pen = pg.mkPen(qcolor(P["axis.col"]))
-    numbers = qfont(P["axis.number.ch"] * ch)
+    numbers = qfont(P[prefix + "axis.number.fs"])
     label_css = {
         "color": qcolor(P["axis.label.col"]).name(),
-        "font-size": f"{int(round(P['axis.label.ch'] * ch))}px",
+        "font-size": f"{P[prefix + 'axis.label.fs']:g}pt",
     }
+    tick = -int(round(pt_px(TICK_PT)))
     for name in ("left", "bottom", "right", "top"):
         plot.showAxis(name)
         axis = plot.getAxis(name)
@@ -122,7 +129,7 @@ def style_plot(plot, ch, title="", xlabel="", ylabel="", show_x_values=True):
         # show values as they are (no "x0.001" scaling of the axis)
         axis.enableAutoSIPrefix(False)
         # inward ticks, numbers only at major ticks as PGPLOT does
-        axis.setStyle(tickLength=-int(round(0.6 * ch)), tickFont=numbers, maxTextLevel=0)
+        axis.setStyle(tickLength=tick, tickFont=numbers, maxTextLevel=0)
         if name in ("right", "top"):
             axis.setStyle(showValues=False)
         else:
@@ -147,7 +154,7 @@ def arrow_angle(dx, dy):
     return float(np.degrees(np.arctan2(dy, -dx)))
 
 
-def draw_primitives(plot, prims, ch):
+def draw_primitives(plot, prims):
     """Adds primitives to a PlotItem; returns the items created. Lines and
     circles sharing a pen are combined into single path items for speed."""
     items = []
@@ -175,7 +182,7 @@ def draw_primitives(plot, prims, ch):
             head = pg.ArrowItem(
                 pos=(p.x2, p.y2),
                 angle=arrow_angle(p.x2 - p.x1, p.y2 - p.y1),
-                headLen=max(9, 1.3 * ch),
+                headLen=pt_px(ARROW_HEAD_PT),
                 tipAngle=45,
                 tailLen=None,
                 pen=pg.mkPen(col),
@@ -191,7 +198,7 @@ def draw_primitives(plot, prims, ch):
                     x=x,
                     y=np.array(p.y, dtype=float, ndmin=1),
                     pxMode=True,
-                    **symbol_style(p.symbol, p.ch, p.col),
+                    **symbol_style(p.symbol, p.ms, p.col),
                 )
                 plot.addItem(item)
                 items.append(item)
@@ -200,7 +207,7 @@ def draw_primitives(plot, prims, ch):
             item = pg.TextItem(
                 p.text, color=qcolor(p.col), anchor=(p.fjust, 0.8), angle=p.angle
             )
-            item.setFont(qfont(p.ch * ch, bold=p.lw >= 3))
+            item.setFont(qfont(p.fs, bold=p.bold))
             item.setPos(p.x, p.y)
             plot.addItem(item)
             items.append(item)
@@ -274,12 +281,10 @@ class PanelView:
     """What image and XY panels share: a PlotItem in a PlotWindow, and
     overlays (items drawn from primitives) that are cleared together."""
 
-    def __init__(self, window, plot, ch):
+    def __init__(self, window, plot):
         self.window = window
         self.plot = plot
         self.vb = plot.getViewBox()
-        # pixel size of PGPLOT character height 1 (see char_px)
-        self.ch = ch
         self.overlays = []
 
     def contains(self, scene_pos):
@@ -287,7 +292,7 @@ class PanelView:
 
     def add_overlays(self, prims):
         if prims:
-            self.overlays += draw_primitives(self.plot, prims, self.ch)
+            self.overlays += draw_primitives(self.plot, prims)
 
     def clear_overlays(self):
         for item in self.overlays:
@@ -299,8 +304,8 @@ class ImagePanelView(PanelView):
     """A panel showing CCD images: one image item per CCD window, created
     when the window layout changes and otherwise just updated."""
 
-    def __init__(self, window, plot, title, limits, ch, lut=None):
-        super().__init__(window, plot, ch)
+    def __init__(self, window, plot, title, limits, lut=None):
+        super().__init__(window, plot)
         # colour table, lowest values first, as ARGB32 for FastImageItem
         self.lut_argb = to_argb32(GREY if lut is None else np.asarray(lut, dtype=np.uint8))
         # downsampling images to the screen resolution speeds up display; it
@@ -312,7 +317,7 @@ class ImagePanelView(PanelView):
         # shown (kept for 'resample')
         self.scale = None
         self.vmin, self.vmax = 0.0, 1.0
-        style_plot(plot, ch, title, "X", "Y")
+        style_plot(plot, "", title, "X", "Y")
         self.vb.setAspectLocked(True)
         self.limits = limits
         xlo, xhi, ylo, yhi = limits
@@ -387,7 +392,7 @@ class ImagePanelView(PanelView):
                         self.plot,
                         wimg.label,
                         qcolor(P["win.label.col"]),
-                        qfont(P["win.label.ch"] * self.ch),
+                        qfont(P["win.label.fs"]),
                         left,
                         bottom,
                         (1.3, 0.8),
@@ -445,12 +450,12 @@ class SeriesView:
 
     POINTS_PER_PIXEL = 4
 
-    def __init__(self, panel, dcol, ecol, ch):
+    def __init__(self, panel, dcol, ecol, ms):
         self.panel = panel
         self.dcol = dcol
-        self.ch = Params["lc.symbol.ch"] if ch is None else ch
+        self.ms = Params["lc.symbol.ms"] if ms is None else ms
         self.data = SeriesData()
-        size = symbol_style(Symbol.FILLED_CIRCLE, self.ch, dcol)["size"]
+        size = symbol_style(Symbol.FILLED_CIRCLE, self.ms, dcol)["size"]
         self.main = DotsItem(qcolor(dcol), size)
         self.main.setZValue(1)
         panel.plot.addItem(self.main)
@@ -458,14 +463,14 @@ class SeriesView:
         self.err_item = None
         if ecol is not None:
             self.err_item = pg.PlotCurveItem(
-                connect="pairs", pen=qpen(ecol), skipFiniteCheck=True
+                connect="pairs", pen=qpen(ecol, Params["lc.error.lw"]), skipFiniteCheck=True
             )
             panel.plot.addItem(self.err_item)
         self.dirty = False
 
     def _scatter(self, code):
         if code not in self.others:
-            style = symbol_style(code, self.ch, self.dcol)
+            style = symbol_style(code, self.ms, self.dcol)
             item = pg.ScatterPlotItem(pxMode=True, **style)
             item.setZValue(2)
             self.panel.plot.addItem(item)
@@ -529,10 +534,10 @@ class XYPanelView(PanelView):
     """One panel of a stack sharing the X axis. 'bottom': whether it is the
     bottom panel, the only one with X axis numbers and label."""
 
-    def __init__(self, window, plot, spec, bottom, xlabel, ch):
-        super().__init__(window, plot, ch)
+    def __init__(self, window, plot, spec, bottom, xlabel):
+        super().__init__(window, plot)
         style_plot(
-            plot, ch, "", xlabel if bottom else "", spec["ylabel"], show_x_values=bottom
+            plot, "xy.", "", xlabel if bottom else "", spec["ylabel"], show_x_values=bottom
         )
         self.vb.setMouseEnabled(x=True, y=True)
         self.limits = [spec["x1"], spec["x2"], spec["y1"], spec["y2"]]
@@ -685,10 +690,9 @@ class PlotWindow(pg.GraphicsView):
     def setup_image_panels(self, titles, nx, ny, limits, lut=None):
         self.reset()
         self.grid_shape = (nx, ny)
-        ch = char_px(self.width() / nx, self.height() / ny)
         for n, title in enumerate(titles):
             plot = self.grid.addPlot(row=n // nx, col=n % nx, viewBox=ZoomViewBox())
-            self.image_panels.append(ImagePanelView(self, plot, title, limits, ch, lut))
+            self.image_panels.append(ImagePanelView(self, plot, title, limits, lut))
         self._fit_timer.start(0)
 
     def fit_image_panels(self):
@@ -745,17 +749,20 @@ class PlotWindow(pg.GraphicsView):
 
     def setup_xy_panels(self, specs, xlabel):
         self.reset()
-        ch = char_px(self.width(), self.height())
+        # room for the Y numbers and label
+        P = Params
+        fs = max(P["xy.axis.number.fs"], P["xy.axis.label.fs"])
+        axis_width = int(round(5 * pt_px(fs)))
         self.grid.setSpacing(0)
         total = sum(spec["height"] for spec in specs)
         for n, spec in enumerate(specs):
             plot = self.grid.addPlot(row=n, col=0, viewBox=ZoomViewBox())
             # the same width for all, so that the X axes line up
-            plot.getAxis("left").setWidth(int(round(6 * ch)))
+            plot.getAxis("left").setWidth(axis_width)
             # heights in proportion to spec["height"] (stretch factors are int)
             stretch = max(1, int(round(1000 * spec["height"] / total)))
             self.grid.layout.setRowStretchFactor(n, stretch)
-            panel = XYPanelView(self, plot, spec, n == len(specs) - 1, xlabel, ch)
+            panel = XYPanelView(self, plot, spec, n == len(specs) - 1, xlabel)
             self.xy_panels.append(panel)
 
     def _sync(self, panels, source, set_range):

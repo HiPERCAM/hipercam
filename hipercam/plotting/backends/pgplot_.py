@@ -7,6 +7,9 @@ in hipercam.reduction) so that plots look as they always have. The one
 deliberate difference is that line width and style are set explicitly for
 everything drawn, rather than leaking from one plot element to the next.
 
+The style's sizes, in points, are converted to PGPLOT's character heights
+and line widths (see _ch, _mch and _lw).
+
 PGPLOT draws immediately; it cannot remove items once drawn. Image panels
 are therefore simply painted over by the next image. XY panels keep their
 data so that the whole device can be erased and re-drawn when plot limits
@@ -35,6 +38,21 @@ BUTTONS = {"A": "left", "D": "middle", "X": "right"}
 #: PGPLOT device types for the file types it can write
 FILE_DEVICES = {"png": "png", "ps": "cps"}
 
+#: points per unit of PGPLOT character height, for text: PGPLOT's characters
+#: are 1/40 of the height of the view surface, roughly 10 points in a window
+#: of the usual size
+PT_PER_CH = 10.0
+
+#: points per unit of PGPLOT character height, for markers, which are
+#: roughly half as wide as the characters are high
+MARKER_PT_PER_CH = 5.0
+
+#: points per PGPLOT line-width unit (0.005 inch)
+PT_PER_LW = 0.36
+
+#: PGPLOT line width of bold text
+BOLD_LW = 5
+
 #: numbers of the on-screen windows (PGPLOT's '1/xs', '2/xs', ...) by title,
 #: given in the order the titles are first used
 _windows = {}
@@ -42,6 +60,21 @@ _windows = {}
 
 def _f32(a):
     return np.ascontiguousarray(a, dtype=np.float32)
+
+
+def _ch(fs):
+    """PGPLOT character height of a font size in points."""
+    return fs / PT_PER_CH
+
+
+def _mch(ms):
+    """PGPLOT character height of a marker size in points."""
+    return ms / MARKER_PT_PER_CH
+
+
+def _lw(lw):
+    """PGPLOT line width (an integer, at least 1) of a width in points."""
+    return max(1, int(round(lw / PT_PER_LW)))
 
 
 class PgplotFigure(Figure):
@@ -105,10 +138,10 @@ class PgplotFigure(Figure):
         panels = []
         for n, title in enumerate(titles):
             pg.pgsci(self._ci(P["axis.col"]))
-            pg.pgsch(P["axis.number.ch"])
+            pg.pgsch(_ch(P["axis.number.fs"]))
             pg.pgenv(xlo, xhi, ylo, yhi, 1, 0)
             pg.pgsci(self._ci(P["axis.label.col"]))
-            pg.pgsch(P["axis.label.ch"])
+            pg.pgsch(_ch(P["axis.label.fs"]))
             pg.pglab("X", "Y", title)
             panels.append(PgplotImagePanel(self, n % nx + 1, n // nx + 1))
         self._imgpanels = panels
@@ -143,7 +176,7 @@ class PgplotFigure(Figure):
         self._select()
 
         # standard viewport, with room for the labels
-        pg.pgsch(max(P["axis.label.ch"], P["axis.number.ch"]))
+        pg.pgsch(_ch(max(P["xy.axis.label.fs"], P["xy.axis.number.fs"])))
         pg.pgvstd()
         xv1, xv2, yv1, yv2 = pg.pgqvp()
         total = sum(spec.height for spec in specs)
@@ -174,29 +207,29 @@ class PgplotFigure(Figure):
         for p in prims:
             if isinstance(p, Polyline):
                 pg.pgsci(self._ci(p.col))
-                pg.pgslw(int(p.lw))
+                pg.pgslw(_lw(p.lw))
                 pg.pgsls(int(p.ls))
                 pg.pgline(_f32(p.x), _f32(p.y))
             elif isinstance(p, Circle):
                 pg.pgsfs(2)
                 pg.pgsci(self._ci(p.col))
-                pg.pgslw(int(p.lw))
+                pg.pgslw(_lw(p.lw))
                 pg.pgsls(int(p.ls))
                 pg.pgcirc(p.x, p.y, p.r)
             elif isinstance(p, Arrow):
                 pg.pgsci(self._ci(p.col))
-                pg.pgslw(int(p.lw))
+                pg.pgslw(_lw(p.lw))
                 pg.pgsls(1)
                 pg.pgarro(p.x1, p.y1, p.x2, p.y2)
             elif isinstance(p, Markers):
                 pg.pgsci(self._ci(p.col))
-                pg.pgsch(p.ch)
+                pg.pgsch(_mch(p.ms))
                 pg.pgslw(1)
                 pg.pgpt(_f32(p.x), _f32(p.y), int(p.symbol))
             elif isinstance(p, Text):
                 pg.pgsci(self._ci(p.col))
-                pg.pgsch(p.ch)
-                pg.pgslw(int(p.lw))
+                pg.pgsch(_ch(p.fs))
+                pg.pgslw(BOLD_LW if p.bold else 1)
                 pg.pgptxt(p.x, p.y, p.angle, p.fjust, p.text)
             else:
                 raise TypeError(f"unrecognised primitive {p!r}")
@@ -267,7 +300,7 @@ class PgplotImagePanel(ImagePanel):
             pg.pgrect(left, right, bottom, top)
             if wimg.label != "":
                 pg.pgsci(self.figure._ci(P["win.label.col"]))
-                pg.pgsch(P["win.label.ch"])
+                pg.pgsch(_ch(P["win.label.fs"]))
                 pg.pgptxt(left, bottom, 0, 1.3, wimg.label)
 
         pg.pgsci(self.figure._ci(P["ccd.box.col"]))
@@ -317,12 +350,12 @@ class PgplotXYPanel(XYPanel):
         P = Params
         self.figure._select()
         pg.pgsci(self.figure._ci(P["axis.col"]))
-        pg.pgsch(P["axis.number.ch"])
+        pg.pgsch(_ch(P["xy.axis.number.fs"]))
         pg.pgsvp(self.xv1, self.xv2, self.yv1, self.yv2)
         pg.pgswin(*self._window())
         pg.pgbox(self.xopt, 0, 0, self.yopt, 0, 0)
         pg.pgsci(self.figure._ci(P["axis.label.col"]))
-        pg.pgsch(P["axis.label.ch"])
+        pg.pgsch(_ch(P["xy.axis.label.fs"]))
         pg.pglab(self.xlabel, self.ylabel, "")
 
     def select(self):
@@ -330,8 +363,8 @@ class PgplotXYPanel(XYPanel):
         pg.pgsvp(self.xv1, self.xv2, self.yv1, self.yv2)
         pg.pgswin(*self._window())
 
-    def series(self, dcol, ecol=None, ch=None):
-        s = PgplotSeries(self, dcol, ecol, Params["lc.symbol.ch"] if ch is None else ch)
+    def series(self, dcol, ecol=None, ms=None):
+        s = PgplotSeries(self, dcol, ecol, Params["lc.symbol.ms"] if ms is None else ms)
         self._series.append(s)
         return s
 
@@ -358,11 +391,11 @@ class PgplotXYPanel(XYPanel):
 
 
 class PgplotSeries(Series):
-    def __init__(self, panel, dcol, ecol, ch):
+    def __init__(self, panel, dcol, ecol, ms):
         self.panel = panel
         self.dcol = dcol
         self.ecol = ecol
-        self.ch = ch
+        self.ms = ms
         self._data = SeriesData()
         self._ndrawn = 0
 
@@ -390,9 +423,11 @@ class PgplotSeries(Series):
         if len(t):
             if self.ecol is not None:
                 pg.pgsci(fig._ci(self.ecol))
+                pg.pgslw(_lw(Params["lc.error.lw"]))
                 pg.pgerry(t, f - fe, f + fe, 0)
+                pg.pgslw(1)
             pg.pgsci(fig._ci(self.dcol))
-            pg.pgsch(self.ch)
+            pg.pgsch(_mch(self.ms))
             for s in np.unique(symb):
                 ok = symb == s
                 pg.pgpt(t[ok], f[ok], int(s))

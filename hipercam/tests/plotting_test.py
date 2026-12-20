@@ -168,6 +168,21 @@ class TestStyleLayout(unittest.TestCase):
         # names from reduce files, as master's ctrans passes them on
         self.assertEqual(rgb("tab:blue"), (0.12156862745098039, 0.4666666666666667, 0.7058823529411765))
 
+    def test_font_scale(self):
+        # HIPERCAM_PLOT_FSCALE scales the font sizes only
+        code = (
+            "from hipercam.plotting.style import Params; "
+            "print({k: v for k, v in Params.items() if isinstance(v, (int, float))})"
+        )
+        env = dict(os.environ, HIPERCAM_PLOT_FSCALE="2")
+        out = subprocess.run([sys.executable, "-c", code], capture_output=True,
+                             text=True, check=True, env=env).stdout
+        scaled = eval(out)
+        self.assertTrue(any(k.endswith(".fs") for k in scaled))
+        for key, value in scaled.items():
+            factor = 2 if key.endswith(".fs") else 1
+            self.assertAlmostEqual(value, factor * Params[key], msg=key)
+
     def test_grid(self):
         self.assertEqual(grid_shape(5, 2), (2, 3))
         self.assertEqual(grid_shape(4, 2), (2, 2))
@@ -192,6 +207,7 @@ class TestOverlays(unittest.TestCase):
         self.assertEqual(len(dashed), 4)
         (text,) = [p for p in prims if isinstance(p, primitives.Text)]
         self.assertEqual((text.x, text.y, text.fjust), (80.0 - 15.0, 60.0 - 15.0, 1.0))
+        self.assertEqual((text.fs, text.bold), (Params["aper.label.fs"], True))
 
     def test_reference_aperture(self):
         prims = overlays.aperture(self.ca["2"], "2", self.ca)
@@ -215,6 +231,10 @@ class TestOverlays(unittest.TestCase):
         prims = overlays.ccd_defects(pdat.make_ccddefect())
         markers = [p for p in prims if isinstance(p, primitives.Markers)]
         self.assertEqual(sorted(len(m.x) for m in markers), [1, 1])
+        self.assertEqual(
+            sorted(m.ms for m in markers),
+            [Params["defect.point.moderate.ms"], Params["defect.point.severe.ms"]],
+        )
         lines = [p for p in prims if isinstance(p, primitives.Polyline)]
         self.assertEqual(sorted(p.ls for p in lines), [LineStyle.SOLID, LineStyle.DASHED])
         texts = sorted(p.text for p in prims if isinstance(p, primitives.Text))
@@ -693,6 +713,29 @@ class TestPgplotBackend(unittest.TestCase):
             self.assertEqual(fig._ci("tab:blue"), len(COLOURS))
             self.assertEqual(calls[-1], (len(COLOURS), rgb("tab:blue")))
             self.assertEqual(len(calls), len(COLOURS) + 1)
+
+    def test_sizes(self):
+        # sizes in points become PGPLOT character heights and line widths
+        import hipercam.plotting.backends.pgplot_ as pgb
+
+        self.assertEqual(pgb._ch(10), 1.0)
+        self.assertEqual(pgb._mch(5), 1.0)
+        # the apertures' width is PGPLOT's 5, as it always was
+        self.assertEqual(pgb._lw(Params["aper.lw"]), 5)
+        self.assertEqual(pgb._lw(0.1), 1)
+
+        fake = mock.MagicMock()
+        with mock.patch.object(pgb, "pg", fake):
+            fig = pgb.PgplotFigure("/null", False, 0, 0)
+            fig._draw([
+                primitives.Text(1, 2, "a", fs=12, bold=True),
+                primitives.Markers([1], [2], Symbol.CROSS, ms=7.5),
+                primitives.Circle(1, 2, 3, lw=1.8),
+            ])
+        self.assertEqual([c.args for c in fake.pgsch.call_args_list], [(1.2,), (1.5,)])
+        self.assertEqual(
+            [c.args for c in fake.pgslw.call_args_list][:3], [(pgb.BOLD_LW,), (1,), (5,)]
+        )
 
     def test_figure_cursor_maps_panels(self):
         # pgcurs reports positions in the frame of the starting panel; the
@@ -1515,6 +1558,38 @@ class TestQtBackend(unittest.TestCase):
         views[2].translateBy(x=30, y=-20)
         self.assertAlmostEqual(views[0].viewRange()[0][0], x1 + 30, 3)
         self.assertAlmostEqual(views[1].viewRange()[1][0], y1 - 20, 3)
+        fig.close()
+
+    def test_fixed_sizes(self):
+        # text has the style's size in points whatever the number of panels
+        import pyqtgraph as pg
+        from hipercam.plotting.qt.scene import FreeText
+
+        with mock.patch(INPROCESS, True):
+            fig = plotting.open_figure("test 10", backend="pyqtgraph")
+        for npanel in (1, 4):
+            panels = fig.image_panels([str(n) for n in range(npanel)], 2,
+                                      (0.5, 512.5, 0.5, 384.5))
+            panels[0].plot_ccd(pdat.make_ccd(), "p", (5, 99))
+            panels[0].apertures(pdat.make_ccdaper())
+            fig.transport.sync()
+            view = fig.transport.dispatcher.windows["test 10"].image_panels[0]
+            font = view.plot.getAxis("bottom").style["tickFont"]
+            self.assertEqual(font.pointSizeF(), Params["axis.number.fs"])
+            labels = [lab for lab in view.static if isinstance(lab, FreeText)]
+            self.assertEqual(labels[0].item.font().pointSizeF(), Params["win.label.fs"])
+            texts = [item for item in view.overlays if isinstance(item, pg.TextItem)]
+            self.assertTrue(texts)
+            for text in texts:
+                font = text.textItem.font()
+                self.assertEqual(font.pointSizeF(), Params["aper.label.fs"])
+                self.assertTrue(font.bold())
+        # XY panels have sizes of their own
+        fig.xy_panels([PanelSpec("Flux", 0, 10, 0, 1)], "Time")
+        fig.transport.sync()
+        view = fig.transport.dispatcher.windows["test 10"].xy_panels[0]
+        font = view.plot.getAxis("left").style["tickFont"]
+        self.assertEqual(font.pointSizeF(), Params["xy.axis.number.fs"])
         fig.close()
 
     def test_window_labels_hidden_out_of_view(self):

@@ -18,7 +18,7 @@ class NullSeries(Series):
 
 
 class NullXYPanel(XYPanel):
-    def series(self, dcol, ecol=None, ch=None):
+    def series(self, dcol, ecol=None, ms=None):
         return NullSeries()
 
     def set_limits(self, x1=None, x2=None, y1=None, y2=None):

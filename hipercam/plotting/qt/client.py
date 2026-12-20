@@ -278,9 +278,9 @@ class QtXYPanel(XYPanel):
         self.figure = figure
         self.pid = pid
 
-    def series(self, dcol, ecol=None, ch=None):
+    def series(self, dcol, ecol=None, ms=None):
         sid = next(self.figure._sids)
-        self.figure._send("series", self.pid, sid, dcol, ecol, ch)
+        self.figure._send("series", self.pid, sid, dcol, ecol, ms)
         return QtSeries(self.figure, sid)
 
     def set_limits(self, x1=None, x2=None, y1=None, y2=None):

@@ -22,7 +22,7 @@ Client -> server (no reply unless noted)::
   ("xy_draw", token, pid, clear, prims)                    [coalesced]
   ("limits", token, pid, x1, x2, y1, y2)                   [coalesced]
   ("xpan", token, pid, dx)
-  ("series", token, pid, sid, dcol, ecol, ch)
+  ("series", token, pid, sid, dcol, ecol, ms)
   ("append", token, sid, t, f, fe, symb)
   ("set_data", token, sid, t, f, fe, symb)
   ("trim", token, sid, tmin)
@@ -67,7 +67,7 @@ import threading
 import time
 
 #: bump whenever the messages change incompatibly
-PROTOCOL_VERSION = 8
+PROTOCOL_VERSION = 9
 
 COALESCED = ("frame", "resample", "xy_draw", "limits")
 

@@ -6,8 +6,8 @@ as lists of these simple, picklable records in world (pixel) coordinates.
 Backends only need to know how to draw these, and the records can be sent
 to a separate plot-server process unchanged.
 
-Colours (names or (r,g,b) tuples), sizes and line widths follow the
-conventions of :mod:`hipercam.plotting.style`.
+Colours are names or (r,g,b) tuples; sizes and line widths are in points
+(see :mod:`hipercam.plotting.style`).
 """
 
 from typing import NamedTuple, Any
@@ -47,23 +47,24 @@ class Markers(NamedTuple):
     x: Any  # array
     y: Any  # array
     symbol: int = 17
-    ch: float = 1.0
+    ms: float = 5.0  # width, points
     col: Any = "black"
 
 
 class Text(NamedTuple):
-    """Text at (x,y). 'fjust' is the horizontal justification as in PGPLOT's
-    pgptxt: 0 => (x,y) at the left of the string, 0.5 centre, 1 right; values
-    beyond 1 shift the text further left. 'y' is the baseline."""
+    """Text at (x,y), font size 'fs' points. 'fjust' is the horizontal
+    justification as in PGPLOT's pgptxt: 0 => (x,y) at the left of the
+    string, 0.5 centre, 1 right; values beyond 1 shift the text further
+    left. 'y' is the baseline."""
 
     x: float
     y: float
     text: str
     col: Any = "black"
-    ch: float = 1.0
+    fs: float = 10.0
     angle: float = 0.0
     fjust: float = 0.0
-    lw: float = 1
+    bold: bool = False
 
 
 def rect(xlo, xhi, ylo, yhi, col="black", lw=1, ls=1):

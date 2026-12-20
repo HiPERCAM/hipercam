@@ -150,9 +150,9 @@ class Dispatcher:
         win.xy_panels[pid].pan(dx)
 
     @_owned
-    def _series(self, win, pid, sid, dcol, ecol, ch):
+    def _series(self, win, pid, sid, dcol, ecol, ms):
         panel = win.xy_panels[pid]
-        series = SeriesView(panel, dcol, ecol, ch)
+        series = SeriesView(panel, dcol, ecol, ms)
         panel.series.append(series)
         win.series[sid] = series
 

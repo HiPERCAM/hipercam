@@ -171,11 +171,11 @@ class XYPanel(ABC):
     """A panel of a stack of XY plots."""
 
     @abstractmethod
-    def series(self, dcol, ecol=None, ch=None):
+    def series(self, dcol, ecol=None, ms=None):
         """Adds a new series of points plotted in colour dcol with error bars
         in colour ecol (None for no error bars), as names or (r,g,b) (see
-        :mod:`hipercam.plotting.style`). ch is the symbol size
-        (default from style). Returns a :class:`Series`."""
+        :mod:`hipercam.plotting.style`). ms is the marker size in points
+        (default the style's 'lc.symbol.ms'). Returns a :class:`Series`."""
 
     @abstractmethod
     def set_limits(self, x1=None, x2=None, y1=None, y2=None):

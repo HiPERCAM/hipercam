@@ -6,15 +6,14 @@ used, which take precedence, or any colour matplotlib knows (e.g.
 'tab:blue', '#ff8800'). (r,g,b) tuples work too. :func:`rgb` turns any of
 them into an (r,g,b) tuple.
 
-The sizes ending '.ch' are in PGPLOT "character height" units (1.0 is about
-1/40 of the height of the plot panel), and line widths in PGPLOT units of
-0.005 inch; the font sizes ending '.fs' (used by the matplotlib plots) are
-in points. Each backend translates these into its own units, so that all
-backends share a single definition of the hipercam look.
+Sizes are in points (1/72 inch), as in matplotlib: font sizes end '.fs',
+marker sizes (the marker's width) '.ms', and line widths '.lw'. Each
+backend translates them into its own units, so that all backends share a
+single definition of the hipercam look.
 
-Font sizes can be scaled globally with the environment variable
-``HIPERCAM_PLOT_FSCALE`` (default 1); the '.fs' sizes with
-``HIPERCAM_MPL_FSCALE``.
+The font sizes are scaled by the environment variable
+``HIPERCAM_PLOT_FSCALE`` (default 1), already included in the values of
+:data:`Params`.
 """
 
 import os
@@ -44,30 +43,25 @@ COLOURS = {
     "yellow": (0.95, 0.95, 0),
 }
 
+#: scale factor of all font sizes, from HIPERCAM_PLOT_FSCALE
 FSCALE = float(os.environ.get("HIPERCAM_PLOT_FSCALE", 1.0))
 
-# font scale of the matplotlib plots
-_MPL_FSCALE = float(os.environ.get("HIPERCAM_MPL_FSCALE", "1.0"))
-
 Params = {
-    # axis label font size, points
-    "axis.label.fs": 14 * _MPL_FSCALE,
-    # axis label character height
-    "axis.label.ch": 1.2,
+    # image panels' axis label font size
+    "axis.label.fs": 14 * FSCALE,
     # axis label colour
     "axis.label.col": "red",
-    # axis number font size, points
-    "axis.number.fs": 14 * _MPL_FSCALE,
-    # axis number character height
-    "axis.number.ch": 1.0,
+    # image panels' axis number font size
+    "axis.number.fs": 14 * FSCALE,
+    # XY panels' (light curves ...) axis label and number font sizes
+    "xy.axis.label.fs": 10 * FSCALE,
+    "xy.axis.number.fs": 10 * FSCALE,
     # axis colour
     "axis.col": "blue",
     # CCD outline colour
     "ccd.box.col": "black",
-    # window label font size, points
-    "win.label.fs": 12 * _MPL_FSCALE,
-    # window label character height
-    "win.label.ch": 1.2,
+    # window label font size
+    "win.label.fs": 12 * FSCALE,
     # window label colour
     "win.label.col": "pink",
     # window box colour
@@ -87,21 +81,23 @@ Params = {
     # aperture extra colour
     "aper.extra.col": "black",
     # aperture line width
-    "aper.lw": 5,
-    # aperture label character height
-    "aper.label.ch": 1.0,
+    "aper.lw": 1.8,
+    # aperture label font size
+    "aper.label.fs": 10 * FSCALE,
     # moderate defect colour
     "defect.moderate.col": "orange",
     # severe defect colour
     "defect.severe.col": "red",
     # defect marker sizes
-    "defect.point.moderate.ch": 1.3,
-    "defect.point.severe.ch": 1.7,
-    # hot pixel label sizes
-    "defect.hot.moderate.ch": 1.0,
-    "defect.hot.severe.ch": 1.1,
-    # light curve symbol size
-    "lc.symbol.ch": 0.5,
+    "defect.point.moderate.ms": 3,
+    "defect.point.severe.ms": 4,
+    # hot pixel label font sizes
+    "defect.hot.moderate.fs": 10 * FSCALE,
+    "defect.hot.severe.fs": 11 * FSCALE,
+    # light curve marker size
+    "lc.symbol.ms": 3,
+    # light curve error bar line width
+    "lc.error.lw": 0.6,
     # setup window box colour
     "setup.box.col": (0.8, 0.0, 0.0),
 }

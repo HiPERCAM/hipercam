@@ -108,7 +108,6 @@ HIPERCAM_ENV             Directory for storage of default parameter files
                          sub-drectory of this called "tmp". Although attempts are made
                          to delete such files, it is worth checking every now an again
                          that it does not contain too much junk.
-HIPERCAM_MPL_FSCALE      Scale factor for the font sizes in |hiper| plots (default 1).
 ULTRACAM_DEFAULT_URL     URL of the ULTRACAM FileServer on the rack PC to access data
 HIPERCAM_PLOT_*          Options for the plot windows; see :ref:`plotting`.
 =======================  ==============================================================
