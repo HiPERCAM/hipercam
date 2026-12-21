@@ -69,14 +69,17 @@ If you have multiple versions of python, then you might need to
 specify pip3. If you want a self-contained install, I suggest looking
 into using "pipenv".
 
-All plotting is done with matplotlib. The interactive commands such as
-``setaper``, ``nrtplot`` and ``reduce`` need an interactive matplotlib
-backend; Qt is recommended (``pip install PyQt6``, or ``PyQt5`` /
-``PySide6``), although Tk (``TkAgg``) works too. Select the backend
-with the line ``backend: QtAgg`` in your matplotlibrc file (usually
-~/.config/matplotlib/matplotlibrc), or by setting the environment
-variable ``MPLBACKEND=QtAgg``. See the installation section of the
-documentation for more details.
+Commands such as ``setaper`` and ``hplot`` use matplotlib. Their interactive
+features need an interactive matplotlib backend; Qt is recommended
+(``pip install PyQt6``, or ``PyQt5`` / ``PySide6``), although Tk
+(``TkAgg``) works too. Select the backend with the line ``backend: QtAgg``
+in your matplotlibrc file (usually ~/.config/matplotlib/matplotlibrc), or
+by setting the environment variable ``MPLBACKEND=QtAgg``.
+
+``reduce``, ``rtplot`` and ``nrtplot`` use the pyqtgraph plotting backend
+by default. The alternative PGPLOT backend is optional and unsupported; it
+is no longer covered by the test suite. See the installation section of
+the documentation for more details.
 
 Building from Source
 ====================
@@ -191,10 +194,10 @@ your O/S package manager.
          are installed automatically. Any other Qt binding supported by
          pyqtgraph (PyQt5, PyQt6) works too.
 
-  trm.pgplot (optional) :
+  trm.pgplot (optional, unsupported) :
          Cython-ised wrapper for PGPLOT which I wrote specifically for
          hipercam although it is entirely independent of it. It is no
-         longer needed, but provides an alternative plotting backend
+         longer needed, but provides an untested alternative plotting backend
          (set HIPERCAM_PLOT_BACKEND=pgplot) and PostScript output.
          PGPLOT itself (F77/C library) must be installed for this to
          work. Once you have PGPLOT, you can get trm.pgplot from my

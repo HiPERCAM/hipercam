@@ -1,14 +1,14 @@
 """
 Tests of the backend-independent parts of hipercam.plotting, the null
-backend and (if PGPLOT is available) the PGPLOT backend.
+backend and (if pyqtgraph is available) the Qt backend.
 """
 
 import os
 import tempfile
-import unittest
 from unittest import mock
 
 import numpy as np
+import pytest
 
 import hipercam as hcam
 from hipercam import plotting
@@ -20,48 +20,33 @@ from hipercam.plotting.style import COLOURS_RGB, LineStyle, Params, Symbol, rgb
 from hipercam.tests import plotting_data as pdat
 
 try:
-    import trm.pgplot  # noqa: F401
-
-    HAVE_PGPLOT = True
-except ImportError:
-    HAVE_PGPLOT = False
-
-try:
     import pyqtgraph  # noqa: F401
 
     HAVE_PYQTGRAPH = True
 except Exception:
     HAVE_PYQTGRAPH = False
 
-BASELINES = os.path.join(
-    os.path.dirname(__file__), "..", "..", "devtools", "plotting", "baselines"
-)
 
-
-class TestDeviceNames(unittest.TestCase):
+class TestDeviceNames:
     def test_parse(self):
-        self.assertEqual(plotting.parse_device("1/xs"), ("1", "xs"))
-        self.assertEqual(plotting.parse_device("/xs"), ("", "xs"))
-        self.assertEqual(plotting.parse_device("/NULL"), ("", "null"))
-        self.assertEqual(
-            plotting.parse_device("a/b/plot.png/png"), ("a/b/plot.png", "png")
-        )
-        self.assertEqual(plotting.parse_device("xs"), ("", "xs"))
+        assert plotting.parse_device("1/xs") == ("1", "xs")
+        assert plotting.parse_device("/xs") == ("", "xs")
+        assert plotting.parse_device("/NULL") == ("", "null")
+        assert plotting.parse_device("a/b/plot.png/png") == ("a/b/plot.png", "png")
+        assert plotting.parse_device("xs") == ("", "xs")
 
     def test_backend_for(self):
         with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_BACKEND": ""}):
-            self.assertEqual(plotting.backend_for("null"), "null")
-            self.assertEqual(
-                plotting.backend_for("xs"), plotting.DEFAULT_INTERACTIVE_BACKEND
-            )
-            self.assertEqual(plotting.backend_for("cps"), "pgplot")
+            assert plotting.backend_for("null") == "null"
+            assert plotting.backend_for("xs") == plotting.DEFAULT_INTERACTIVE_BACKEND
+            assert plotting.backend_for("cps") == "pgplot"
         with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_BACKEND": "pgplot"}):
-            self.assertEqual(plotting.backend_for("xs"), "pgplot")
+            assert plotting.backend_for("xs") == "pgplot"
             # /null is never overridden
-            self.assertEqual(plotting.backend_for("null"), "null")
+            assert plotting.backend_for("null") == "null"
 
     def test_unknown_backend(self):
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError):
             plotting.open_device("/xs", backend="no-such-backend")
 
     def test_fallback(self):
@@ -80,11 +65,11 @@ class TestDeviceNames(unittest.TestCase):
             mock.patch.object(plotting, "FALLBACK_BACKEND", "test-fallback"),
             mock.patch.dict(os.environ, {"HIPERCAM_PLOT_BACKEND": ""}),
         ):
-            with self.assertWarns(UserWarning):
+            with pytest.warns(UserWarning):
                 plotting.open_device("1/xs")
-            self.assertEqual(len(made), 1)
+            assert len(made) == 1
             # no fallback if the backend was asked for explicitly
-            with self.assertRaises(ImportError):
+            with pytest.raises(ImportError):
                 plotting.open_device("1/xs", backend="pyqtgraph")
 
     def test_register_backend(self):
@@ -98,70 +83,74 @@ class TestDeviceNames(unittest.TestCase):
 
         plotting.register_backend("test-backend", factory)
         dev = plotting.open_device("3/xs", 5, 4, "hello", backend="test-backend")
-        self.assertIsInstance(dev, plotting.Device)
-        self.assertEqual(calls, [("3/xs", "3", "xs", 5.0, 4.0, "hello")])
+        assert isinstance(dev, plotting.Device)
+        assert calls == [("3/xs", "3", "xs", 5.0, 4.0, "hello")]
         # width without height is ignored
         plotting.open_device("3/xs", 5, 0, backend="test-backend")
-        self.assertEqual(calls[-1][3:5], (0.0, 0.0))
+        assert calls[-1][3:5] == (0.0, 0.0)
 
 
-class TestStyleLayout(unittest.TestCase):
+class TestStyleLayout:
     def test_rgb(self):
-        self.assertEqual(rgb(2), COLOURS_RGB[2])
-        self.assertEqual(rgb("blue"), COLOURS_RGB[4])
-        self.assertEqual(rgb((0.1, 0.2, 0.3)), (0.1, 0.2, 0.3))
+        assert rgb(2) == COLOURS_RGB[2]
+        assert rgb("blue") == COLOURS_RGB[4]
+        assert rgb((0.1, 0.2, 0.3)) == (0.1, 0.2, 0.3)
 
     def test_matplotlib_colours(self):
         from hipercam import mpl
 
-        self.assertEqual(mpl.rgb("red"), rgb("red"))
-        self.assertEqual(mpl.rgb("blue"), rgb("blue"))
-        self.assertEqual(mpl.rgb("#ff8000"), (1, 128 / 255, 0))
-        with self.assertRaises(ValueError):
+        assert mpl.rgb("red") == rgb("red")
+        assert mpl.rgb("blue") == rgb("blue")
+        assert mpl.rgb("#ff8000") == (1, 128 / 255, 0)
+        with pytest.raises(ValueError):
             mpl.rgb("not-a-colour")
-        self.assertEqual(mpl.ctrans("tab:blue"), "tab:blue")
-        self.assertIsNone(mpl.ctrans("!"))
-        with self.assertWarns(UserWarning):
-            self.assertEqual(mpl.ctrans("not-a-colour"), "black")
+        assert mpl.ctrans("tab:blue") == "tab:blue"
+        assert mpl.ctrans("!") is None
+        with pytest.warns(UserWarning):
+            assert mpl.ctrans("not-a-colour") == "black"
 
     def test_reduction_colour_names(self):
         from hipercam.reduction import ctrans
 
-        self.assertEqual(ctrans("green"), 3)
-        self.assertIsNone(ctrans("!"))
-        with self.assertWarns(UserWarning):
-            self.assertEqual(ctrans("unknown"), 1)
+        assert ctrans("green") == 3
+        assert ctrans("!") is None
+        with pytest.warns(UserWarning):
+            assert ctrans("unknown") == 1
 
     def test_grid(self):
-        self.assertEqual(grid_shape(5, 2), (2, 3))
-        self.assertEqual(grid_shape(4, 2), (2, 2))
-        self.assertEqual(grid_shape(1, 3), (3, 1))
-        self.assertEqual(
-            [grid_position(i, 2) for i in range(4)], [(0, 0), (1, 0), (0, 1), (1, 1)]
-        )
+        assert grid_shape(5, 2) == (2, 3)
+        assert grid_shape(4, 2) == (2, 2)
+        assert grid_shape(1, 3) == (3, 1)
+        assert [grid_position(i, 2) for i in range(4)] == [
+            (0, 0),
+            (1, 0),
+            (0, 1),
+            (1, 1),
+        ]
 
 
-class TestOverlays(unittest.TestCase):
-    def setUp(self):
+class TestOverlays:
+    @pytest.fixture(autouse=True)
+    def setup(self):
         self.ca = pdat.make_ccdaper()
 
     def test_target_aperture(self):
         prims = overlays.aperture(self.ca["1"], "1", self.ca)
         circles = [p for p in prims if isinstance(p, primitives.Circle)]
         # target, 2 sky, 1 mask, 1 extra
-        self.assertEqual(len(circles), 5)
-        self.assertEqual(circles[0].ci, Params["aper.target.ci"])
-        self.assertEqual(circles[1].ci, Params["aper.sky.ci"])
-        self.assertEqual(circles[0].lw, Params["aper.lw"])
+        assert len(circles) == 5
+        assert circles[0].ci == Params["aper.target.ci"]
+        assert circles[1].ci == Params["aper.sky.ci"]
+        assert circles[0].lw == Params["aper.lw"]
         dashed = [p for p in prims if getattr(p, "ls", 1) == LineStyle.DASHED]
-        self.assertEqual(len(dashed), 4)
+        assert len(dashed) == 4
         (text,) = [p for p in prims if isinstance(p, primitives.Text)]
-        self.assertEqual((text.x, text.y, text.fjust), (80.0 - 15.0, 60.0 - 15.0, 1.0))
+        assert (text.x, text.y, text.fjust) == (80.0 - 15.0, 60.0 - 15.0, 1.0)
 
     def test_reference_aperture(self):
         prims = overlays.aperture(self.ca["2"], "2", self.ca)
         circles = [p for p in prims if isinstance(p, primitives.Circle)]
-        self.assertTrue(all(c.ci == Params["aper.reference.ci"] for c in circles))
+        assert all(c.ci == Params["aper.reference.ci"] for c in circles)
 
     def test_link(self):
         prims = overlays.aperture(self.ca["3"], "3", self.ca)
@@ -169,23 +158,21 @@ class TestOverlays(unittest.TestCase):
         a3, a2 = self.ca["3"], self.ca["2"]
         d = np.hypot(a2.x - a3.x, a2.y - a3.y)
         ux, uy = (a2.x - a3.x) / d, (a2.y - a3.y) / d
-        self.assertAlmostEqual(arrow.x1, a3.x + a3.rtarg * ux)
-        self.assertAlmostEqual(arrow.y1, a3.y + a3.rtarg * uy)
-        self.assertAlmostEqual(arrow.x2, a2.x - a2.rtarg * ux)
-        self.assertAlmostEqual(arrow.y2, a2.y - a2.rtarg * uy)
-        with self.assertRaises(ValueError):
+        assert round(abs(arrow.x1 - (a3.x + a3.rtarg * ux)), 7) == 0
+        assert round(abs(arrow.y1 - (a3.y + a3.rtarg * uy)), 7) == 0
+        assert round(abs(arrow.x2 - (a2.x - a2.rtarg * ux)), 7) == 0
+        assert round(abs(arrow.y2 - (a2.y - a2.rtarg * uy)), 7) == 0
+        with pytest.raises(ValueError):
             overlays.aperture(self.ca["3"], "3", None)
 
     def test_defects(self):
         prims = overlays.ccd_defects(pdat.make_ccddefect())
         markers = [p for p in prims if isinstance(p, primitives.Markers)]
-        self.assertEqual(sorted(len(m.x) for m in markers), [1, 1])
+        assert sorted(len(m.x) for m in markers) == [1, 1]
         lines = [p for p in prims if isinstance(p, primitives.Polyline)]
-        self.assertEqual(
-            sorted(p.ls for p in lines), [LineStyle.SOLID, LineStyle.DASHED]
-        )
+        assert sorted(p.ls for p in lines) == [LineStyle.SOLID, LineStyle.DASHED]
         texts = sorted(p.text for p in prims if isinstance(p, primitives.Text))
-        self.assertEqual(texts, ["12", "46"])
+        assert texts == ["12", "46"]
 
     def test_compo_dash_dot(self):
         aper = self.ca["2"].copy()
@@ -193,78 +180,77 @@ class TestOverlays(unittest.TestCase):
         circles = [
             p for p in overlays.aperture(aper) if isinstance(p, primitives.Circle)
         ]
-        self.assertTrue(all(c.ls == LineStyle.DOT_DASH for c in circles))
+        assert all(c.ls == LineStyle.DOT_DASH for c in circles)
 
     def test_rect(self):
         r = primitives.rect(1, 2, 3, 4, ci=3)
-        self.assertEqual(list(r.x), [1, 2, 2, 1, 1])
-        self.assertEqual(list(r.y), [3, 3, 4, 4, 3])
+        assert list(r.x) == [1, 2, 2, 1, 1]
+        assert list(r.y) == [3, 3, 4, 4, 3]
 
 
-class TestScaling(unittest.TestCase):
-    def setUp(self):
+class TestScaling:
+    @pytest.fixture(autouse=True)
+    def setup(self):
         self.ccd = pdat.make_ccd()
 
     def test_modes(self):
-        self.assertEqual(intensity_limits(self.ccd, "d", dlo=1, dhi=2), (1, 2))
-        self.assertEqual(
-            intensity_limits(self.ccd, "a"), (self.ccd.min(), self.ccd.max())
-        )
+        assert intensity_limits(self.ccd, "d", dlo=1, dhi=2) == (1, 2)
+        assert intensity_limits(self.ccd, "a") == (self.ccd.min(), self.ccd.max())
         vmin, vmax = intensity_limits(self.ccd, "p", 5, 95)
-        self.assertTrue(vmin < vmax)
-        with self.assertRaises(ValueError):
+        assert vmin < vmax
+        with pytest.raises(ValueError):
             intensity_limits(self.ccd, "z")
 
     def test_swapped_region(self):
         a = intensity_limits(self.ccd, "p", 5, 95, 10, 200, 10, 150)
         b = intensity_limits(self.ccd, "p", 5, 95, 200, 10, 150, 10)
-        self.assertEqual(a, b)
+        assert a == b
 
     def test_ccd_image(self):
         img = ccd_image(self.ccd)
-        self.assertEqual([w.label for w in img.windows], ["E1", "F1"])
-        self.assertEqual(img.windows[1].extent, (280.5, 480.5, 200.5, 360.5))
-        self.assertIs(img.windows[0].data, self.ccd["E1"].data)
+        assert [w.label for w in img.windows] == ["E1", "F1"]
+        assert img.windows[1].extent == (280.5, 480.5, 200.5, 360.5)
+        assert img.windows[0].data is self.ccd["E1"].data
         copy = ccd_image(self.ccd, copy=True)
-        self.assertIsNot(copy.windows[0].data, self.ccd["E1"].data)
-        self.assertEqual(img.signature(), copy.signature())
+        assert copy.windows[0].data is not self.ccd["E1"].data
+        assert img.signature() == copy.signature()
 
 
-class TestSeriesData(unittest.TestCase):
+class TestSeriesData:
     def test_append_trim(self):
         d = SeriesData(capacity=2)
         d.append(np.arange(5.0), np.arange(5.0) * 2, 0.1, Symbol.FILLED_CIRCLE)
         d.append([5.0, 6.0], [10.0, 12.0], [0.1, 0.2], [Symbol.CROSS, Symbol.CROSS])
-        self.assertEqual(len(d), 7)
-        self.assertTrue(d.monotonic)
-        self.assertEqual(list(d.symb[-2:]), [5, 5])
+        assert len(d) == 7
+        assert d.monotonic
+        assert list(d.symb[-2:]) == [5, 5]
         d.trim(2.5)
-        self.assertEqual(list(d.t), [3.0, 4.0, 5.0, 6.0])
-        self.assertEqual(list(d.f), [6.0, 8.0, 10.0, 12.0])
-        self.assertEqual(d.visible_slice(4.0, 4.5), slice(0, 3))
-        self.assertEqual(d.ntrimmed, 3)
+        assert list(d.t) == [3.0, 4.0, 5.0, 6.0]
+        assert list(d.f) == [6.0, 8.0, 10.0, 12.0]
+        assert d.visible_slice(4.0, 4.5) == slice(0, 3)
+        assert d.ntrimmed == 3
         d.set([1.0], [1.0], 0, 17)
-        self.assertEqual(d.ntrimmed, 0)
+        assert d.ntrimmed == 0
 
     def test_non_monotonic(self):
         d = SeriesData()
         d.append([1.0, 3.0, 2.0], [1, 2, 3], 0, 17)
-        self.assertFalse(d.monotonic)
-        self.assertEqual(d.visible_slice(0, 1), slice(0, 3))
+        assert not d.monotonic
+        assert d.visible_slice(0, 1) == slice(0, 3)
         d.trim(2.0)
-        self.assertEqual(list(d.t), [3.0, 2.0])
+        assert list(d.t) == [3.0, 2.0]
         d.set([1.0, 2.0], [1, 2], 0, 17)
-        self.assertTrue(d.monotonic)
+        assert d.monotonic
 
 
-class TestNullBackend(unittest.TestCase):
+class TestNullBackend:
     def test_everything(self):
         dev = plotting.open_device("/null")
         panels = dev.image_panels(["1", "2"], 2, 0, 10, 0, 10)
         panels[0].show_ccd(pdat.make_ccd(), 0, 1)
         panels[0].apertures(pdat.make_ccdaper())
         panels[1].defects(pdat.make_ccddefect())
-        self.assertEqual(panels[0].cursor(1, 2), (1, 2, "q"))
+        assert panels[0].cursor(1, 2) == (1, 2, "q")
         (xy,) = dev.xy_panels([PanelSpec("Y", 0, 1, 0, 1)], "X")
         s = xy.series(2, 3)
         s.append([1.0], [2.0], [0.1], [17])
@@ -274,7 +260,7 @@ class TestNullBackend(unittest.TestCase):
         dev.close()
 
 
-class TestReductionPlotter(unittest.TestCase):
+class TestReductionPlotter:
     """Light curve axis logic, independent of any plot device."""
 
     def run_plotter(self, tkeep, nframes=400, ngroup=1, **kwargs):
@@ -299,40 +285,38 @@ class TestReductionPlotter(unittest.TestCase):
         # 400 frames at 2 secs = 13.3 minutes; extend_x = 10
         p = self.run_plotter(0.0)
         for lim in p.limits.values():
-            self.assertEqual(lim[:2], [0, 20.0])
+            assert lim[:2] == [0, 20.0]
         p = self.run_plotter(5.0)
         for lim in p.limits.values():
-            self.assertEqual(lim[:2], [15.0, 20.0])
+            assert lim[:2] == [15.0, 20.0]
         # buffers were trimmed to the last 5 minutes (+1 for hysteresis)
         buf = p.buffers["light"][0][0]
-        self.assertLess(buf.t[-1] - buf.t[0], 6.0)
+        assert buf.t[-1] - buf.t[0] < 6.0
 
     def test_magnitudes_inverted(self):
         p = self.run_plotter(0.0)
         y1, y2 = p.limits["light"][2:]
-        self.assertGreater(y1, y2)
+        assert y1 > y2
         fs = np.concatenate([np.array(b.f) for b, s in p.buffers["light"]])
-        self.assertTrue(y2 <= fs.min() and fs.max() <= y1)
+        assert y2 <= fs.min() and fs.max() <= y1
 
     def test_flux(self):
         p = self.run_plotter(
             0.0, linear=True, position=False, transmission=False, seeing=False
         )
-        self.assertEqual(list(p.panels), ["light"])
+        assert list(p.panels) == ["light"]
         y1, y2 = p.limits["light"][2:]
-        self.assertLess(y1, y2)
+        assert y1 < y2
 
     def test_everything_sent(self):
         p = self.run_plotter(0.0, ngroup=3)
         for pairs in p.buffers.values():
             for buf, series in pairs:
-                self.assertEqual(buf.nsent, len(buf.t))
-                self.assertFalse(getattr(buf, "rescaled", False))
+                assert buf.nsent == len(buf.t)
+                assert not getattr(buf, "rescaled", False)
         # transmission drops by 30% after 70% of the run, so its
         # normalisation will have been increased at the start
-        self.assertTrue(
-            all(100 * b.f[0] / b.fmax <= 110 for b, s in p.buffers["trans"])
-        )
+        assert all(100 * b.f[0] / b.fmax <= 110 for b, s in p.buffers["trans"])
 
 
 def write_frames(n=3):
@@ -376,7 +360,7 @@ RTPLOT_ARGS = [
 ]
 
 
-class TestProfit(unittest.TestCase):
+class TestProfit:
     """Profile fits with the read noise estimated from the data (read < 0)."""
 
     def _ccd(self, peak, offset=0.0, sky=0.0, read=5.0, beta=2.5, fwhm=6.0):
@@ -398,7 +382,7 @@ class TestProfit(unittest.TestCase):
 
         fpar = Fpar("1", "E", 100.0, 100.0, 11.0, 6.0, 5.0)
         results, message = fpar.fit(ccd, "m", 6.0, 21.0, 50.0, 1.5, -1.0, 1.0, 4.0)
-        self.assertIsNotNone(results)
+        assert results is not None
         return message
 
     def test_bright_star(self):
@@ -406,29 +390,22 @@ class TestProfit(unittest.TestCase):
         for peak in (500.0, 30000.0):
             message = self._fit(self._ccd(peak))
             read = float(message.split("read = ")[1].split()[0].rstrip(","))
-            self.assertLess(abs(read - 5.0), 0.5)
+            assert abs(read - 5.0) < 0.5
 
     def test_offset(self):
         # data with an un-subtracted bias level: the offset is removed
         message = self._fit(self._ccd(5000.0, offset=2000.0, sky=100.0))
         corr = float(message.split("bias correction of ")[1].rstrip("."))
-        self.assertLess(abs(corr - 2000.0), 50.0)
+        assert abs(corr - 2000.0) < 50.0
 
 
-class TestScripts(unittest.TestCase):
+class TestScripts:
     """Runs scripts that plot with a '/null' device."""
 
-    def setUp(self):
-        self.cwd = os.getcwd()
-        self.tmp = tempfile.TemporaryDirectory()
-        os.chdir(self.tmp.name)
-        self.env = mock.patch.dict(os.environ, {"HIPERCAM_ENV": self.tmp.name})
-        self.env.start()
-
-    def tearDown(self):
-        self.env.stop()
-        os.chdir(self.cwd)
-        self.tmp.cleanup()
+    @pytest.fixture(autouse=True)
+    def setup(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setenv("HIPERCAM_ENV", str(tmp_path))
 
     def test_hplot(self):
         from hipercam.scripts.hplot import hplot
@@ -438,7 +415,7 @@ class TestScripts(unittest.TestCase):
             [
                 "hplot",
                 "syn",
-                "device=syn.png",
+                "plotfile=syn.png",
                 "ccd=0",
                 "nx=2",
                 "msub=yes",
@@ -451,7 +428,7 @@ class TestScripts(unittest.TestCase):
                 "yhi=384.5",
             ]
         )
-        self.assertTrue(os.path.exists("syn.png"))
+        assert os.path.exists("syn.png")
 
     def test_rtplot(self):
         from hipercam import defect
@@ -471,7 +448,7 @@ class TestScripts(unittest.TestCase):
 
         write_frames()
         with mock.patch.object(nrt, "rtplot") as rtplot:
-            with self.assertWarns(FutureWarning):
+            with pytest.warns(FutureWarning):
                 nrt.nrtplot(
                     [
                         "nrtplot",
@@ -486,7 +463,7 @@ class TestScripts(unittest.TestCase):
         rtplot.assert_called_once_with(
             ["rtplot", "hf", "width=5", "height=4", "cmap=hot"]
         )
-        with self.assertWarns(FutureWarning):
+        with pytest.warns(FutureWarning):
             nrt.nrtplot(
                 [
                     "nrtplot",
@@ -501,121 +478,7 @@ class TestScripts(unittest.TestCase):
             )
 
 
-@unittest.skipUnless(HAVE_PGPLOT, "needs trm.pgplot")
-class TestPgplotBackend(unittest.TestCase):
-    """Renders to PGPLOT's PNG driver. PGPLOT silently fails with long file
-    names, so we work in a temporary directory with short relative names."""
-
-    def setUp(self):
-        self.cwd = os.getcwd()
-        self.tmp = tempfile.TemporaryDirectory()
-        os.chdir(self.tmp.name)
-
-    def tearDown(self):
-        os.chdir(self.cwd)
-        self.tmp.cleanup()
-
-    def test_images_match_baseline(self):
-        import sys
-
-        sys.path.insert(0, os.path.join(BASELINES, ".."))
-        try:
-            import compare
-            import scenarios
-        finally:
-            sys.path.pop(0)
-        scenarios.scenario_images("pgplot", ".")
-        self.assertTrue(os.path.exists("images.png"))
-        base = os.path.join(BASELINES, "images.png")
-        if not os.path.exists(base):
-            self.skipTest("baselines not available")
-        a, b = compare.load(base), compare.load("images.png")
-        self.assertEqual(a.shape, b.shape)
-        # left half (CCD 1) should be essentially identical to the original
-        # code; the right half differs only where the original leaked line
-        # widths.
-        half = a.shape[1] // 2
-        self.assertLess(compare.diff_fraction(a[:, :half], b[:, :half]), 0.002)
-
-    def test_reduce_matches_baseline(self):
-        import sys
-
-        sys.path.insert(0, os.path.join(BASELINES, ".."))
-        try:
-            import compare
-            import scenarios
-        finally:
-            sys.path.pop(0)
-        for name in ("reduce_mag", "reduce_tkeep"):
-            base = os.path.join(BASELINES, name + ".png")
-            if not os.path.exists(base):
-                self.skipTest("baselines not available")
-            getattr(scenarios, "scenario_" + name)("pgplot", ".")
-            frac = compare.diff_fraction(
-                compare.load(base), compare.load(name + ".png")
-            )
-            self.assertLess(frac, 0.001, name)
-
-    def test_device_cursor_maps_panels(self):
-        # pgcurs reports positions in the frame of the starting panel; the
-        # device cursor maps them to the panel the cursor is over
-        from hipercam.plotting.backends import pgplot_
-
-        dev = plotting.open_device("c.png/png", 8, 4, backend="pgplot")
-        dev.image_panels(["1", "2", "3"], 2, 0.5, 100.5, 0.5, 50.5)
-        vx1, vx2, vy1, vy2 = pgplot_.pg.pgqvp(0)
-        sx = 100.0 / (vx2 - vx1)  # data units per panel width
-        sy = 50.0 / (vy2 - vy1)
-
-        def at(x, y):
-            return mock.patch.object(pgplot_.pg, "pgcurs", return_value=(x, y, "a"))
-
-        with at(20.0, 30.0):
-            self.assertEqual(dev.cursor(1.0, 1.0, 0), (0, 20.0, 30.0, "a"))
-        # one panel to the right of panel 0 -> panel 1
-        with at(20.0 + sx, 30.0):
-            pid, x, y, key = dev.cursor(1.0, 1.0, 0)
-        self.assertEqual(pid, 1)
-        self.assertAlmostEqual(x, 20.0, 3)
-        self.assertAlmostEqual(y, 30.0, 3)
-        # one panel down from panel 1 -> panel 3, which does not exist: no change
-        with at(20.0, 30.0 - sy):
-            self.assertEqual(dev.cursor(1.0, 1.0, 1)[0], 1)
-        # down and left from panel 1 -> panel 2
-        with at(20.0 - sx, 30.0 - sy):
-            pid, x, y, key = dev.cursor(1.0, 1.0, 1)
-        self.assertEqual(pid, 2)
-        self.assertAlmostEqual(x, 20.0, 3)
-        self.assertAlmostEqual(y, 30.0, 3)
-        with self.assertWarns(UserWarning):
-            plotting.open_device("d.png/png", backend="pgplot").image_panels(
-                ["1"], 1, 0.5, 100.5, 0.5, 50.5, cmap="hot"
-            )
-
-    def test_xy_replot(self):
-        dev = plotting.open_device("lc.png/png", 8, 6, backend="pgplot")
-        top, bottom = dev.xy_panels(
-            [PanelSpec("Flux", 0, 10, 0, 1, 1.0), PanelSpec("X", 0, 10, -1, 1, 0.5)],
-            "Time",
-        )
-        s = top.series(2, 3)
-        s.append(np.arange(5.0), np.linspace(0.1, 0.9, 5), 0.05, 17)
-        dev.refresh()
-        self.assertEqual(s._ndrawn, 5)
-        self.assertFalse(dev._dirty)
-        top.set_limits(y2=2.0)
-        self.assertTrue(dev._dirty)
-        s.append([5.0], [1.5], [0.1], [5])
-        dev.refresh()
-        self.assertFalse(dev._dirty)
-        self.assertEqual(s._ndrawn, 6)
-        s.trim(2.0)
-        self.assertEqual(s._ndrawn, 4)
-        dev.close()
-        self.assertTrue(os.path.getsize("lc.png") > 1000)
-
-
-class TestOutbox(unittest.TestCase):
+class TestOutbox:
     def test_coalescing(self):
         from hipercam.plotting.qt.protocol import Outbox
 
@@ -630,13 +493,11 @@ class TestOutbox(unittest.TestCase):
         box.put(("limits", "t", 0, 0, 10, None, None))
         box.put(("limits", "t", 0, None, 20, 1, 2))
         msgs = [m for tag, m in box.get_all()]
-        self.assertEqual(
-            [m[0] for m in msgs], ["open", "frame", "append", "frame", "limits"]
-        )
+        assert [m[0] for m in msgs] == ["open", "frame", "append", "frame", "limits"]
         # the newer image replaced the older one, keeping later overlays only
-        self.assertEqual(msgs[1], ("frame", "t", 0, "img2", 3, 4, True, ["c", "d"]))
-        self.assertEqual(msgs[3][3], "imgX")
-        self.assertEqual(msgs[4], ("limits", "t", 0, 0, 20, 1, 2))
+        assert msgs[1] == ("frame", "t", 0, "img2", 3, 4, True, ["c", "d"])
+        assert msgs[3][3] == "imgX"
+        assert msgs[4] == ("limits", "t", 0, 0, 20, 1, 2)
 
     def test_overlays_merge(self):
         from hipercam.plotting.qt.protocol import Outbox
@@ -645,7 +506,7 @@ class TestOutbox(unittest.TestCase):
         box.put(("xy_draw", "t", 0, True, ["a"]))
         box.put(("xy_draw", "t", 0, False, ["b"]))
         ((tag, msg),) = box.get_all()
-        self.assertEqual(msg, ("xy_draw", "t", 0, True, ["a", "b"]))
+        assert msg == ("xy_draw", "t", 0, True, ["a", "b"])
 
     def test_tags_separate(self):
         from hipercam.plotting.qt.protocol import Outbox
@@ -653,7 +514,7 @@ class TestOutbox(unittest.TestCase):
         box = Outbox()
         box.put(("frame", "t", 0, "a", 0, 1, True, []), tag=1)
         box.put(("frame", "t", 0, "b", 0, 1, True, []), tag=2)
-        self.assertEqual(len(box.get_all()), 2)
+        assert len(box.get_all()) == 2
 
     def test_wait_empty(self):
         import threading
@@ -675,27 +536,33 @@ class TestOutbox(unittest.TestCase):
         thread.start()
         for n in range(5):
             box.put(("append", "t", n, [], [], [], []))
-        self.assertTrue(box.wait_empty(5))
-        self.assertEqual(len(got), 5)
+        assert box.wait_empty(5)
+        assert len(got) == 5
         thread.join()
 
 
-@unittest.skipUnless(HAVE_PYQTGRAPH, "needs pyqtgraph")
-class TestQtBackend(unittest.TestCase):
+@pytest.mark.skipif(not HAVE_PYQTGRAPH, reason="needs pyqtgraph")
+class TestQtBackend:
     """The pyqtgraph backend, run on Qt's offscreen platform."""
 
-    @classmethod
-    def setUpClass(cls):
-        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    @pytest.fixture(autouse=True)
+    def setup(self, tmp_path, monkeypatch):
+        if "QT_QPA_PLATFORM" not in os.environ:
+            monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+        self.tmp = tmp_path
+        monkeypatch.chdir(tmp_path)
+        yield
+        from hipercam.plotting.qt import client
 
-    def setUp(self):
-        self.cwd = os.getcwd()
-        self.tmp = tempfile.TemporaryDirectory()
-        os.chdir(self.tmp.name)
-
-    def tearDown(self):
-        os.chdir(self.cwd)
-        self.tmp.cleanup()
+        # In-process devices retain named windows after close.
+        for transport in client._inprocess.values():
+            dispatcher = transport.dispatcher
+            for win in dispatcher.windows.values():
+                win.close()
+                win.deleteLater()
+            dispatcher.windows.clear()
+            dispatcher.owners.clear()
+            transport.app.processEvents()
 
     def _load(self, path):
         import matplotlib.image as mpimg
@@ -712,9 +579,9 @@ class TestQtBackend(unittest.TestCase):
         p2.defects(pdat.make_ccddefect())
         dev.close()
         img = self._load("im.png")
-        self.assertEqual(img.shape[:2], (340, 680))
+        assert img.shape[:2] == (340, 680)
         # plenty of non-white (image) pixels
-        self.assertGreater(np.mean(img[:, :, :3].sum(axis=2) < 2.9), 0.1)
+        assert np.mean(img[:, :, :3].sum(axis=2) < 2.9) > 0.1
 
     def test_svg(self):
         dev = plotting.open_device("lc.svg/svg", 6, 4)
@@ -722,7 +589,7 @@ class TestQtBackend(unittest.TestCase):
         panel.series(2, 3).append(np.arange(10.0), np.linspace(0, 1, 10), 0.05, 17)
         dev.close()
         with open("lc.svg") as fin:
-            self.assertIn("<svg", fin.read(1000))
+            assert "<svg" in fin.read(1000)
 
     def test_reduction(self):
         from hipercam.reduction import ReductionPlotter
@@ -745,9 +612,9 @@ class TestQtBackend(unittest.TestCase):
         top = win.xy_panels[0].plot.getViewBox()
         plotter.close()
         (x1, x2), (y1, y2) = top.viewRange()
-        self.assertEqual((x1, x2), (5.0, 10.0))
-        self.assertTrue(top.state["yInverted"])
-        self.assertTrue(os.path.getsize("lc.png") > 10000)
+        assert (x1, x2) == (5.0, 10.0)
+        assert top.state["yInverted"]
+        assert os.path.getsize("lc.png") > 10000
 
     def test_cursor(self):
         from pyqtgraph.Qt import QtCore, QtGui, QtWidgets
@@ -769,8 +636,8 @@ class TestQtBackend(unittest.TestCase):
             QtWidgets.QApplication.postEvent(win, event)
 
         QtCore.QTimer.singleShot(50, press)
-        self.assertEqual(panel.cursor(100.0, 200.0), (100.0, 200.0, "a"))
-        self.assertIsNone(win.active_cursor)
+        assert panel.cursor(100.0, 200.0) == (100.0, 200.0, "a")
+        assert win.active_cursor is None
         dev.close()
 
     def _drag(self, vb, start, end, shift):
@@ -845,22 +712,22 @@ class TestQtBackend(unittest.TestCase):
         self._drag(vb1, (100, 100), (200, 180), shift=True)
         (x1, x2), (y1, y2) = vb1.viewRange()
         # the rectangle is shown, one axis widened to keep the scales equal
-        self.assertTrue(x1 <= 100.5 and x2 >= 199.5 and y1 <= 100.5 and y2 >= 179.5)
-        self.assertLess(x2 - x1, 250)
-        self.assertLess(y2 - y1, 200)
-        self.assertEqual(vb2.viewRange(), vb1.viewRange())
+        assert x1 <= 100.5 and x2 >= 199.5 and y1 <= 100.5 and y2 >= 179.5
+        assert x2 - x1 < 250
+        assert y2 - y1 < 200
+        assert vb2.viewRange() == vb1.viewRange()
 
         # plain drag pans: same size, shifted
         before = vb1.viewRange()
         self._drag(vb1, (150, 150), (140, 150), shift=False)
         (x1, x2), (y1, y2) = vb1.viewRange()
-        self.assertAlmostEqual(x2 - x1, before[0][1] - before[0][0])
-        self.assertAlmostEqual(x1, before[0][0] + 10)
+        assert round(abs((x2 - x1) - (before[0][1] - before[0][0])), 7) == 0
+        assert round(abs(x1 - (before[0][0] + 10)), 7) == 0
 
         self._double_click(win, vb2)
         for vb in (vb1, vb2):
             (x1, x2), (y1, y2) = vb.viewRange()
-            self.assertTrue(x1 <= 0.5 and x2 >= 512.5 and y1 <= 0.5 and y2 >= 384.5)
+            assert x1 <= 0.5 and x2 >= 512.5 and y1 <= 0.5 and y2 >= 384.5
         dev.close()
 
     def test_rect_zoom_xy(self):
@@ -881,13 +748,13 @@ class TestQtBackend(unittest.TestCase):
         self._drag(top, (2, 0.2), (5, 0.6), shift=True)
         (x1, x2), (y1, y2) = top.viewRange()
         for got, want in zip((x1, x2, y1, y2), (2, 5, 0.2, 0.6)):
-            self.assertAlmostEqual(got, want, places=6)
-        self.assertEqual(bottom.viewRange()[0], [x1, x2])
-        self.assertEqual(bottom.viewRange()[1], [0.0, 5.0])
+            assert round(abs(got - want), 6) == 0
+        assert bottom.viewRange()[0] == [x1, x2]
+        assert bottom.viewRange()[1] == [0.0, 5.0]
 
         self._double_click(win, bottom)
-        self.assertEqual(top.viewRange(), [[0.0, 10.0], [0.0, 1.0]])
-        self.assertEqual(bottom.viewRange(), [[0.0, 10.0], [0.0, 5.0]])
+        assert top.viewRange() == [[0.0, 10.0], [0.0, 1.0]]
+        assert bottom.viewRange() == [[0.0, 10.0], [0.0, 5.0]]
         dev.close()
 
     def test_close_shortcut(self):
@@ -901,13 +768,13 @@ class TestQtBackend(unittest.TestCase):
         win = dev.transport.dispatcher.windows["8"]
         win.activateWindow()
         QtWidgets.QApplication.processEvents()
-        self.assertTrue(win.isVisible())
+        assert win.isVisible()
         QtTest.QTest.keyClick(
             win, QtCore.Qt.Key.Key_W, QtCore.Qt.KeyboardModifier.ControlModifier
         )
         QtWidgets.QApplication.processEvents()
-        self.assertTrue(win.closed)
-        self.assertFalse(win.isVisible())
+        assert win.closed
+        assert not win.isVisible()
         dev.close()
 
     def _key(self, win, char):
@@ -934,7 +801,7 @@ class TestQtBackend(unittest.TestCase):
             panel.plot_ccd(ccd, "p", 5, 99)
         dev.transport.sync()
         win = dev.transport.dispatcher.windows["4"]
-        self.assertTrue(dev.live_events)
+        assert dev.live_events
         vb = win.image_panels[1].plot.getViewBox()
         target = vb.mapViewToScene(QtCore.QPointF(200.0, 100.0))
 
@@ -945,30 +812,30 @@ class TestQtBackend(unittest.TestCase):
         QtCore.QTimer.singleShot(50, act)
         pid, x, y, key = dev.cursor(10.0, 10.0, 0)
         # (the layout may still be settling, so allow a few pixels)
-        self.assertEqual((pid, key), (1, "x"))
-        self.assertLess(abs(x - 200.0), 5)
-        self.assertLess(abs(y - 100.0), 5)
+        assert (pid, key) == (1, "x")
+        assert abs(x - 200.0) < 5
+        assert abs(y - 100.0) < 5
 
         # no cursor active: the key is queued, and collected once
-        self.assertEqual(dev.events(), [])
+        assert dev.events() == []
         self._key(win, " ")
         events = dev.events()
-        self.assertEqual(len(events), 1)
-        self.assertEqual((events[0][0], events[0][3]), (1, " "))
-        self.assertLess(abs(events[0][1] - 200.0), 5)
-        self.assertEqual(dev.events(), [])
+        assert len(events) == 1
+        assert (events[0][0], events[0][3]) == (1, " ")
+        assert abs(events[0][1] - 200.0) < 5
+        assert dev.events() == []
         dev.close()
 
     def test_colour_map(self):
         from hipercam.plotting import cmaps
         from hipercam.plotting.qt.fastitems import FastImageItem
 
-        self.assertIs(cmaps.lut("Greys"), cmaps.GREY)
-        self.assertIs(cmaps.lut(None), cmaps.GREY)
-        with self.assertRaises(ValueError):
+        assert cmaps.lut("Greys") is cmaps.GREY
+        assert cmaps.lut(None) is cmaps.GREY
+        with pytest.raises(ValueError):
             cmaps.lut("no-such-map")
         hot = cmaps.lut("hot")
-        self.assertEqual(hot.shape, (256, 3))
+        assert hot.shape == (256, 3)
         with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
             dev = plotting.open_device("7/xs", backend="pyqtgraph")
         (panel,) = dev.image_panels(["1"], 1, 0.5, 512.5, 0.5, 384.5, cmap="hot")
@@ -976,7 +843,7 @@ class TestQtBackend(unittest.TestCase):
         dev.transport.sync()
         view = dev.transport.dispatcher.windows["7"].image_panels[0]
         item = [i for i in view.images if isinstance(i, FastImageItem)][0]
-        self.assertTrue(np.array_equal(item.lut, cmaps.to_argb32(hot)))
+        assert np.array_equal(item.lut, cmaps.to_argb32(hot))
         dev.close()
 
     def test_rtplot_profile_fits(self):
@@ -1004,7 +871,7 @@ class TestQtBackend(unittest.TestCase):
         env = {
             "HIPERCAM_PLOT_INPROCESS": "1",
             "HIPERCAM_PLOT_NOHOLD": "1",
-            "HIPERCAM_ENV": self.tmp.name,
+            "HIPERCAM_ENV": str(self.tmp),
         }
         with (
             mock.patch.dict(os.environ, env),
@@ -1028,28 +895,27 @@ class TestQtBackend(unittest.TestCase):
                 + RTPLOT_ARGS
             )
         out = "\n".join(" ".join(map(str, c.args)) for c in printed.call_args_list)
-        self.assertIn("2 targets selected", out)
-        self.assertIn("no target added", out)  # the miss
-        self.assertIn("one-off profile fit", out)
+        assert "2 targets selected" in out
+        assert "no target added" in out  # the miss
+        assert "one-off profile fit" in out
         # the targets are in different CCDs, so no angle
-        self.assertNotIn("From target 1 to 2", out)
-        self.assertEqual(calls[0], [])  # the real message path works
+        assert "From target 1 to 2" not in out
+        assert calls[0] == []  # the real message path works
         windows = client._inprocess[False].dispatcher.windows
-        self.assertEqual(len(windows["12"].xy_panels), 2)  # one per target
+        assert len(windows["12"].xy_panels) == 2  # one per target
         (fwhm,) = windows["13"].xy_panels
-        self.assertEqual([len(s.data) for s in fwhm.series], [4, 4])
-        self.assertAlmostEqual(fwhm.series[0].data.f[-1], 3.9, 1)
+        assert [len(s.data) for s in fwhm.series] == [4, 4]
+        assert round(abs(fwhm.series[0].data.f[-1] - 3.9), 1) == 0
         # scrolled along by one frame; Y extended to show FWHMs > fwymax
         (x1, x2), (y1, y2) = fwhm.plot.getViewBox().viewRange()
-        self.assertEqual((x1, x2), (1.0, 5.0))
-        self.assertGreater(y2, 4.87)
+        assert (x1, x2) == (1.0, 5.0)
+        assert y2 > 4.87
         # new windows take the shapes suited to the plots
         from hipercam.scripts.rtplot import FIT_SIZE, FWHM_SIZE
 
         for name, (w, h) in (("12", FIT_SIZE), ("13", FWHM_SIZE)):
-            self.assertAlmostEqual(
-                windows[name].width() / windows[name].height(), w / h, 2
-            )
+            ratio = windows[name].width() / windows[name].height()
+            assert round(abs(ratio - w / h), 2) == 0
 
     def test_rtplot_angle(self):
         # two targets in the same CCD: the angle between them is reported
@@ -1062,7 +928,7 @@ class TestQtBackend(unittest.TestCase):
         env = {
             "HIPERCAM_PLOT_INPROCESS": "1",
             "HIPERCAM_PLOT_NOHOLD": "1",
-            "HIPERCAM_ENV": self.tmp.name,
+            "HIPERCAM_ENV": str(self.tmp),
         }
         from hipercam.plotting.qt import client
 
@@ -1085,7 +951,7 @@ class TestQtBackend(unittest.TestCase):
                 + RTPLOT_ARGS
             )
         out = "\n".join(" ".join(map(str, c.args)) for c in printed.call_args_list)
-        self.assertIn("From target 1 to 2", out)
+        assert "From target 1 to 2" in out
 
     def test_limits_keep_zoom(self):
         # setting X limits or panning keeps the user's zoom in Y and X
@@ -1096,16 +962,16 @@ class TestQtBackend(unittest.TestCase):
         (panel,) = dev.xy_panels([PanelSpec("y", 0, 10, 0, 100)], "x")
         dev.transport.sync()
         win = dev.transport.dispatcher.windows["14"]
-        self.assertAlmostEqual(win.width() / win.height(), 2.0, 2)
+        assert round(abs(win.width() / win.height() - 2.0), 2) == 0
         vb = win.xy_panels[0].plot.getViewBox()
         vb.setRange(xRange=(2, 4), yRange=(20, 30), padding=0)  # user zoom
         panel.set_limits(x1=5, x2=15)
         dev.transport.sync()
-        self.assertEqual(vb.viewRange(), [[5.0, 15.0], [20.0, 30.0]])
+        assert vb.viewRange() == [[5.0, 15.0], [20.0, 30.0]]
         vb.setRange(xRange=(6, 8), padding=0)
         panel.pan(3)
         dev.transport.sync()
-        self.assertEqual(vb.viewRange()[0], [9.0, 11.0])
+        assert vb.viewRange()[0] == [9.0, 11.0]
         dev.close()
         # an existing window keeps its size
         win.resize(500, 400)
@@ -1114,7 +980,7 @@ class TestQtBackend(unittest.TestCase):
                 "14/xs", backend="pyqtgraph", default_size=(6, 3)
             )
         dev.transport.sync()
-        self.assertEqual((win.width(), win.height()), (500, 400))
+        assert (win.width(), win.height()) == (500, 400)
         dev.close()
 
     def test_minmax_decimate(self):
@@ -1125,26 +991,26 @@ class TestQtBackend(unittest.TestCase):
         f[500] = 10.0
         f[700] = -10.0
         td, fd = minmax_decimate(t, f, 100)
-        self.assertLessEqual(len(td), 2 * 100 + 10)
-        self.assertEqual(fd.max(), 10.0)
-        self.assertEqual(fd.min(), -10.0)
-        self.assertTrue(np.all(np.diff(td) > 0))  # order kept
-        self.assertEqual(list(td[-5:]), [1000.0, 1001.0, 1002.0, 1003.0, 1004.0])
-        self.assertEqual(minmax_decimate(t[:50], f[:50], 100)[0].size, 50)
+        assert len(td) <= 2 * 100 + 10
+        assert fd.max() == 10.0
+        assert fd.min() == -10.0
+        assert np.all(np.diff(td) > 0)  # order kept
+        assert list(td[-5:]) == [1000.0, 1001.0, 1002.0, 1003.0, 1004.0]
+        assert minmax_decimate(t[:50], f[:50], 100)[0].size == 50
 
     def test_stride_slice(self):
         from hipercam.plotting.qt.fastitems import stride_slice
 
-        self.assertEqual(stride_slice(50, 7, 100), slice(0, 50, 1))
+        assert stride_slice(50, 7, 100) == slice(0, 50, 1)
         # step: the smallest power of two leaving at most nmax
         sl = stride_slice(1000, 0, 100)
-        self.assertEqual(sl.step, 16)
-        self.assertLessEqual(len(range(1000)[sl]), 100)
+        assert sl.step == 16
+        assert len(range(1000)[sl]) <= 100
         # anchored on the absolute index: the same points as the range moves
         a = set(range(1000)[stride_slice(1000, 0, 100)])
         b = {i + 37 for i in range(1000)[stride_slice(1000, 37, 100)]}
-        self.assertTrue(all(i % 16 == 0 for i in a | b))
-        self.assertEqual(a & set(range(37, 1000)), b & set(range(1000)))
+        assert all(i % 16 == 0 for i in a | b)
+        assert a & set(range(37, 1000)) == b & set(range(1000))
 
     def test_argb_kernel(self):
         from hipercam.plotting.qt.fastitems import GREY_ARGB, _to_argb
@@ -1154,20 +1020,20 @@ class TestQtBackend(unittest.TestCase):
         _to_argb(img, 1, 1, np.float32(0.0), np.float32(2.55), GREY_ARGB, out)
         grey = out & 0xFF
         # low white, high black, NaN black
-        self.assertEqual(list(grey[0]), [255, 128, 0, 0, 0])
-        self.assertTrue(np.all(out >> 24 == 0xFF))
+        assert list(grey[0]) == [255, 128, 0, 0, 0]
+        assert np.all(out >> 24 == 0xFF)
         out2 = np.empty((1, 3), dtype=np.uint32)
         _to_argb(img, 1, 2, np.float32(0.0), np.float32(2.55), GREY_ARGB, out2)
-        self.assertEqual(list(out2[0] & 0xFF), [255, 0, 0])
+        assert list(out2[0] & 0xFF) == [255, 0, 0]
         # an arbitrary colour table
         lut = np.arange(256, dtype=np.uint32) * 7
         _to_argb(img, 1, 1, np.float32(0.0), np.float32(2.55), lut, out)
-        self.assertEqual(list(out[0]), [0, 127 * 7, 255 * 7, 255 * 7, 255 * 7])
+        assert list(out[0]) == [0, 127 * 7, 255 * 7, 255 * 7, 255 * 7]
 
     def test_argb_cpp(self):
         from hipercam.plotting.qt import fastitems
 
-        self.assertTrue(fastitems.HAVE_CPP, "C++ extension _display_cpp not built")
+        assert fastitems.HAVE_CPP, "C++ extension _display_cpp not built"
         lut = fastitems.GREY_ARGB
         rng = np.random.default_rng(2)
         img = rng.normal(500, 200, (300, 401)).astype(np.float32)
@@ -1176,12 +1042,12 @@ class TestQtBackend(unittest.TestCase):
             out = np.empty(shape, dtype=np.uint32)
             fastitems._to_argb(img, s, s, np.float32(100.0), np.float32(0.5), lut, out)
             ref = np.clip(255.0 - (img[::s, ::s] - 100.0) * 0.5, 0, 255).astype(int)
-            self.assertLessEqual(np.abs((out & 0xFF).astype(int) - ref).max(), 1)
-        with self.assertRaises(TypeError):
+            assert np.abs((out & 0xFF).astype(int) - ref).max() <= 1
+        with pytest.raises(TypeError):
             fastitems._to_argb(img, 1, 1, 0.0, 1.0, lut, np.empty((300, 401), np.int32))
-        with self.assertRaises(RuntimeError):
+        with pytest.raises(RuntimeError):
             fastitems._to_argb(img, 1, 1, 0.0, 1.0, lut, np.empty((3, 4), np.uint32))
-        with self.assertRaises(RuntimeError):
+        with pytest.raises(RuntimeError):
             fastitems._to_argb(
                 img, 1, 1, 0.0, 1.0, lut[:10], np.empty((300, 401), np.uint32)
             )
@@ -1204,7 +1070,7 @@ class TestQtBackend(unittest.TestCase):
         col = img[:, img.shape[1] // 2]
         dark = np.where(col < 0.3)[0]
         light = np.where(col > 2.7)[0]
-        self.assertLess(dark.mean(), light.mean())  # dark rows nearer the top
+        assert dark.mean() < light.mean()  # dark rows nearer the top
 
     def test_zoom_resamples(self):
         from hipercam.plotting.qt.fastitems import FastImageItem
@@ -1219,11 +1085,11 @@ class TestQtBackend(unittest.TestCase):
         dev.transport.sync()
         view = win.image_panels[0]
         items = [i for i in view.images if isinstance(i, FastImageItem)]
-        self.assertTrue(items)
-        self.assertGreater(max(items[0].strides), 1)
+        assert items
+        assert max(items[0].strides) > 1
         view.plot.getViewBox().setRange(xRange=(1, 50), yRange=(1, 40), padding=0)
         dev.transport.sync()
-        self.assertEqual(items[0].strides, (1, 1))
+        assert items[0].strides == (1, 1)
         dev.close()
 
     def test_context_menu_numpy_limits(self):
@@ -1236,12 +1102,12 @@ class TestQtBackend(unittest.TestCase):
         dev.transport.sync()
         win = dev.transport.dispatcher.windows["8"]
         vb = win.image_panels[0].vb
-        self.assertIs(type(vb.state["yInverted"]), bool)
+        assert type(vb.state["yInverted"]) is bool
         vb.menu.updateState()
         (panel,) = dev.xy_panels([PanelSpec("f", lo, hi, hi, lo)], "t")
         dev.transport.sync()
         vb = win.xy_panels[0].vb
-        self.assertIs(type(vb.state["yInverted"]), bool)
+        assert type(vb.state["yInverted"]) is bool
         vb.menu.updateState()
         dev.close()
 
@@ -1261,13 +1127,13 @@ class TestQtBackend(unittest.TestCase):
         (x1, x2), (y1, y2) = views[1].viewRange()
         for vb in (views[0], views[2]):
             (a1, a2), (b1, b2) = vb.viewRange()
-            self.assertAlmostEqual(a1, x1, 3)
-            self.assertAlmostEqual(a2, x2, 3)
-            self.assertAlmostEqual(b1, y1, 3)
-            self.assertAlmostEqual(b2, y2, 3)
+            assert round(abs(a1 - x1), 3) == 0
+            assert round(abs(a2 - x2), 3) == 0
+            assert round(abs(b1 - y1), 3) == 0
+            assert round(abs(b2 - y2), 3) == 0
         views[2].translateBy(x=30, y=-20)
-        self.assertAlmostEqual(views[0].viewRange()[0][0], x1 + 30, 3)
-        self.assertAlmostEqual(views[1].viewRange()[1][0], y1 - 20, 3)
+        assert round(abs(views[0].viewRange()[0][0] - (x1 + 30)), 3) == 0
+        assert round(abs(views[1].viewRange()[1][0] - (y1 - 20)), 3) == 0
         dev.close()
 
     def test_window_labels_hidden_out_of_view(self):
@@ -1282,18 +1148,18 @@ class TestQtBackend(unittest.TestCase):
         labels = {
             lab.item.text(): lab for lab in view.static if isinstance(lab, FreeText)
         }
-        self.assertEqual(sorted(labels), ["E1", "F1"])
-        self.assertTrue(all(lab.item.isVisible() for lab in labels.values()))
+        assert sorted(labels) == ["E1", "F1"]
+        assert all(lab.item.isVisible() for lab in labels.values())
         # zoom on window F1 (lower-left corner at 280.5, 200.5): E1's corner
         # (20.5, 10.5) goes out of view
         vb = view.plot.getViewBox()
         vb.setRange(xRange=(250, 480), yRange=(180, 360), padding=0)
         dev.transport.sync()  # the view updates its transform when painting
-        self.assertFalse(labels["E1"].item.isVisible())
-        self.assertTrue(labels["F1"].item.isVisible())
+        assert not labels["E1"].item.isVisible()
+        assert labels["F1"].item.isVisible()
         view.reset_range()
         dev.transport.sync()
-        self.assertTrue(labels["E1"].item.isVisible())
+        assert labels["E1"].item.isVisible()
         dev.close()
 
     def test_server(self):
@@ -1312,24 +1178,18 @@ class TestQtBackend(unittest.TestCase):
                     panel.apertures(pdat.make_ccdaper())
                     dev.refresh()
                 transport = dev.transport
-                self.assertEqual(transport.sync(), ("sync",))
+                assert transport.sync() == ("sync",)
                 path = os.path.abspath("server.png")
-                self.assertEqual(
-                    transport.call(("save", dev.token, path)), ("saved", path)
-                )
-                self.assertTrue(os.path.getsize(path) > 10000)
+                assert transport.call(("save", dev.token, path)) == ("saved", path)
+                assert os.path.getsize(path) > 10000
                 dev.close()
                 # a second device re-uses the server and the window
                 dev = plotting.open_device("3/xs", backend="pyqtgraph")
-                self.assertIs(dev.transport, transport)
+                assert dev.transport is transport
                 dev.close()
             finally:
-                self.assertTrue(client.stop_server())
+                assert client.stop_server()
                 client._socket = saved
                 import shutil
 
                 shutil.rmtree(sockdir, ignore_errors=True)
-
-
-if __name__ == "__main__":
-    unittest.main()
