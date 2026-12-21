@@ -1,5 +1,52 @@
 # Plotting benchmark results
 
+## Light curves: December 2026 rerun
+
+Measured on an Apple Silicon Mac on external power with Python 3.13,
+pyqtgraph 0.14.0, numpy 2.4.2, and raster rendering. Qt 5 was 5.15.18
+via PyQt5; Qt 6 was 6.12.1 via PySide6. Both used the same checkout
+(`d1d9cae`) and the current stride sampling.
+
+`bench_draw_lc.py` draws five series across five panels, adding one point
+per series per update. The table shows medians of three alternating runs;
+each run reports median flush and paint times over 40 updates.
+
+| Points per series | Qt 5 flush | Qt 5 paint | Qt 6 flush | Qt 6 paint |
+|---:|---:|---:|---:|---:|
+| 1,000 | 0.39 ms | 2.37 ms | 0.47 ms | 3.47 ms |
+| 10,000 | 0.98 ms | 7.72 ms | 1.05 ms | 8.25 ms |
+| 50,000 | 2.97 ms | 8.51 ms | 3.07 ms | 10.03 ms |
+
+`bench_plotting.py`'s synthetic `ReductionPlotter` light-curve benchmark,
+run through an isolated plot server, sent 10,000 updates as fast as
+possible. Median times over three alternating runs were:
+
+| | Qt 5 | Qt 6 |
+|---|---:|---:|
+| Client sends updates | 1.55 s | 1.55 s |
+| Until pending updates are drawn | 1.70 s | 1.86 s |
+
+The server can coalesce updates, so these totals do not represent a full
+paint for each update. They exclude the rest of the reduction pipeline.
+One Qt 6 in-process run took 1.56 s through the final synchronization.
+
+The earlier 50,000-point result below (3.7 ms flush, 4.6 ms paint) used
+min/max decimation. To isolate the sampling change, three alternating Qt 5
+runs temporarily substituted the old `SeriesView.redraw` algorithm into
+the current checkout, without changing files:
+
+| Sampling | Flush | Paint |
+|---|---:|---:|
+| Previous min/max | 3.44 ms | 4.19 ms |
+| Current stride | 2.97 ms | 8.47 ms |
+
+Stride sampling can draw more points and error bars, but avoids showing
+the widened noise envelope produced by min/max sampling. The comparison
+substituted the drawing algorithm only; it is not a full historical
+checkout comparison.
+
+## Earlier measurements
+
 Measured on an Apple Silicon Mac (macOS, Python 3.13, Qt 5.15 via PyQt5,
 pyqtgraph 0.14) with `bench_pgplot_original.py` and `bench_plotting.py`.
 Image tests show full-frame HiPERCAM-sized CCDs (2048 x 1024, four
@@ -78,9 +125,10 @@ series per update, at 50,000 points per series:
 | lines: PlotCurveItem | 3.3 ms | 8.9 ms |
 | dots: pixmap stamped with drawPixmapFragments (default) | 3.7 ms | 4.6 ms |
 
-All use min/max decimation of the visible range to about one bucket per
-device pixel column. Through the server, 10,000 updates sent as fast as
-possible are now drawn as fast as they are sent (1.55 s, previously 2.9 s).
+These measurements used min/max decimation of the visible range to about
+one bucket per device pixel column. Through the server, 10,000 updates sent
+as fast as possible were drawn as fast as they were sent (1.55 s,
+previously 2.9 s).
 
 In these tests OpenGL was again no faster than raster drawing on macOS.
 
