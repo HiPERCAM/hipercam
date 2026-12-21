@@ -136,6 +136,34 @@ def test_svg(workdir):
     fig.close()
     with open("lc.svg") as fin:
         assert "<svg" in fin.read(1000)
+    # it parses, and the closed paths that Qt 6.12 writes survive (bug 11.3)
+    import xml.dom.minidom
+
+    paths = xml.dom.minidom.parse("lc.svg").getElementsByTagName("path")
+    assert paths
+
+
+@needs_qt
+def test_svg_close_paths():
+    # pyqtgraph's SVG exporter, as wrapped, keeps each 'Z' where it was
+    import importlib
+    import xml.dom.minidom
+
+    from hipercam.plotting.qt.scene import keep_svg_close_paths
+
+    module = importlib.import_module("pyqtgraph.exporters.SVGExporter")
+    keep_svg_close_paths()
+    wrapped = module.correctCoordinates
+    keep_svg_close_paths()  # wrapped once only
+    assert module.correctCoordinates is wrapped
+    doc = xml.dom.minidom.parseString(
+        '<svg><g transform="matrix(2,0,0,2,10,0)">'
+        '<path d="M0,0 L1,0 L1,1 Z M2,2 L3,2 Z"/></g></svg>'
+    )
+    node = doc.documentElement
+    module.correctCoordinates(node, [], None, {})
+    d = node.getElementsByTagName("path")[0].getAttribute("d").split()
+    assert d == ["M10.0,0.0", "L12.0,0.0", "L12.0,2.0", "Z", "M14.0,4.0", "L16.0,4.0", "Z"]
 
 
 @needs_qt
@@ -531,6 +559,42 @@ def test_pan_stack(workdir, inprocess):
     # a drag in one panel still moves the stack
     win.xy_panels[0].vb.setXRange(7, 17, padding=0)
     assert win.xy_panels[1].vb.viewRange()[0] == [7.0, 17.0]
+    fig.close()
+
+
+@needs_qt
+def test_reused_window_layout(workdir, inprocess):
+    # a window that held XY panels, re-used for image panels, lays them out
+    # as a new window does: XY panels leave the grid's spacing at 0 (bug 11.5)
+    from pyqtgraph.Qt import QtWidgets
+
+    def image_sizes(title):
+        fig = plotting.open_figure(title, (8, 6), backend="pyqtgraph")
+        return fig, image_panel_sizes(fig, title)
+
+    def image_panel_sizes(fig, title):
+        fig.image_panels(["1", "2", "3"], 2, (0.5, 512.5, 0.5, 384.5))
+        fig.refresh()
+        QtWidgets.QApplication.processEvents()
+        win = window(fig, title)
+        win.fit_image_panels()
+        QtWidgets.QApplication.processEvents()
+        return [
+            (p.plot.pos().x(), p.plot.pos().y(), p.plot.width(), p.plot.height())
+            for p in win.image_panels
+        ]
+
+    fig, fresh = image_sizes("new window layout")
+    fig.close()
+    assert len({size[2:] for size in fresh}) == 1
+
+    fig = plotting.open_figure("reused window layout", (8, 6), backend="pyqtgraph")
+    fig.xy_panels(
+        [PanelSpec("Flux", 0, 10, 0, 1, 3), PanelSpec("FWHM", 0, 10, 0, 5, 1)], "Time"
+    )
+    fig.refresh()
+    QtWidgets.QApplication.processEvents()
+    assert image_panel_sizes(fig, "reused window layout") == fresh
     fig.close()
 
 

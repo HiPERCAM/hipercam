@@ -242,6 +242,42 @@ def draw_primitives(plot, prims):
     return items
 
 
+def keep_svg_close_paths():
+    """Lets pyqtgraph's SVG exporter read the path data that Qt 6.12 writes.
+
+    The exporter's correctCoordinates (pyqtgraph 0.14) reads a path's data
+    as space-separated 'x,y' pairs, each perhaps after a command letter
+    ('M0,0 L1,0'), but Qt 6.12 ends closed paths with a separate 'Z', on
+    which it fails. This wraps it, once, to take the 'Z's out and put each
+    back where it was afterwards: correctCoordinates writes one pair for
+    each it reads. Harmless where the exporter has no such problem.
+    """
+    import importlib
+
+    module = importlib.import_module("pyqtgraph.exporters.SVGExporter")
+    correct = module.correctCoordinates
+    if getattr(correct, "keeps_close_paths", False):
+        return
+
+    def wrapper(node, defs, item, options):
+        closed = []
+        for path in node.getElementsByTagName("path"):
+            tokens = path.getAttribute("d").split()
+            where = [n for n, token in enumerate(tokens) if token in ("Z", "z")]
+            if where:
+                path.setAttribute("d", " ".join(t for t in tokens if t not in ("Z", "z")))
+                closed.append((path, where, tokens))
+        correct(node, defs, item, options)
+        for path, where, tokens in closed:
+            new = path.getAttribute("d").split()
+            for n in where:
+                new.insert(n, tokens[n])
+            path.setAttribute("d", " ".join(new))
+
+    wrapper.keeps_close_paths = True
+    module.correctCoordinates = wrapper
+
+
 class FreeText:
     """Text attached to a data position but not clipped to the plot's view
     box, since PGPLOT does not clip text: window labels in particular often
@@ -672,6 +708,9 @@ class PlotWindow(pg.GraphicsView):
         self.notify = None
         self.grid = pg.GraphicsLayout()
         self.setCentralItem(self.grid)
+        # the layout's own spacing, which setup_xy_panels changes
+        layout = self.grid.layout
+        self._spacing = (layout.horizontalSpacing(), layout.verticalSpacing())
         self.image_panels = []
         self.xy_panels = []
         self.series = {}
@@ -706,9 +745,16 @@ class PlotWindow(pg.GraphicsView):
         """Removes all panels (keeping the window, its size and position)."""
         self.finish_cursor("q")
         self.events.clear()
+        # undo what setting up the panels changed in the layout, so that a
+        # window re-used for another kind of panel lays them out as a new
+        # one does: the spacing (the panels' size limits go with them, and
+        # the rows' stretch factors with the rows)
         self.grid.clear()
+        layout = self.grid.layout
+        layout.setHorizontalSpacing(self._spacing[0])
+        layout.setVerticalSpacing(self._spacing[1])
         if self._margins is not None:
-            self.grid.layout.setContentsMargins(*self._margins)
+            layout.setContentsMargins(*self._margins)
             self._margins = None
         self.image_panels = []
         self.xy_panels = []
@@ -851,6 +897,7 @@ class PlotWindow(pg.GraphicsView):
                 app.processEvents()
 
         if path.lower().endswith(".svg"):
+            keep_svg_close_paths()
             exporter = exporters.SVGExporter(self.scene())
         else:
             exporter = exporters.ImageExporter(self.scene())
