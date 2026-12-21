@@ -570,6 +570,31 @@ class TestQtBackend:
 
         return mpimg.imread(path)
 
+    def test_sync_processes_pending_layout(self):
+        from pyqtgraph.Qt import QtCore
+
+        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+            dev = plotting.open_device("sync/xs", backend="pyqtgraph")
+        events = []
+
+        class Receiver(QtCore.QObject):
+            def event(self, event):
+                if event.type() == QtCore.QEvent.Type.User:
+                    QtCore.QCoreApplication.postEvent(
+                        self, QtCore.QEvent(QtCore.QEvent.Type.LayoutRequest)
+                    )
+                elif event.type() == QtCore.QEvent.Type.LayoutRequest:
+                    events.append("layout")
+                return super().event(event)
+
+        receiver = Receiver()
+        QtCore.QCoreApplication.postEvent(
+            receiver, QtCore.QEvent(QtCore.QEvent.Type.User)
+        )
+        dev.transport.sync()
+        assert events == ["layout"]
+        dev.close()
+
     def test_png(self):
         dev = plotting.open_device("im.png/png", 8, 4, backend="pyqtgraph")
         p1, p2 = dev.image_panels(["CCD 1", "CCD 2"], 2, 0.5, 512.5, 0.5, 384.5)

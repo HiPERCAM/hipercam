@@ -288,6 +288,11 @@ class InProcessTransport:
 
     def sync(self):
         self.refresh(True)
+        from pyqtgraph.Qt import QtCore
+
+        # Layout requests posted during refresh can schedule further Qt events.
+        self.app.sendPostedEvents(None, QtCore.QEvent.Type.LayoutRequest)
+        self.app.processEvents()
         return ("sync",)
 
     def hold(self):
