@@ -10,8 +10,10 @@ Run them from the repository root with `PYTHONPATH=.` so that the checkout
   with overlays, a profile fit, light curves, reduce's plots) through
   `hipercam.plotting` with any backend.
 * `bench_plotting.py` — timings of the backends (pgplot, pyqtgraph via the
-  plot server, pyqtgraph in-process). Results, including those of the
-  original PGPLOT code, are summarised in `RESULTS.md`.
+  plot server, pyqtgraph in-process), now also the opt-in tests
+  `hipercam/tests/plotting/perf_test.py` (`pytest -m perf`). Results,
+  including those of the original PGPLOT code, are summarised in
+  `RESULTS.md`.
 
 The scenarios and the synthetic data for both live in
 `hipercam/tests/plotting/data.py`.

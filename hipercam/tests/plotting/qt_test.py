@@ -7,7 +7,6 @@ plot server of its own.
 
 import importlib
 import os
-import tempfile
 import threading
 import time
 from unittest import mock
@@ -1011,18 +1010,6 @@ def test_rtplot_closed_while_selecting(workdir, inprocess, monkeypatch, capsys):
 
 
 # The plot server and hplotserver
-
-
-@pytest.fixture
-def server_dir(monkeypatch):
-    """A new directory for a plot server's socket, key and log (short, for
-    the socket path limit)."""
-    import shutil
-
-    path = tempfile.mkdtemp(dir="/tmp" if os.path.isdir("/tmp") else None)
-    monkeypatch.setenv("HIPERCAM_PLOT_DIR", path)
-    yield path
-    shutil.rmtree(path, ignore_errors=True)
 
 
 @needs_qt

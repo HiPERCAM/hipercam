@@ -2,7 +2,13 @@
 off the screen and away from the user's plot server are in the conftest of
 hipercam.tests."""
 
+import os
+import tempfile
+
 import pytest
+
+#: rows of timings from the perf tests, for the terminal summary
+_perf_rows = []
 
 
 @pytest.fixture
@@ -28,6 +34,32 @@ def inprocess(monkeypatch):
     for transport in client._inprocess.values():
         for window in list(transport.dispatcher.windows.values()):
             window.close()
+
+
+@pytest.fixture
+def server_dir(monkeypatch):
+    """A new directory for a plot server's socket, key and log (short, for
+    the socket path limit)."""
+    import shutil
+
+    path = tempfile.mkdtemp(dir="/tmp" if os.path.isdir("/tmp") else None)
+    monkeypatch.setenv("HIPERCAM_PLOT_DIR", path)
+    yield path
+    shutil.rmtree(path, ignore_errors=True)
+
+
+@pytest.fixture
+def perf_report():
+    """A function taking a line of timings from a perf test, for the
+    terminal summary."""
+    return _perf_rows.append
+
+
+def pytest_terminal_summary(terminalreporter):
+    if _perf_rows:
+        terminalreporter.section("plotting perf")
+        for row in _perf_rows:
+            terminalreporter.line(row)
 
 
 @pytest.fixture

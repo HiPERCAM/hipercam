@@ -126,6 +126,11 @@ run pytest from the repository root::
   pip install -e ".[test]"
   python -m pytest
 
+Timings of the plotting backends are left out unless asked for. They
+print their numbers at the end rather than checking them::
+
+  python -m pytest -m perf hipercam/tests/plotting
+
 
 Third-Party Modules
 ===================
