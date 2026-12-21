@@ -1,7 +1,7 @@
 """
-matplotlib backend ('matplotlib'), the one ``auto`` falls back to when Qt
-cannot be imported, and the one that writes files of the types the Qt
-backend cannot.
+matplotlib backend ('matplotlib'), the one ``auto`` uses unless the
+optional Qt plotting is installed, and the one that writes files of the
+types the Qt backend cannot.
 
 Windows are ordinary pyplot figures, drawn with matplotlib's blitting (the
 :class:`~hipercam.plotting.mpl.animation.AnimationManager` of the

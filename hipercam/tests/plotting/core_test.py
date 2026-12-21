@@ -8,6 +8,7 @@ import importlib
 import os
 import subprocess
 import sys
+import warnings
 from unittest import mock
 
 import numpy as np
@@ -128,25 +129,54 @@ def test_geometry(opened):
         plotting.open_figure("hello", (5, 4, 100))
 
 
-def test_backend_fallback(opened, monkeypatch):
+@pytest.mark.parametrize("error", [plotting.BackendNotInstalled, ImportError])
+def test_backend_fallback(opened, monkeypatch, error):
+    # the default backend not installed (BackendNotInstalled), which needs no
+    # warning, or installed but failing to load (ImportError), which does
     factory = plotting._load_backend
 
     def load(name):
         if name == plotting.DEFAULT_BACKEND:
-            raise ImportError("not here")
+            raise error("not here")
         return factory(name)
 
     monkeypatch.setattr(plotting, "_load_backend", load)
-    with pytest.warns(UserWarning):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
         plotting.open_figure("t")
-    assert opened[-1][0] == plotting.FALLBACK_BACKEND
-    # files too, of the default backend's types
-    with pytest.warns(UserWarning):
+        assert opened[-1][0] == plotting.FALLBACK_BACKEND
+        # files too, of the default backend's types
         plotting.open_figure("t", plotfile="p.svg")
-    assert opened[-1][0] == plotting.FALLBACK_BACKEND
+        assert opened[-1][0] == plotting.FALLBACK_BACKEND
+    assert len(caught) == (0 if error is plotting.BackendNotInstalled else 2)
     # no fallback if the backend was asked for explicitly
-    with pytest.raises(ImportError):
+    with pytest.raises(error):
         plotting.open_figure("t", backend=plotting.DEFAULT_BACKEND)
+
+
+def test_missing_modules(monkeypatch):
+    # what a backend needs is looked for before it is loaded
+    assert plotting.missing_modules("matplotlib") == []
+    monkeypatch.setitem(plotting._NEEDS, "pyqtgraph", (
+        ("hipercam_no_such_module",), ("numpy",), ("hipercam_no_a", "hipercam_no_b"),
+    ))
+    assert plotting.missing_modules("pyqtgraph") == [
+        "hipercam_no_such_module", "hipercam_no_a or hipercam_no_b"
+    ]
+    with pytest.raises(plotting.BackendNotInstalled, match=r"hipercam\[qt\]"):
+        plotting._load_backend("pyqtgraph")
+    # which open_figure reports for a backend asked for by name
+    with pytest.raises(plotting.BackendNotInstalled, match="hipercam_no_such_module"):
+        plotting.open_figure("t", backend="qt")
+
+
+def test_hplotserver_without_qt(workdir, monkeypatch, capsys):
+    from hipercam.scripts.hplotserver import hplotserver
+
+    monkeypatch.setitem(plotting._NEEDS, "pyqtgraph", (("hipercam_no_such_module",),))
+    hplotserver(["hplotserver", "status"])
+    out = capsys.readouterr().out
+    assert "not installed" in out and "hipercam[qt]" in out
 
 
 def test_backends_exist():

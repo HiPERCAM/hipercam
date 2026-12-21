@@ -12,7 +12,6 @@ import scipy.spatial as sp
 from astropy.stats import sigma_clip
 from astropy.time import Time
 from matplotlib.ticker import NullFormatter
-from sklearn.cluster import KMeans
 from trm import cline
 
 import hipercam as hcam
@@ -23,6 +22,11 @@ from hipercam.ccd import crop_calib_frame_to
 from hipercam.cline import Cline
 from hipercam.extraction import findStars
 from hipercam.instruments import available_instruments
+
+try:
+    from sklearn.cluster import KMeans
+except ImportError:
+    KMeans = None
 
 __all__ = [
     "aligntool",
@@ -304,6 +308,12 @@ def aligntool(args=None):
             use the small spots for alignment instead of the big spots
     """
 
+    # scikit-learn is optional, needed only here
+    if KMeans is None:
+        raise hcam.HipercamError(
+            "aligntool needs scikit-learn, which is not installed (pip install scikit-learn)"
+        )
+
     command, args = cline.script_args(args)
 
     with Cline("HIPERCAM_ENV", ".hipercam", command, args) as cl:
@@ -366,7 +376,6 @@ def aligntool(args=None):
 
         # set some flags
         server_or_local = source.endswith("s") or source.endswith("l")
-        inst = source[0]
 
         # Some settings for the image plots
         cmap = cl.get_value(
@@ -420,19 +429,11 @@ def aligntool(args=None):
                 "tmax", "maximum time to wait for a new frame [secs]", 10.0, 0.0
             )
         else:
-            # set inst = 'h' as only lists of HiPERCAM files are supported
-            inst = "h"
+            # only lists of HiPERCAM files are supported
             resource = cl.get_value(
                 "flist", "file list", cline.Fname("files.lis", hcam.LIST)
             )
             first = 1
-
-        flist = source.endswith("f")
-        server = source.endswith("s")
-        if inst == "u":
-            instrument = "ULTRA"
-        elif inst == "h":
-            instrument = "HIPER"
 
         # get the labels and maximum dimensions and padding factors
         ccdinf = spooler.get_ccd_pars(source, resource)

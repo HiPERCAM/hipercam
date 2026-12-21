@@ -58,9 +58,10 @@ with the ULTRACAM server.
 Matplotlib-based plots
 ----------------------
 
-All |hiper| plots are made with matplotlib. The interactive commands (e.g.
-|setaper|, |rtplot|, |hplot| and |reduce|) need an interactive matplotlib
-backend:
+|hiper|'s plots are made with matplotlib, unless you install the optional
+Qt plot server for |reduce| and |rtplot| (see :ref:`plotting`). The
+interactive commands (e.g. |setaper|, |rtplot|, |hplot| and |reduce|) need
+an interactive matplotlib backend:
 
 * **Qt** (``QtAgg``) is recommended. It needs one of the Qt Python bindings,
   e.g. ``pip install PyQt6`` (``PyQt5``, ``PySide6`` or ``PySide2`` also

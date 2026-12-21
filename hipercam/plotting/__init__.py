@@ -10,19 +10,21 @@ The backend is chosen by the 'backend' argument of :func:`open_figure`,
 else by the environment variable ``HIPERCAM_PLOT_BACKEND``:
 
 ==============  =============================================================
-``auto``        the default: 'pyqtgraph' if pyqtgraph and Qt can be
-                imported, otherwise 'matplotlib' (with a warning)
-``pyqtgraph``   windows drawn by the hipercam plot server (see
-                :mod:`hipercam.plotting.qt`); files of type png and svg
+``auto``        the default: 'pyqtgraph' if pyqtgraph and a Qt binding are
+                installed (the optional extra ``hipercam[qt]``), otherwise
+                'matplotlib'
 ``matplotlib``  matplotlib windows (see :mod:`hipercam.plotting.mpl.backend`);
                 files of any type matplotlib can write (png, pdf, svg, ps ...)
+``pyqtgraph``   windows drawn by the hipercam plot server (see
+                :mod:`hipercam.plotting.qt`), faster; files of type png and svg
 ``pgplot``      PGPLOT windows; files of type png and ps (needs trm.pgplot)
 ``null``        draws nothing, for tests
 ==============  =============================================================
 
 With ``auto``, files of other types than png and svg are drawn with
 matplotlib. ``qt``, ``mpl`` and ``pgp`` are short for ``pyqtgraph``,
-``matplotlib`` and ``pgplot``.
+``matplotlib`` and ``pgplot``. ``auto`` also falls back to matplotlib, with a
+warning, if the pyqtgraph backend is installed but fails to load.
 
 Backends are imported only when first used, so importing this package does
 not require PGPLOT or Qt.
@@ -46,6 +48,7 @@ helper modules ``base``, ``buffers`` and ``layout``.
 """
 
 import importlib
+import importlib.util
 import os
 
 from .base import Figure, ImagePanel, XYPanel, Series, PanelSpec
@@ -86,8 +89,8 @@ _BACKENDS = {
 #: short names for the backends
 _ALIASES = {"qt": "pyqtgraph", "mpl": "matplotlib", "pgp": "pgplot"}
 
-#: the backend 'auto' uses, and the one it falls back to if that cannot be
-#: imported
+#: the backend 'auto' uses, and the one it falls back to if that is not
+#: installed or cannot be imported
 DEFAULT_BACKEND = "pyqtgraph"
 FALLBACK_BACKEND = "matplotlib"
 
@@ -95,8 +98,40 @@ FALLBACK_BACKEND = "matplotlib"
 #: FALLBACK_BACKEND
 DEFAULT_FILE_TYPES = ("png", "svg")
 
+#: what a backend needs installed, checked before it is loaded, as groups of
+#: modules of which one will do. The pyqtgraph backend imports Qt only in the
+#: plot server, or when it draws a file, so loading it works without Qt.
+_NEEDS = {
+    "pyqtgraph": (("pyqtgraph",), ("PySide6", "PyQt6", "PyQt5")),
+}
+
+#: how to install what each backend in _NEEDS needs
+_INSTALL = {"pyqtgraph": "pip install 'hipercam[qt]'"}
+
+
+class BackendNotInstalled(ImportError):
+    """Raised for a backend whose modules are not installed."""
+
+
+def missing_modules(name):
+    """Lists what the backend 'name' needs but is not installed, e.g.
+    ['pyqtgraph'] or ['PySide6, PyQt6 or PyQt5']; empty if nothing is missing.
+    Looks for the modules without importing them."""
+    return [
+        ", ".join(group[:-1]) + " or " + group[-1] if len(group) > 1 else group[0]
+        for group in _NEEDS.get(name, ())
+        if not any(importlib.util.find_spec(module) for module in group)
+    ]
+
 
 def _load_backend(name):
+    missing = missing_modules(name)
+    if missing:
+        raise BackendNotInstalled(
+            f"the '{name}' plotting backend needs {' and '.join(missing)}, which"
+            f" {'is' if len(missing) == 1 else 'are'} not installed"
+            f" ({_INSTALL[name]})"
+        )
     module, attr = _BACKENDS[name].split(":")
     return getattr(importlib.import_module(module), attr)
 
@@ -169,12 +204,15 @@ def open_figure(title, geometry=None, plotfile=None, backend=None, default_size=
     except ImportError as err:
         if not auto or name == FALLBACK_BACKEND:
             raise
-        import warnings
+        # an optional backend that isn't installed is the normal case for
+        # auto; one that is but fails to load is worth a warning
+        if not isinstance(err, BackendNotInstalled):
+            import warnings
 
-        warnings.warn(
-            f"could not use the '{name}' plotting backend ({err}); "
-            f"trying '{FALLBACK_BACKEND}'"
-        )
+            warnings.warn(
+                f"could not use the '{name}' plotting backend ({err}); "
+                f"trying '{FALLBACK_BACKEND}'"
+            )
         factory = _load_backend(FALLBACK_BACKEND)
 
     geometry = tuple(geometry or ())

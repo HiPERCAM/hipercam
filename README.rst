@@ -69,7 +69,7 @@ If you have multiple versions of python, then you might need to
 specify pip3. If you want a self-contained install, I suggest looking
 into using "pipenv".
 
-All plotting is done with matplotlib. The interactive commands such as
+Plotting is done with matplotlib. The interactive commands such as
 ``setaper``, ``rtplot`` and ``reduce`` need an interactive matplotlib
 backend; Qt is recommended (``pip install PyQt6``, or ``PyQt5`` /
 ``PySide6``), although Tk (``TkAgg``) works too. Select the backend
@@ -77,6 +77,11 @@ with the line ``backend: QtAgg`` in your matplotlibrc file (usually
 ~/.config/matplotlib/matplotlibrc), or by setting the environment
 variable ``MPLBACKEND=QtAgg``. See the installation section of the
 documentation for more details.
+
+For faster plots in ``reduce`` and ``rtplot``, also install the optional
+Qt plot server::
+
+  pip install ".[qt]" --user
 
 Building from Source
 ====================
@@ -135,8 +140,11 @@ print their numbers at the end rather than checking them::
 Third-Party Modules
 ===================
 
-These extras will get automatically installed if necessary by pip, for instance
-by using ``pip install . --user``.
+These will get automatically installed if necessary by pip, for instance
+by using ``pip install . --user``, except for those marked optional, which
+are needed only by particular commands or options. Install those if you
+need them, by name or, where given, as an extra of hipercam (e.g.
+``pip install ".[qt]" --user``).
 
 If something seems amiss, here are details of the third-party packages
 which you can either install via pip or by looking for the packages in
@@ -144,6 +152,9 @@ your O/S package manager.
 
   astropy :
          astronomical Python package with lots of useful stuff.
+
+  bottleneck (optional) :
+         faster means and medians in shiftadd; numpy's are used without it.
 
   pybind11 :
          Lightweight C++ binding library used to expose compiled helpers for
@@ -157,6 +168,9 @@ your O/S package manager.
 
   keyring:
          Used in 'logsearch' to store some passwords safely.
+
+  lacosmic (optional) :
+         cosmic-ray removal in rtplot (``fcosmic=yes``, experimental).
 
   matplotlib :
          standard plotting package for Python. The interactive
@@ -174,8 +188,14 @@ your O/S package manager.
          to do with generation of spreadsheets and logs in the
          pipeline (see also xlsxwriter below).
 
+  photutils (optional, extra ``psf``) :
+         PSF photometry in reduce, and psfaper.
+
   requests :
          http request module. It may well be installed already.
+
+  scikit-learn (optional) :
+         needed by aligntool.
 
   scipy :
          Scientific software for Python, closely linked to numpy.
@@ -183,18 +203,18 @@ your O/S package manager.
   sep :
          astronomical source extractor based on Bertin's source extractor.
 
-  reproject:
+  reproject (optional) :
          The reproject package implements image reprojection methods
-         for astronomical images. This is an optional dependency,
-         but you will need it for `shiftadd` to work.
+         for astronomical images. You will need it for `shiftadd` to
+         work.
 
   setuptools_scm :
          package to manage version numbers from the git repository
 
-  pyqtgraph, PySide6 :
-         used for the fast, updating plots of reduce, rtplot etc. They
-         are installed automatically. Any other Qt binding supported by
-         pyqtgraph (PyQt5, PyQt6) works too.
+  pyqtgraph, PySide6 (optional, extra ``qt``) :
+         the faster plot server for reduce and rtplot, which otherwise
+         use matplotlib. Any other Qt binding supported by pyqtgraph
+         (PyQt5, PyQt6) works in place of PySide6.
 
   trm.pgplot (optional) :
          Cython-ised wrapper for PGPLOT which I wrote specifically for
@@ -221,7 +241,7 @@ your O/S package manager.
   websocket-client :
          for talking to the hipercam server.
 
-  xlsxwriter :
+  xlsxwriter (optional) :
          if you want to use the logging scripts hlogger, the object
          search script logsearch, or build log database tools that
          output xlsx files. Since these are unusual, the software is

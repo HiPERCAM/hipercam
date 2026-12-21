@@ -1,5 +1,6 @@
 """
-The pyqtgraph plotting backend ('pyqtgraph' in hipercam.plotting).
+The pyqtgraph plotting backend ('pyqtgraph' in hipercam.plotting). It needs
+pyqtgraph and a Qt binding, the optional extra ``hipercam[qt]``.
 
 Internal: not part of hipercam's public API (see :mod:`hipercam.plotting`),
 so it may change in any release.

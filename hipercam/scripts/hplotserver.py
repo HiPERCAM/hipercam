@@ -1,8 +1,8 @@
-import importlib.util
 import os
 
 from trm import cline
 
+from hipercam import plotting
 from hipercam.cline import Cline
 from hipercam.plotting.qt import client
 
@@ -55,10 +55,11 @@ def hplotserver(args=None):
                 20, 0
             )
 
-    if importlib.util.find_spec("pyqtgraph") is None:
+    missing = plotting.missing_modules("pyqtgraph")
+    if missing:
         print(
-            "The hipercam plot server is not installed: it needs pyqtgraph and a"
-            " Qt binding such as PySide6."
+            f"The hipercam plot server is not installed: it needs {' and '.join(missing)}"
+            " (pip install 'hipercam[qt]')."
         )
         return
 

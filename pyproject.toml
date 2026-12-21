@@ -28,9 +28,8 @@ dependencies = [
     "numpy",
     "pandas",
     "pybind11>=2.6.0",
-    "pyqtgraph>=0.13.7",
-    "PySide6-Essentials",
     "requests",
+    "scipy",
     "sep>=1.4",
     "trm.cline",
     "urllib3>=1.26.5",
@@ -41,6 +40,7 @@ dependencies = [
 dev = ["check-manifest"]
 test = ["coverage", "pytest"]
 psf = ["photutils>=2.1"]
+qt = ["pyqtgraph>=0.13.7", "PySide6-Essentials"]
 
 [project.urls]
 Homepage = "https://github.com/HiPERCAM/hipercam"

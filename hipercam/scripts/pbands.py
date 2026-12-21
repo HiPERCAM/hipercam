@@ -1,12 +1,8 @@
 #!/usr/bin/env python
 
-import os
-import sys
-
 import matplotlib.pyplot as plt
-import numpy as np
 from astropy.timeseries import LombScargle
-from trm import cline, utils
+from trm import cline
 
 import hipercam as hcam
 from hipercam.plotting import mpl
@@ -219,7 +215,9 @@ def pbands(args=None):
         bitmask |= hcam.BAD_TIME
 
     for ccd, ax, col in zip(ccds, axs[:, 0], colours):
-        utils.style_mpl_axes(ax)
+        ax.tick_params(
+            direction="in", bottom=True, top=True, left=True, right=True
+        )
         targ = hlog.tseries(ccd, aper1, "counts")
         if aper2 != "!":
             comp = hlog.tseries(ccd, aper2, "counts")
@@ -251,7 +249,9 @@ def pbands(args=None):
     if pgram:
         # periodograms
         for ccd, ax, col in zip(ccds, axs[:, 1], colours):
-            utils.style_mpl_axes(ax)
+            ax.tick_params(
+                direction="in", bottom=True, top=True, left=True, right=True
+            )
             targ = hlog.tseries(ccd, aper1, "counts")
             if aper2 != "!":
                 comp = hlog.tseries(ccd, aper2, "counts")

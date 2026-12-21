@@ -10,8 +10,9 @@ Plot windows
 |hiper| plots in two ways:
 
 * |reduce| and |rtplot|, which must keep up with data as it arrives, draw
-  through ``hipercam.plotting``, described on this page. Its default backend
-  is a fast plot server based on pyqtgraph; without Qt, it uses matplotlib.
+  through ``hipercam.plotting``, described on this page. They use matplotlib
+  windows, or a faster plot server if you install the optional Qt plotting
+  (see :ref:`plot_server`).
 * The interactive and one-off plotting tools, such as |setaper|, |setdefect|,
   |setfringe|, |psfaper|, |hplot|, |ftargets| and aligntool, use matplotlib,
   so you get its usual pan, zoom and save tools. Nothing on this page affects
@@ -34,17 +35,42 @@ Window                      Contents
 ``rtplot: FWHM history``    |rtplot|'s FWHMs of those targets, frame by frame
 ==========================  ====================================================
 
-A command that opens a window with the title of one that is already open
-takes it over, so running |rtplot| again re-uses its windows, and two copies
-of |rtplot| running at once share them.
-
 The plot width and height parameters of the commands are in inches; leave them
 at 0 to let the program choose.
 
-The plot server
-===============
+matplotlib windows
+==================
 
-On-screen windows are drawn by a separate *plot server* process, which the
+Unless you install the Qt plotting (see below), the windows are matplotlib
+windows, drawn with whichever matplotlib backend is set up (see
+:doc:`installation`). With one that cannot show windows, such as Agg on a
+machine without a display, nothing is shown.
+
+The windows have matplotlib's toolbar, to pan, zoom and save the plots, but
+not its keyboard shortcuts, which would get in the way of the commands' own
+keys (e.g. the space bar in |rtplot| for a one-off profile fit). While the
+toolbar's pan or zoom is on, clicks pan or zoom rather than select. Closing
+the image window of |reduce| or |rtplot| while it runs stops the command;
+closing their other windows just stops those plots. The windows close when
+the command ends, so it waits at the end until you have closed them (or hit
+ctrl-C).
+
+.. _plot_server:
+
+The Qt plot server (optional)
+=============================
+
+For faster plots, install the optional Qt plotting, which needs the
+``pyqtgraph`` and ``PySide6`` packages::
+
+  pip install "hipercam[qt]"
+
+or ``pip install ".[qt]"`` in a copy of the source. |reduce| and |rtplot|
+then use it instead of matplotlib (see `Choosing the plotting backend`_ to
+choose for yourself). Any Qt binding supported by pyqtgraph (PyQt5, PyQt6,
+PySide6) will do in place of PySide6.
+
+Its windows are drawn by a separate *plot server* process, which the
 first command that needs it starts automatically. This has some advantages:
 
 * windows stay up after the command has finished, and the next command
@@ -55,6 +81,10 @@ first command that needs it starts automatically. This has some advantages:
 * drawing never holds up a reduction. If plots are produced faster than they
   can be drawn, the server skips intermediate images rather than falling
   behind; light curve points are never skipped.
+
+A command that opens a window with the title of one that is already open
+takes it over, so running |rtplot| again re-uses its windows, and two copies
+of |rtplot| running at once share them.
 
 You can pan and zoom any plot with the mouse; when a window shows several
 CCDs, they pan and zoom together, as do the stacked light curve panels.
@@ -85,9 +115,9 @@ running, the first command to need the server replaces it.
 Remote use and headless machines
 ================================
 
-Over ``ssh -X`` the server runs on the remote machine and its windows are
-forwarded like any other X application. OpenGL is switched off automatically
-in this case because it tends to be slow or broken over X forwarding.
+Over ``ssh -X`` the windows are forwarded like any other X application. The
+plot server then runs on the remote machine, with OpenGL switched off
+automatically because it tends to be slow or broken over X forwarding.
 
 On machines without a display, set ``HIPERCAM_PLOT_BACKEND=null`` (see
 below) to switch plotting off.
@@ -97,20 +127,12 @@ Choosing the plotting backend
 
 The plotting is "pluggable". Four backends are supplied:
 
-``pyqtgraph`` or ``qt`` (default)
-   Qt-based plotting as described above. Requires the ``pyqtgraph`` and
-   ``PySide6`` packages, which are installed along with |hiper|. Any Qt
-   binding supported by pyqtgraph (PyQt5, PyQt6, PySide6) will do.
-
 ``matplotlib`` or ``mpl``
-   matplotlib windows, used when Qt cannot be imported. They are drawn with
-   whichever matplotlib backend is set up (see :doc:`installation`): with one
-   that cannot show windows, such as Agg on a machine without a display,
-   nothing is shown. They have matplotlib's toolbar, but not its keyboard
-   shortcuts, which would get in the way of the commands' keys; while the
-   toolbar's pan or zoom is on, clicks pan or zoom rather than select. The
-   windows close when the command ends, so it waits at the end until you
-   have closed them.
+   matplotlib windows, as described above.
+
+``pyqtgraph`` or ``qt``
+   The Qt plot server described above, which needs the optional Qt
+   plotting (``pip install "hipercam[qt]"``).
 
 ``pgplot`` or ``pgp``
    The original PGPLOT plotting. Requires PGPLOT and ``trm.pgplot`` (see the
@@ -127,8 +149,8 @@ e.g.::
 
   export HIPERCAM_PLOT_BACKEND=pgplot
 
-The default, ``auto``, uses pyqtgraph, falling back to matplotlib (with a
-warning) if pyqtgraph or Qt cannot be imported.
+The default, ``auto``, uses the Qt plot server if the Qt plotting is
+installed, and matplotlib windows otherwise.
 
 Environment variables
 =====================
@@ -139,11 +161,13 @@ Variable                    Purpose
 HIPERCAM_PLOT_BACKEND       plotting backend to use (``auto``, ``pyqtgraph``
                             or ``qt``, ``matplotlib`` or ``mpl``, ``pgplot``
                             or ``pgp``, ``null``)
-HIPERCAM_PLOT_DIR           directory for the plot server's socket, key and log
+HIPERCAM_PLOT_DIR           directory for the Qt plot server's socket, key and
+                            log
 HIPERCAM_PLOT_FSCALE        scale factor for all text sizes (default 1)
-HIPERCAM_PLOT_OPENGL        ``1`` / ``0`` to force OpenGL drawing on / off. By
-                            default it is off on macOS (where it is slower) and
-                            over SSH, and on elsewhere.
+HIPERCAM_PLOT_OPENGL        ``1`` / ``0`` to force the Qt plot server's OpenGL
+                            drawing on / off. By default it is off on macOS
+                            (where it is slower) and over SSH, and on
+                            elsewhere.
 ==========================  ====================================================
 
 For developers
