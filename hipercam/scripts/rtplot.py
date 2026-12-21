@@ -301,8 +301,8 @@ def rtplot(args=None):
            PGPLOT-style name, e.g. '3/xs'.
 
         fwnmax : int [if profit; hidden]
-           maximum number of frames to show in the FWHM plot (< 2 ==> no
-           plot). The plot starts to scroll along once it is filled.
+           maximum number of frames to show in the FWHM plot. The plot
+           scrolls once filled; values < 2 show all frames without scrolling.
 
         fwymax : float [if profit; hidden]
            initial maximum FWHM to plot on Y-axis [unbinned pixels]. The
@@ -700,8 +700,8 @@ def rtplot(args=None):
             fheight = cl.get_value("fheight", "fit plot height (inches)", 0.0)
             fwdevice = cl.get_value("fwdevice", "plot device for FWHM history", "3/xs")
             fwnmax = cl.get_value(
-                "fwnmax", "maximum number of frames to show in FWHM plot [< 2 for none]",
-                100, 0,
+                "fwnmax", "maximum frames in FWHM plot [< 2 for unlimited]",
+                100,
             )
             fwymax = cl.get_value(
                 "fwymax", "maximum FWHM value to plot on Y-axis [unbinned pixels]",
@@ -1224,7 +1224,7 @@ def search_prims(fpar, ci=2):
 
 class ProfitPlots:
     """Plots of the profile fits: the radial profile of each target (one
-    panel each) and, optionally, the history of their FWHMs."""
+    panel each) and the history of their FWHMs."""
 
     def __init__(
         self, targets, nfrm, fdevice, fwidth, fheight, fwdevice, fwnmax, fwymax,
@@ -1239,24 +1239,22 @@ class ProfitPlots:
             "Radial distance [unbinned pixels]",
         )
 
-        self.fwdev = None
-        if fwnmax > 1:
-            self.fwdev = plotting.open_device(
-                fwdevice, fwwidth, fwheight, "rtplot: FWHM history",
-                default_size=FWHM_SIZE,
-            )
-            # x2: right-hand limit of the frames shown, ymax: top of the plot
-            self.fwnmax = fwnmax
-            self.x2, self.ymax = nfrm + fwnmax + 1, fwymax
-            (self.fwplot,) = self.fwdev.xy_panels(
-                [PanelSpec("FWHM [unbinned pixels]", nfrm - 1, self.x2, 0.0, fwymax)],
-                "Frame number",
-            )
-            self.colours = [
-                FWHM_COLOURS[n % len(FWHM_COLOURS)] for n in range(len(targets))
-            ]
-            self.series = [self.fwplot.series(col, ch=1.0) for col in self.colours]
-            self.last = [None] * len(targets)
+        self.fwdev = plotting.open_device(
+            fwdevice, fwwidth, fwheight, "rtplot: FWHM history",
+            default_size=FWHM_SIZE,
+        )
+        # x2: right-hand limit of the frames shown, ymax: top of the plot
+        self.fwnmax = fwnmax
+        self.x2, self.ymax = nfrm + max(fwnmax, 2) + 1, fwymax
+        (self.fwplot,) = self.fwdev.xy_panels(
+            [PanelSpec("FWHM [unbinned pixels]", nfrm - 1, self.x2, 0.0, fwymax)],
+            "Frame number",
+        )
+        self.colours = [
+            FWHM_COLOURS[n % len(FWHM_COLOURS)] for n in range(len(targets))
+        ]
+        self.series = [self.fwplot.series(col, ch=1.0) for col in self.colours]
+        self.last = [None] * len(targets)
 
     def update(self, fits, nfrm):
         """Plots the results of the fits (Fpar.fit, None if failed) for frame
@@ -1276,39 +1274,39 @@ class ProfitPlots:
                 fplot.draw(prims)
         self.fdev.refresh()
 
-        if self.fwdev is not None:
-            for n, (series, results) in enumerate(zip(self.series, fits)):
-                if results is not None:
-                    fwhm = results[0].fwhm
-                    series.append([nfrm], [fwhm], [0.0], Symbol.FILLED_CIRCLE)
-                    self.last[n] = (nfrm, fwhm)
-                    if fwhm > 0.95 * self.ymax:
-                        # extend the plot upwards to show the FWHM
-                        self.ymax = 1.25 * fwhm
-                        self.fwplot.set_limits(y1=0.0, y2=self.ymax)
+        for n, (series, results) in enumerate(zip(self.series, fits)):
+            if results is not None:
+                fwhm = results[0].fwhm
+                series.append([nfrm], [fwhm], [0.0], Symbol.FILLED_CIRCLE)
+                self.last[n] = (nfrm, fwhm)
+                if fwhm > 0.95 * self.ymax:
+                    # extend the plot upwards to show the FWHM
+                    self.ymax = 1.25 * fwhm
+                    self.fwplot.set_limits(y1=0.0, y2=self.ymax)
 
-            if nfrm > self.x2 - 1:
-                # scroll the plot along (keeping any zoom), forgetting
-                # points that have scrolled out of view
-                shift = nfrm - self.x2 + 1
-                self.x2 += shift
+        if nfrm > self.x2 - 1:
+            shift = nfrm - self.x2 + 1
+            self.x2 += shift
+            if self.fwnmax < 2:
+                self.fwplot.set_limits(x2=self.x2)
+            else:
+                # Scroll along, forgetting points that have left the plot.
                 self.fwplot.pan(shift)
                 for series in self.series:
                     series.trim(self.x2 - self.fwnmax - 2)
 
-            # label the latest point of each target with its number
-            self.fwplot.clear_overlays()
-            self.fwplot.draw(
-                [
-                    Text(x, y, f" {fpar.ntarg}", col, 1.0, 0.0, 0.0, 2)
-                    for fpar, col, last in zip(self.targets, self.colours, self.last)
-                    if last is not None
-                    for x, y in (last,)
-                ]
-            )
-            self.fwdev.refresh()
+        # label the latest point of each target with its number
+        self.fwplot.clear_overlays()
+        self.fwplot.draw(
+            [
+                Text(x, y, f" {fpar.ntarg}", col, 1.0, 0.0, 0.0, 2)
+                for fpar, col, last in zip(self.targets, self.colours, self.last)
+                if last is not None
+                for x, y in (last,)
+            ]
+        )
+        self.fwdev.refresh()
 
     def close(self):
         self.fdev.close()
-        if self.fwdev is not None:
-            self.fwdev.close()
+        self.fwdev.close()

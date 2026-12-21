@@ -960,6 +960,49 @@ class TestQtBackend:
             ratio = windows[name].width() / windows[name].height()
             assert round(abs(ratio - w / h), 2) == 0
 
+    @pytest.mark.parametrize(
+        "fwnmax, frames, limits",
+        [
+            (-1, list(range(1, 8)), (0.0, 8.0)),
+            (0, list(range(1, 8)), (0.0, 8.0)),
+            (1, list(range(1, 8)), (0.0, 8.0)),
+            (2, list(range(4, 8)), (4.0, 8.0)),
+        ],
+    )
+    def test_rtplot_fwhm_history_limits(self, fwnmax, frames, limits):
+        from hipercam.plotting.qt import client
+        from hipercam.scripts.rtplot import rtplot
+
+        write_frames(7)
+        clicks = iter([(0, 81.0, 61.0, "a"), (0, 0.0, 0.0, "q")])
+        env = {
+            "HIPERCAM_PLOT_INPROCESS": "1",
+            "HIPERCAM_PLOT_NOHOLD": "1",
+            "HIPERCAM_ENV": str(self.tmp),
+        }
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(client.QtDevice, "cursor", lambda *args: next(clicks)),
+        ):
+            rtplot(
+                [
+                    "rtplot",
+                    "device=11/xs",
+                    "defect=none",
+                    "profit=yes",
+                    "fdevice=12/xs",
+                    "fwdevice=13/xs",
+                    f"fwnmax={fwnmax}",
+                    "fwhm=5",
+                ]
+                + RTPLOT_ARGS
+            )
+        (fwhm,) = client._inprocess[False].dispatcher.windows["13"].xy_panels
+        (series,) = fwhm.series
+        assert list(series.data.t) == frames
+        (x1, x2), _ = fwhm.plot.getViewBox().viewRange()
+        assert (x1, x2) == limits
+
     def test_rtplot_angle(self):
         # two targets in the same CCD: the angle between them is reported
         from hipercam.scripts.rtplot import rtplot
