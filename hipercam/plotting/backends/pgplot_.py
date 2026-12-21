@@ -247,6 +247,8 @@ class PgplotFigure(Figure):
                 pg.pgslw(1)
                 pg.pgpt(_f32(p.x), _f32(p.y), PG_SYMBOLS[p.symbol])
             elif isinstance(p, Text):
+                # no box (Text.box): trm.pgplot has neither pgstbg (text
+                # background) nor pgqtxt (to measure the text for one)
                 pg.pgsci(self._ci(p.col))
                 pg.pgsch(_ch(p.fs))
                 pg.pgslw(BOLD_LW if p.bold else 1)

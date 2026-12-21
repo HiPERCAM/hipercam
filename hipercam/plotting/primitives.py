@@ -57,7 +57,9 @@ class Text(NamedTuple):
     """Text at (x,y), font size 'fs' points. 'fjust' is the horizontal
     justification as in PGPLOT's pgptxt: 0 => (x,y) at the left of the
     string, 0.5 centre, 1 right; values beyond 1 shift the text further
-    left. 'y' is the baseline."""
+    left. 'y' is the baseline. 'box' puts it on a translucent box (colour
+    and opacity from the style's 'text.box' parameters), so that it reads
+    over an image."""
 
     x: float
     y: float
@@ -67,6 +69,7 @@ class Text(NamedTuple):
     angle: float = 0.0
     fjust: float = 0.0
     bold: bool = False
+    box: bool = False
 
 
 def rect(xlo, xhi, ylo, yhi, col="black", lw=1, ls=LineStyle.SOLID):

@@ -94,6 +94,10 @@ Params = {
     # hot pixel label font sizes
     "defect.hot.moderate.fs": 10 * FSCALE,
     "defect.hot.severe.fs": 11 * FSCALE,
+    # colour and opacity of the box behind text drawn with box=True
+    # (aperture labels, hot pixels), so that it reads over an image
+    "text.box.col": (0.8, 0.8, 0.8),
+    "text.box.alpha": 0.7,
     # light curve marker size
     "lc.symbol.ms": 3,
     # light curve error bar line width

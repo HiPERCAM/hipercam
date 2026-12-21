@@ -18,7 +18,7 @@ from hipercam import plotting
 from hipercam.plotting import mpl, primitives, PanelSpec
 from hipercam.plotting.mpl import backend as mplb
 from hipercam.plotting.scaling import intensity_limits
-from hipercam.plotting.style import LineStyle, Symbol
+from hipercam.plotting.style import LineStyle, Params, Symbol
 from hipercam.tests.plotting import data as pdat
 
 
@@ -70,6 +70,40 @@ def test_plot_profile_fit():
         assert tuple(dot.get_xydata()[0]) == (100.0, 120.0)
         assert (circ.center, circ.radius) == ((100.0, 120.0), 6.0)
         assert list(sbox.get_xdata()) == [89.0, 111.0, 111.0, 89.0, 89.0]
+    finally:
+        plt.close(fig)
+
+
+def test_apertures_and_defects():
+    # the interactive tools draw apertures and defects from the same
+    # primitives as every backend, one list of artists per label, which they
+    # remove when it changes
+    from matplotlib.text import Annotation
+
+    from hipercam.plotting import overlays
+
+    ccdaper, ccddefect = pdat.make_ccdaper(), pdat.make_ccddefect()
+    fig, ax = plt.subplots()
+    try:
+        apers = mpl.plot_ccd_apertures(ax, ccdaper)
+        assert list(apers) == list(ccdaper)
+        for key, aper in ccdaper.items():
+            assert len(apers[key]) == len(overlays.aperture(aper, key, ccdaper))
+        dfcts = mpl.plot_ccd_defects(ax, ccddefect)
+        assert list(dfcts) == list(ccddefect)
+        assert all(len(artists) == 1 for artists in dfcts.values())
+
+        # aperture labels and hot pixels on a box
+        (label,) = [a for a in apers["1"] if isinstance(a, Annotation)]
+        assert label.get_bbox_patch().get_alpha() == Params["text.box.alpha"]
+        assert tuple(label.get_bbox_patch().get_facecolor()[:3]) == Params["text.box.col"]
+        assert dfcts["5"][0].get_bbox_patch() is not None
+
+        nartists = len(ax.get_children())
+        for artist in apers.pop("1"):
+            artist.remove()
+        assert len(ax.get_children()) == nartists - len(overlays.aperture(ccdaper["1"], "1"))
+        assert mpl.plot_ccd_apertures(ax, None) == mpl.plot_ccd_defects(ax, None) == {}
     finally:
         plt.close(fig)
 

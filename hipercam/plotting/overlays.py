@@ -1,7 +1,9 @@
 """
 Conversion of hipercam objects (apertures, defects) into drawing
-primitives. This mirrors exactly what hipercam's original PGPLOT routines
-(pAper, pDefect) drew.
+primitives: the one definition of how they look, used by every backend and
+by the interactive tools (setaper, setdefect, ...). It follows what
+hipercam's original PGPLOT routines (pAper, pDefect) drew, with the labels
+on a box (Text.box), as the interactive tools have long drawn them.
 """
 
 from .. import defect as _defect
@@ -88,7 +90,7 @@ def aperture(aper, label="", ccdaper=None):
     if label != "":
         prims.append(
             Text(aper.x - aper.rsky2, aper.y - aper.rsky2, label, P["aper.label.col"],
-                 P["aper.label.fs"], 0.0, 1.0, True)
+                 P["aper.label.fs"], 0.0, 1.0, True, box=True)
         )
 
     return prims
@@ -125,7 +127,7 @@ def defect(dfct):
 
     elif isinstance(dfct, _defect.Hot):
         fs = P["defect.hot.moderate.fs"] if moderate else P["defect.hot.severe.fs"]
-        return [Text(dfct.x, dfct.y, f"{int(round(dfct.rate))}", col, fs, 0.0, 0.5)]
+        return [Text(dfct.x, dfct.y, f"{int(round(dfct.rate))}", col, fs, 0.0, 0.5, box=True)]
 
     else:
         raise HipercamError("Did not recognise Defect")

@@ -216,8 +216,14 @@ def draw_primitives(plot, prims):
                 items.append(item)
 
         elif isinstance(p, Text):
+            if p.box:
+                fill = qcolor(Params["text.box.col"])
+                fill.setAlphaF(Params["text.box.alpha"])
+            else:
+                fill = None
             item = pg.TextItem(
-                p.text, color=qcolor(p.col), anchor=(p.fjust, 0.8), angle=p.angle
+                p.text, color=qcolor(p.col), anchor=(p.fjust, 0.8), angle=p.angle,
+                fill=fill,
             )
             item.setFont(qfont(p.fs, bold=p.bold))
             item.setPos(p.x, p.y)

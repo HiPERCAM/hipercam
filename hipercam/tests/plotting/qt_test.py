@@ -659,6 +659,10 @@ def test_fixed_sizes(workdir, inprocess):
             font = text.textItem.font()
             assert font.pointSizeF() == Params["aper.label.fs"]
             assert font.bold()
+            # on the style's translucent box
+            fill = text.fill.color()
+            assert fill.getRgbF()[:3] == pytest.approx(Params["text.box.col"], abs=0.01)
+            assert fill.alphaF() == pytest.approx(Params["text.box.alpha"], abs=0.01)
     # XY panels have sizes of their own
     fig.xy_panels([PanelSpec("Flux", 0, 10, 0, 1)], "Time")
     fig.transport.sync()

@@ -253,7 +253,7 @@ def test_target_aperture():
     assert len(dashed) == 4
     (text,) = [p for p in prims if isinstance(p, primitives.Text)]
     assert (text.x, text.y, text.fjust) == (80.0 - 15.0, 60.0 - 15.0, 1.0)
-    assert (text.fs, text.bold) == (Params["aper.label.fs"], True)
+    assert (text.fs, text.bold, text.box) == (Params["aper.label.fs"], True, True)
 
 
 def test_reference_aperture():
@@ -287,8 +287,8 @@ def test_defects():
     ]
     lines = [p for p in prims if isinstance(p, primitives.Polyline)]
     assert sorted(p.ls for p in lines) == [LineStyle.SOLID, LineStyle.DASHED]
-    texts = sorted(p.text for p in prims if isinstance(p, primitives.Text))
-    assert texts == ["12", "46"]
+    texts = sorted((p.text, p.box) for p in prims if isinstance(p, primitives.Text))
+    assert texts == [("12", True), ("46", True)]
 
 
 def test_compo_dash_dot():
