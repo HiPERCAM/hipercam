@@ -136,6 +136,10 @@ print their numbers at the end rather than checking them::
 
   python -m pytest -m perf hipercam/tests/plotting
 
+They draw off screen, as all the tests do. To include the time taken by
+the display, set ``HIPERCAM_TEST_DISPLAY=1`` when running them; their
+windows then flash up on the screen.
+
 
 Third-Party Modules
 ===================

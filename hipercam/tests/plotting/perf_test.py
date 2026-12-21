@@ -18,7 +18,11 @@ synthetic data of data.py:
     matplotlib  matplotlib with its Agg backend, drawing but showing nothing
 
 The tests run on Qt's offscreen platform and matplotlib's Agg, as all the
-tests do, so the times for drawing on screen will differ.
+tests do, so the times for drawing on screen will differ. To draw on the
+real display instead, with your usual matplotlib backend (windows flash up
+on the screen while they run):
+
+    HIPERCAM_TEST_DISPLAY=1 pytest -m perf hipercam/tests/plotting
 
 For images:
 
@@ -32,6 +36,9 @@ For images:
 For light curves, the program's mean and longest time per update over the
 500 updates before 1000, 5000 and 10000 points per series, and its total
 time for all the updates and until they are drawn.
+
+Each time is also given as a rate (frames or updates per second), which is
+what matters for keeping up with the data.
 """
 
 import time
@@ -152,8 +159,9 @@ def test_images(backend, nccd, perf_report):
 
     perf_report(row(
         f"images, {nccd} CCD{'s' if nccd > 1 else ''}", label,
-        f"program {1000 * program:8.3f} ms/frame, drawn {drawn:2.0f}/{nframes}, "
-        f"display {1000 * display:8.3f} ms/frame",
+        f"program {1000 * program:8.3f} ms/frame {1 / program:8.0f}/s, "
+        f"drawn {drawn:2.0f}/{nframes}, "
+        f"display {1000 * display:8.3f} ms/frame {1 / display:8.0f}/s",
     ))
 
 
@@ -192,9 +200,11 @@ def test_lightcurves(backend, perf_report, tkeep):
         segment = times[max(0, n - 500):n]
         perf_report(row(
             f"{title} {n} {'updates' if tkeep else 'points'}", label,
-            f"update  {segment.mean():8.3f} ms mean,    {segment.max():8.3f} ms longest",
+            f"update  {segment.mean():8.3f} ms mean {1000 / segment.mean():8.0f}/s, "
+            f"{segment.max():8.3f} ms longest",
         ))
     perf_report(row(
         f"{title} {nframes} updates", label,
-        f"program {total:8.3f}  s total,   {drawn:8.3f}  s until drawn",
+        f"program {total:8.3f}  s total {nframes / total:9.0f}/s, "
+        f"{drawn:8.3f}  s until drawn {nframes / drawn:8.0f}/s",
     ))
