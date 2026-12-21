@@ -1,11 +1,12 @@
-import matplotlib as mpl
+import matplotlib
 import matplotlib.pyplot as plt
 from trm import cline
 
 import hipercam as hcam
+from hipercam.plotting import mpl
 from hipercam import utils
 from hipercam.cline import Cline
-from hipercam.scripts.nrtplot import Pfit
+from hipercam.fitting import Pfit
 
 ###################################
 #
@@ -374,7 +375,7 @@ def hplot(args=None):
         thresh = cl.get_value("thresh", "number of RMS to reject at", 4.0)
 
     # create the plot
-    fig, axs = hcam.mpl.plot_frame(
+    fig, axs = mpl.plot_frame(
         mccd=mccd,
         cnams=ccds,
         ncols=nx,
@@ -396,7 +397,7 @@ def hplot(args=None):
 
     if plotfile is not None:
         # save plot to file; the interactive set up below is not needed
-        hcam.mpl.show_or_save(
+        mpl.show_or_save(
             fig, plotfile, dpi=dpi, bbox_inches="tight", pad_inches=0
         )
         return
@@ -411,8 +412,8 @@ def hplot(args=None):
 
     # disable 'r' key as shortcut for reset zoom
     # (it may already be absent, e.g. if set in the user's matplotlibrc)
-    if "r" in mpl.rcParams["keymap.home"]:
-        mpl.rcParams["keymap.home"].remove("r")
+    if "r" in matplotlib.rcParams["keymap.home"]:
+        matplotlib.rcParams["keymap.home"].remove("r")
 
     # create the picker class and connect it to the figure
     picker = PickProfit(
@@ -438,7 +439,7 @@ def hplot(args=None):
     # save window geometry on close
     if memory:
         def save_geometry(event):
-            imwidth, imheight, imxpos, imypos = hcam.mpl.store_window(
+            imwidth, imheight, imxpos, imypos = mpl.store_window(
                 fig, command, args,
             )
             print(
@@ -449,7 +450,7 @@ def hplot(args=None):
         fig.canvas.mpl_connect("close_event", save_geometry)
 
     # finally set up the plot for interactive mode and display
-    hcam.mpl.setup_plot(fig, disable_shortcuts=False)
+    mpl.setup_plot(fig, disable_shortcuts=False)
     plt.show()
 
 
@@ -540,7 +541,7 @@ class PickProfit:
         if self.artists is not None:
             for artist in self.artists:
                 artist.remove()
-        self.artists = pfit.plot(event.inaxes)
+        self.artists = mpl.plot_profile_fit(event.inaxes, pfit)
         self.fig.canvas.draw_idle()
 
         print(

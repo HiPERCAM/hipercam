@@ -39,6 +39,7 @@
 .. |hmeta| replace:: :func:`hmeta <hipercam.scripts.hmeta>`
 .. |hpackage| replace:: :func:`hpackage <hipercam.scripts.hpackage>`
 .. |hplot| replace:: :func:`hplot <hipercam.scripts.hplot>`
+.. |hplotserver| replace:: :func:`hplotserver <hipercam.scripts.hplotserver>`
 .. |joinup| replace:: :func:`joinup <hipercam.scripts.joinup>`
 .. |logsearch| replace:: :func:`logsearch <hipercam.scripts.logsearch>`
 .. |ltimes| replace:: :func:`ltimes <hipercam.scripts.ltimes>`
@@ -58,6 +59,7 @@
 .. |redanal| replace:: :func:`redanal <hipercam.scripts.redanal>`
 .. |redplt| replace:: :func:`redplt <hipercam.scripts.redplt>`
 .. |reduce| replace:: :func:`reduce <hipercam.scripts.reduce>`
+.. |rtplot| replace:: :func:`rtplot <hipercam.scripts.rtplot>`
 .. |rupdate| replace:: :func:`rupdate <hipercam.scripts.rupdate>`
 .. |setaper| replace:: :func:`setaper <hipercam.scripts.setaper>`
 .. |setdefect| replace:: :func:`setdefect <hipercam.scripts.setdefect>`

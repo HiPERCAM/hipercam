@@ -42,7 +42,7 @@ rejection of outliers to remove cosmic rays, or by taking the
 pixel-by-pixel median. These operations can be carried out with
 |combine| once individual exposures have been extracted with
 |grab|. It is always advisable to inspect the frames visually with
-|nrtplot| to check for problems, e.g. with the readout, or light
+|rtplot| to check for problems, e.g. with the readout, or light
 getting onto the images. So long as several tens of bias exposures are
 available, then clipped mean combination of frames is preferable to
 median combination because it leads to a lower level statistical
@@ -128,7 +128,7 @@ correct well, but certainly dark correction should offset the worst
 effects of thermal noise. The effect of hot pixels is particularly
 important in the u-band of ULTRACAM where count rates from targets are
 generally lower. If you plot a defect file which include hot pixels
-with |nrtplot| or |nrtplot|, any marked hot pixels will appear as
+with |rtplot|, any marked hot pixels will appear as
 integers with their count rate in counts per second. If you zoom in
 close around targets of interest, it will be obvious whether you need
 to move the position.
@@ -176,7 +176,7 @@ images. This is tedious by hand, and therefore the command |makeflat|
 was written to carry out all the necessary tasks.
 
 As with the biases, it is strongly recommended that you inspect the
-frames to be combined using |nrtplot| to avoid including any disastrous
+frames to be combined using |rtplot| to avoid including any disastrous
 ones. Saturated frames can be spotted using user-defined mean levels
 at which to reject frames. The documentation of |makeflat| has details
 of how it works, and you are referred to this for more
@@ -223,7 +223,7 @@ shows fringes from |hiper|'s z-band arm.
 
 The idea is to estimate the ratio of fringing amplitude in the data
 versus the reference image. The effect of defringing can be seen by
-applying it in |nrtplot|, and |grab|. The latter has a "verbose"
+applying it in |rtplot|, and |grab|. The latter has a "verbose"
 option which prints out data that might help when setting up for
 reduction where there are two editing parameters `rmin` and `rmax` that
 are tricky to get a feel for.
@@ -307,7 +307,7 @@ objects that can confuse the re-positioning code.  See the sections on
 :ref:`linked apertures <linked_apertures>` and :ref:`aperture
 positioning <aperture_positioning>` for more details.
 
-.. _reduce_files
+.. _reduce_files:
 
 Reduction files
 ===============
@@ -635,6 +635,21 @@ reduction tricky. If so, then having set the apertures from an image taken
 near the middle of a run, tweak it using one taken from the start of the run
 (re-centre each aperture, but leave the linked apertures to follow
 whatever target they are linked to).
+
+Problems with plot windows
+--------------------------
+
+|reduce| plots images and light curves in windows titled "reduce: images"
+and "reduce: light curves", drawn by the plot server (see :ref:`plotting`).
+If another copy of |reduce| is plotting to the same windows, the most recent
+one to start takes them over. If windows do not appear,
+look at the plot server's log file (``hplotserver log``) and, if need be,
+stop the server with ``hplotserver stop``; it will be restarted when next
+needed. If you are using the PGPLOT backend and see messages such as::
+
+  %PGPLOT, PGSCH: no graphics device has been selected
+
+then kill the PGPLOT X-windows server ('pgxwin_server').
 
 Experiment
 ----------

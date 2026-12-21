@@ -30,6 +30,7 @@ from .hls import hls
 from .hmeta import hmeta
 from .hpackage import hpackage
 from .hplot import hplot
+from .hplotserver import hplotserver
 from .joinup import joinup
 from .jtrawl import jtrawl
 from .logsearch import logsearch
@@ -50,6 +51,7 @@ from .plog import plog
 from .redanal import redanal
 from .redplt import redplt
 from .reduce import reduce
+from .rtplot import rtplot
 from .rupdate import rupdate
 from .setaper import setaper
 from .setdefect import setdefect
@@ -75,18 +77,18 @@ __all__ = [
     "div",
     "genred",
     "grab",
-    "hist",
     "hfilter",
+    "hist",
     "hlog2fits",
     "hlogger",
     "hls",
     "hpackage",
     "hplot",
+    "hplotserver",
     "joinup",
     "ltimes",
     "ltrans",
     "makebias",
-    "makedata",
     "makefield",
     "makeflat",
     "makefringe",
@@ -94,12 +96,12 @@ __all__ = [
     "mstats",
     "mul",
     "ncal",
+    "nrtplot",
     "pfolder",
     "plog",
     "redanal",
     "reduce",
-    "register",
-    "nrtplot",
+    "rtplot",
     "rupdate",
     "setaper",
     "setdefect",
@@ -115,7 +117,7 @@ __all__ = [
 
 try:
     # allow this one to fail
-    from .aligntool import aligntool
+    from .aligntool import aligntool  # noqa: F401 (added to __all__ below)
 
     __all__.append("aligntool")
 except:

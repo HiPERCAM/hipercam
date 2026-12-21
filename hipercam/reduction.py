@@ -11,7 +11,7 @@ import numpy as np
 import hipercam as hcam
 from hipercam import fitting, utils
 from hipercam.ccd import crop_calib_frame_to
-from hipercam.mpl import ctrans
+from hipercam.plotting.style import COLOURS
 
 NaN = float("NaN")
 
@@ -22,6 +22,29 @@ LEGACY_GENERAL_KEYS = (
     "idevice", "iwidth", "iheight",
     "psfdevice",
 )
+
+
+def ctrans(cname):
+    """Checks a colour name read from a reduce file.
+
+    Returns None if cname is '!' (meaning no colour), cname itself if it is
+    a valid colour (see :func:`hipercam.plotting.style.rgb`), and otherwise
+    warns and returns 'black'.
+    """
+    # only matplotlib.colors, which doesn't import pyplot
+    from matplotlib.colors import is_color_like
+
+    if cname == "!":
+        return None
+    if cname in COLOURS or is_color_like(cname):
+        return cname
+
+    warnings.warn(
+        f"Failed to recognize colour = '{cname}'; defaulting to black.\n"
+        f"Recognised colours are {', '.join(sorted(COLOURS))},"
+        " or any named matplotlib colour (e.g. 'tab:blue').\n"
+    )
+    return "black"
 
 
 def toBool(rfile, section, param):
@@ -135,9 +158,8 @@ class Rfile(OrderedDict):
         if sect["scale"] <= 0:
             raise hcam.HipercamError("general.scale must be > 0")
 
-        # Plot device and size settings used to be used for PGPLOT.
-        # They are no longer needed (width/height is now set and remembered in reduce),
-        # so can we remove them.
+        # Plot device and size settings used to be used for PGPLOT. They are no
+        # longer needed (plot sizes are now reduce's parameters), so remove them.
         legacy_sizes = []
         for key in LEGACY_GENERAL_KEYS:
             value = sect.pop(key, None)
@@ -151,8 +173,8 @@ class Rfile(OrderedDict):
             print(
                 f"** {filename}: ignoring {', '.join(legacy_sizes)} in [general]."
                 " These are no longer used; set plot sizes in reduce"
-                " (lcwidth/lcheight/imwidth/imheight) instead"
-                " (remembered between runs if memory=True).",
+                " (lcwidth/lcheight/imwidth/imheight) instead. They, and"
+                " ldevice, idevice and psfdevice, can be deleted from the file.",
                 file=sys.stderr,
             )
 

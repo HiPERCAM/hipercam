@@ -5,6 +5,7 @@ import numpy as np
 from trm import cline
 
 import hipercam as hcam
+from hipercam.plotting import mpl
 from hipercam import defect, utils
 from hipercam.cline import Cline
 
@@ -297,7 +298,7 @@ def setdefect(args=None):
         xlo, xhi, ylo, yhi = 0, nxmax + 1, 0, nymax + 1
 
     # create the plot
-    fig, axs = hcam.mpl.plot_frame(
+    fig, axs = mpl.plot_frame(
         mccd=mccd,
         cnams=ccds,
         ncols=nx,
@@ -315,7 +316,7 @@ def setdefect(args=None):
     pobjs = {}
     for cnam, ax in axs.items():
         if cnam in mccd_dfct:
-            pobjs[cnam] = hcam.mpl.pCcdDefect(ax, mccd_dfct[cnam])
+            pobjs[cnam] = mpl.plot_ccd_defects(ax, mccd_dfct[cnam])
         else:
             # create in an empty group to be added to later
             mccd_dfct[cnam] = defect.CcdDefect()
@@ -355,7 +356,7 @@ def setdefect(args=None):
     # save window geometry on close
     if memory:
         def save_geometry(event):
-            imwidth, imheight, imxpos, imypos = hcam.mpl.store_window(
+            imwidth, imheight, imxpos, imypos = mpl.store_window(
                 fig, command, args,
             )
             print(
@@ -366,7 +367,7 @@ def setdefect(args=None):
         fig.canvas.mpl_connect("close_event", save_geometry)
 
     # finally set up the plot for interactive mode and display
-    hcam.mpl.setup_plot(fig)
+    mpl.setup_plot(fig)
     plt.show()
 
 
@@ -625,7 +626,7 @@ close enough (< 10 pixels)
             self.mccd_dfct[self._cnam][self._label] = dfct
 
             # add defect to the plot, store plot objects
-            self.pobjs[self._cnam][self._label] = hcam.mpl.pDefect(self._ax, dfct)
+            self.pobjs[self._cnam][self._label] = mpl.plot_defect(self._ax, dfct)
 
             # make sure it appears
             plt.draw()
@@ -705,7 +706,7 @@ close enough (< 10 pixels)
 
             # add defect to the plot, store plot objects
             self.pobjs[self._cnam][self._label] = \
-                hcam.mpl.pDefect(self._ax, dfct)
+                mpl.plot_defect(self._ax, dfct)
 
             # make sure it appears
             plt.draw()

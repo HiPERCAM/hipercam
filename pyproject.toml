@@ -29,6 +29,7 @@ dependencies = [
     "pandas",
     "pybind11>=2.6.0",
     "requests",
+    "scipy",
     "sep>=1.4",
     "trm.cline",
     "urllib3>=1.26.5",
@@ -39,6 +40,7 @@ dependencies = [
 dev = ["check-manifest"]
 test = ["coverage", "pytest"]
 psf = ["photutils>=2.1"]
+qt = ["pyqtgraph>=0.13.7", "PySide6-Essentials"]
 
 [project.urls]
 Homepage = "https://github.com/HiPERCAM/hipercam"
@@ -76,6 +78,7 @@ hls = "hipercam.scripts.hls:hls"
 hmeta = "hipercam.scripts.hmeta:hmeta"
 hpackage = "hipercam.scripts.hpackage:hpackage"
 hplot = "hipercam.scripts.hplot:hplot"
+hplotserver = "hipercam.scripts.hplotserver:hplotserver"
 joinup = "hipercam.scripts.joinup:joinup"
 jtrawl = "hipercam.scripts.jtrawl:jtrawl"
 logsearch = "hipercam.scripts.logsearch:logsearch"
@@ -98,6 +101,7 @@ psfaper = "hipercam.scripts.psfaper:psfaper"
 redanal = "hipercam.scripts.redanal:redanal"
 redplt = "hipercam.scripts.redplt:redplt"
 reduce = "hipercam.scripts.reduce:reduce"
+rtplot = "hipercam.scripts.rtplot:rtplot"
 nrtplot = "hipercam.scripts.nrtplot:nrtplot"
 rupdate = "hipercam.scripts.rupdate:rupdate"
 setaper = "hipercam.scripts.setaper:setaper"

@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 from trm import cline
 
 import hipercam as hcam
+from hipercam.plotting import mpl
 from hipercam import fringe, utils
 from hipercam.cline import Cline
 
@@ -229,7 +230,7 @@ def setfringe(args=None):
         xlo, xhi, ylo, yhi = 0, nxmax + 1, 0, nymax + 1
 
     # create the plot
-    fig, axs = hcam.mpl.plot_frame(
+    fig, axs = mpl.plot_frame(
         mccd=mccd,
         cnams=ccds,
         ncols=nx,
@@ -247,7 +248,7 @@ def setfringe(args=None):
     pobjs = {}
     for cnam, ax in axs.items():
         if cnam in mccd_fpair:
-            pobjs[cnam] = hcam.mpl.pCcdFringePair(ax, mccd_fpair[cnam])
+            pobjs[cnam] = mpl.plot_ccd_fringe_pairs(ax, mccd_fpair[cnam])
         else:
             # create in an empty group to be added to later
             mccd_fpair[cnam] = fringe.CcdFringePair()
@@ -269,7 +270,7 @@ def setfringe(args=None):
     # save window geometry on close
     if memory:
         def save_geometry(event):
-            imwidth, imheight, imxpos, imypos = hcam.mpl.store_window(
+            imwidth, imheight, imxpos, imypos = mpl.store_window(
                 fig, command, args,
             )
             print(
@@ -280,7 +281,7 @@ def setfringe(args=None):
         fig.canvas.mpl_connect("close_event", save_geometry)
 
     # finally set up the plot for interactive mode and display
-    hcam.mpl.setup_plot(fig)
+    mpl.setup_plot(fig)
     plt.show()
 
 
@@ -485,7 +486,7 @@ as it is close enough (< 10 pixels)
                 self.mccd_fpair[self._cnam][self._label] = frng
 
                 # add fringe pair to the plot, store plot objects
-                self.pobjs[self._cnam][self._label] = hcam.mpl.pFringePair(
+                self.pobjs[self._cnam][self._label] = mpl.plot_fringe_pair(
                     self._ax, frng
                 )
 

@@ -144,7 +144,10 @@ class CCD(Agroup):
         # Then compute median
         return np.median(arr)
 
-    def percentile(self, q, xlo=None, xhi=None, ylo=None, yhi=None):
+    def percentile(
+        self, q, xlo=None, xhi=None, ylo=None, yhi=None, sample=False,
+        sampling_limit=100_000,
+    ):
         """
         Computes percentile(s) of the :class:`CCD`.
 
@@ -164,25 +167,55 @@ class CCD(Agroup):
 
           yhi : int | None
             To restrict range of pixels
+
+          sample : bool
+            If True, and the CCD holds more than sampling_limit pixels,
+            the percentiles are estimated from a regular sample of them
+            rather than all of them.
+            This is much faster for large CCDs, and accurate enough for
+            setting display limits.
+            Leave as False for exact percentiles.
+            Defaults to False.
+
+          sampling_limit : int
+            The most pixels to use if sample is True.
+            If the total number of pixels in the cropped region (i.e.
+            after applying xlo/xhi/ylo/yhi) is more than this limit, every
+            n-th row and column of each window is used when calculating
+            the percentiles, n being the smallest whole number that brings
+            the total below the limit.
+            For instance, with a sampling_limit of 100,000 a CCD
+            containing 1,000,000 pixels would sample every 4th row and
+            column, giving 62,500 pixels used to calculate the percentiles.
+            Defaults to 100,000
         """
 
-        # Flatten into a single 1D array, accounting
-        # for the sub-region defined by xlo etc
-        arrs = []
+        # The data arrays of the windows, restricted to the sub-region
+        # defined by xlo etc
+        datas = []
         for wind in self.values():
             try:
-                wind_small = wind.window(xlo, xhi, ylo, yhi)
-                arrs.append(wind_small.data.flatten())
-            except HipercamError as err:
+                datas.append(wind.window(xlo, xhi, ylo, yhi).data)
+            except HipercamError:
                 # could get errors if window not aligned
                 # with xlo/xhi/ylo/yhi
                 pass
 
-        if len(arrs) == 0:
+        if len(datas) == 0:
             raise ValueError("supplied xlo,xhi,ylo,yhi region contains no pixels")
 
+        # if sample=True, calculate the sampling step
+        step = 1
+        if sample:
+            npix = sum(data.size for data in datas)
+            if npix > sampling_limit:
+                step = int(np.ceil(np.sqrt(npix / sampling_limit)))
+
+        # sample to every `step`th row and column
+        datas = [data[::step, ::step].ravel() for data in datas]
+
         # concatenate into 1D array
-        arr = np.concatenate(arrs)
+        arr = np.concatenate(datas)
 
         # Then compute percentiles
         return np.percentile(arr, q)

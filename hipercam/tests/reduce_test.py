@@ -290,7 +290,10 @@ MODES = {
 CASES = [f"{mode}-{profile}" for profile in PROFILES for mode in MODES]
 
 
-def _run_reduce(fake_data, case):
+def _run_reduce(fake_data, case, plots=("no", "no")):
+    """Runs reduce, with the light curve and image plots off unless 'plots'
+    gives other values for lcplot and implot, and any parameters that go
+    with them (by keyword). Returns the log."""
     mode, profile = case.split("-")
     extype, use_psf = MODES[mode]
     data = fake_data[profile]
@@ -301,7 +304,7 @@ def _run_reduce(fake_data, case):
     log = str(directory / f"{mode}.log")
     # A command name of None means no defaults files are read or written. The
     # source is a hidden parameter so has to be set by keyword.
-    args = [None, "source=hf", data["flist"], "no", rfile, log, "0", "no", "no"]
+    args = [None, "source=hf", data["flist"], "no", rfile, log, "0", *plots]
     if use_psf:
         args.append("no")
     reduce(args)
@@ -417,6 +420,71 @@ def test_reduce(fake_data, benchmarks, case):
         np.testing.assert_allclose(
             values, expected[key], rtol=1e-4, atol=1e-6, err_msg=key
         )
+
+
+def test_reduce_ctrl_c(fake_data, capsys, tmp_path):
+    """ctrl-C stops reduce tidily, without a traceback, leaving the log of
+    the frames reduced so far, and saving the light curves if asked to."""
+    from unittest import mock
+
+    from hipercam.scripts.reduce import ReductionPlotter
+
+    lcfile = tmp_path / "lc.png"
+    with mock.patch.object(ReductionPlotter, "update",
+                           side_effect=[None, None, KeyboardInterrupt]):
+        hlog = _run_reduce(fake_data, "normal-gaussian",
+                           plots=["no", "no", f"lcplotfile={lcfile}"])
+    out = capsys.readouterr().out
+    assert "reduce stopped (ctrl-C)" in out
+    assert len(hlog.tseries("1", "1", "counts").t) == 3
+    assert f"light curves saved to {lcfile}" in out
+    assert lcfile.stat().st_size > 1000
+
+
+# the light curve and image plots on, with every parameter they need
+PLOTS = ["yes", "yes", "ccd=0", "nx=3", "msub=no", "iset=p", "plo=1", "phi=99",
+         "xlo=0.5", "xhi=100.5", "ylo=0.5", "yhi=100.5"]
+
+
+@pytest.mark.parametrize("backend", ["matplotlib", "pyqtgraph"])
+def test_reduce_plots(fake_data, benchmarks, monkeypatch, tmp_path, backend):
+    """reduce with its light curve and image plots, drawn by each backend
+    (Qt by its plot server), saving the light curves to a file: the results
+    are the same as without plots."""
+    if backend == "pyqtgraph":
+        pytest.importorskip("pyqtgraph")
+    monkeypatch.setenv("HIPERCAM_PLOT_BACKEND", backend)
+    lcfile = tmp_path / "lc.pdf"
+    try:
+        hlog = _run_reduce(
+            fake_data, "normal-gaussian", plots=[*PLOTS, f"lcplotfile={lcfile}"]
+        )
+    finally:
+        if backend == "pyqtgraph":
+            from hipercam.plotting.qt import client
+
+            client.stop_server()
+    assert lcfile.stat().st_size > 1000
+    summary = _summarise(hlog)
+    expected = benchmarks["values"]["normal-gaussian"]
+    for key, values in summary.items():
+        np.testing.assert_allclose(
+            values, expected[key], rtol=1e-4, atol=1e-6, err_msg=key
+        )
+
+
+def test_reduce_lcplotfile(fake_data, capsys, tmp_path):
+    """The light curves are saved with lcplot=no too; a file type matplotlib
+    can't write is reported before reduce starts."""
+    lcfile = tmp_path / "lc.svg"
+    _run_reduce(fake_data, "normal-gaussian", plots=["no", "no", f"lcplotfile={lcfile}"])
+    assert f"light curves saved to {lcfile}" in capsys.readouterr().out
+    assert lcfile.read_text().lstrip().startswith("<?xml")
+
+    with pytest.raises(hcam.HipercamError, match="cannot write"):
+        _run_reduce(fake_data, "normal-gaussian",
+                    plots=["no", "no", f"lcplotfile={tmp_path / 'lc.xyz'}"])
+    assert not (tmp_path / "lc.xyz").exists()
 
 
 if __name__ == "__main__":

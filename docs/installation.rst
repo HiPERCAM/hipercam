@@ -58,13 +58,17 @@ with the ULTRACAM server.
 Matplotlib-based plots
 ----------------------
 
-All |hiper| plots are made with matplotlib. The interactive commands (e.g.
-|setaper|, |nrtplot|, |hplot| and |reduce|) need an interactive matplotlib
-backend:
+|hiper|'s plots are made with matplotlib, unless you install the optional
+Qt plot server for |reduce| and |rtplot| (see :ref:`plotting`). The
+interactive commands (e.g. |setaper|, |rtplot|, |hplot| and |reduce|) need
+an interactive matplotlib backend:
 
-* **Qt** (``QtAgg``) is recommended. It needs one of the Qt Python bindings,
-  e.g. ``pip install PyQt6`` (``PyQt5``, ``PySide6`` or ``PySide2`` also
-  work), or a package from your system's package manager.
+* **Qt** (``QtAgg``) is recommended. It needs one of the Qt Python bindings.
+  Installing |hiper| with its ``qt`` extra (``pip install "hipercam[qt]"``)
+  gives you one, PySide6, along with the faster Qt plot server for |reduce|
+  and |rtplot|. Otherwise install a binding yourself, e.g. ``pip install
+  PyQt6`` (``PyQt5``, ``PySide6`` or ``PySide2`` also work), or a package
+  from your system's package manager.
 * **Tk** (``TkAgg``) works too, and is often the default as it comes with
   most Python installations.
 * Other backends, such as the native macOS one (``macosx``), should work,
@@ -78,16 +82,19 @@ probably using a non-interactive backend. Choose one with the line
 
   python -c "import matplotlib; print(matplotlib.get_backend())"
 
-Commands that display an image (e.g. |setaper|, |nrtplot|) remember the size
-and position of their window from one run to the next, unless you set the
-hidden parameter ``memory=no``. The size is remembered with any backend, but
-the position only with Qt, Tk and wx.
+Commands that display an image (e.g. |setaper|, |rtplot| or |reduce|),
+remember the size and position of their windows from one run to the next,
+unless you set the hidden parameter ``memory=no``. With matplotlib, the size
+is remembered with any backend, but the position only with Qt, Tk and wx.
+For |reduce| and |rtplot|, which can also use the Qt plot server or PGPLOT,
+see :ref:`window_memory`.
 
 Commands that make a single summary plot (e.g. |hist|, |makebias|, |pbands|)
 display it by default. To save it to a file instead, set the hidden parameter
 ``plotfile`` (e.g. ``plotfile=plot.png``), with ``dpi``, ``width`` and
 ``height`` to control the resolution and size. This works without any
-display, e.g. on a remote machine.
+display, e.g. on a remote machine. |reduce| saves its light curves with the
+hidden parameter ``lcplotfile`` (see :ref:`plotting`).
 
 
 Environment variables associated with |hiper|
@@ -108,6 +115,6 @@ HIPERCAM_ENV             Directory for storage of default parameter files
                          sub-drectory of this called "tmp". Although attempts are made
                          to delete such files, it is worth checking every now an again
                          that it does not contain too much junk.
-HIPERCAM_MPL_FSCALE      Scale factor for the font sizes in |hiper| plots (default 1).
 ULTRACAM_DEFAULT_URL     URL of the ULTRACAM FileServer on the rack PC to access data
+HIPERCAM_PLOT_*          Options for the plot windows; see :ref:`plotting`.
 =======================  ==============================================================

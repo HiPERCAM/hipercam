@@ -28,6 +28,7 @@
 .. |ol-hls|      replace:: list the runs on the |hiper| server
 .. |ol-hpackage| replace:: bundles up reduce data files
 .. |ol-hplot|    replace:: plot a frame
+.. |ol-hplotserv| replace:: stop, or show the state of, the plot server
 .. |ol-joinup|   replace:: joins windows into a single image per CCD
 .. |ol-ltimes|   replace:: list times of a run
 .. |ol-ltrans|   replace:: computes transforms to align frames
@@ -39,11 +40,12 @@
 .. |ol-mstats|   replace:: list stats of multiple frames from a run
 .. |ol-mul|      replace:: multiply two frames
 .. |ol-ncal|     replace:: noise calibration
-.. |ol-nrtplot|  replace:: plot frames as they come in [matplotlib]
+.. |ol-nrtplot|  replace:: deprecated: runs |rtplot|
 .. |ol-pbands|   replace:: plot |reduce| log as a lightcurve per CCD
 .. |ol-plog|     replace:: flexible plot of a |reduce| log
 .. |ol-redanal|  replace:: analyse a reduction log file
 .. |ol-reduce|   replace:: carry out photometric reduction
+.. |ol-rtplot|   replace:: plot frames as they come in
 .. |ol-rupdate|  replace:: updates old reduce files
 .. |ol-setaper|  replace:: define the photometric apertures
 .. |ol-setdefect| replace:: define a file of CCD defects
@@ -82,104 +84,108 @@ useful.
 .. table::
    :widths: 10 30 8 8 8 8 8
 
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | Command      |Purpose         |Observing |Reduction |Plots &  |Arithematic|Information |
-   |              |                |          |          |analysis |           |            |
-   +==============+================+==========+==========+=========+===========+============+
-   | |add|        | |ol-add|       |          |          |         |   Yes     |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |averun|     | |ol-averun|    | Yes      | Yes      |         |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |cadd|       | |ol-cadd|      |          |          |         |   Yes     |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |cdiv|       | |ol-cdiv|      |          |          |         |   Yes     |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |checkflags| | |ol-checkflags||          | Yes      |         |           | Yes        |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |cmul|       | |ol-cmul|      |          |          |         |   Yes     |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |combine|    | |ol-combine|   | Yes      | Yes      |         |   Yes     |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |csub|       | |ol-csub|      |          |          |         |   Yes     |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |div|        | |ol-div|       |          |          |         |   Yes     |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |exploss|    | |ol-exploss|   | Yes      |          |         |   Yes     | Yes        |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |fits2hcm|   | |ol-fits2hcm|  |          | Yes      |         |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |flagcloud|  | |ol-flagcloud| |          | Yes      | Yes     |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |ftargets|   | |ol-ftargets|  | Yes      | Yes      |         |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |genred|     | |ol-genred|    | Yes      | Yes      |         |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |grab|       | |ol-grab|      | Yes      | Yes      |         |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |hfilter|    | |ol-hfilter|   |          |          |         |   Yes     |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |hinfo|      | |ol-hinfo|     |          |          |         |           | Yes        |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |hist|       | |ol-hist|      |          |          |  Yes    |           | Yes        |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |hlog2col|   | |ol-hlog2col|  |          | Yes      | Yes     |           | Yes        |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |hlog2fits|  | |ol-hlog2fits| |          | Yes      |  Yes    |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |hls|        | |ol-hls|       | Yes      |          |         |           | Yes        |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |hpackage|   | |ol-hpackage|  | Yes      | Yes      |         |           | Yes        |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |hplot|      | |ol-hplot|     | Yes      | Yes      |  Yes    |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |joinup|     | |ol-joinup|    | Yes      | Yes      |         |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |ltimes|     | |ol-ltimes|    |          |          |         |           | Yes        |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |makebias|   | |ol-makebias|  | Yes      | Yes      |         |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |makedark|   | |ol-makedark|  |          | Yes      |         |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |makeflat|   | |ol-makeflat|  |          | Yes      |         |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |makefringe| | |ol-makefringe|| Yes      | Yes      |         |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |makemovie|  | |ol-makemovie| |          |          | Yes     |           | Yes        |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |mstats|     | |ol-mstats|    |          |          |         |           | Yes        |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |mul|        | |ol-mul|       |          |          |         |   Yes     |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |ncal|       | |ol-ncal|      | Yes      | Yes      |  Yes    |           | Yes        |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |nrtplot|    | |ol-nrtplot|   | Yes      | Yes      |  Yes    |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |pbands|     | |ol-pbands|    | Yes      |          |  Yes    |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |plog|       | |ol-plog|      | Yes      |          |  Yes    |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |redanal|    | |ol-redanal|   |          | Yes      |         |           | Yes        |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |reduce|     | |ol-reduce|    | Yes      | Yes      |         |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |rupdate|    | |ol-rupdate|   | Yes      | Yes      |         |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |setaper|    | |ol-setaper|   | Yes      | Yes      |         |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |setdefect|  | |ol-setdefect| | Yes      |          |         |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |setfringe|  | |ol-setfringe| | Yes      | Yes      |         |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |shiftadd|   | |ol-shiftadd|  | Yes      | Yes      |         |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |splice|     | |ol-splice|    |          |          |         |   Yes     |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |stats|      | |ol-stats|     |          |          |         |           | Yes        |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |sub|        | |ol-sub|       |          |          |         |   Yes     |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
-   | |uls|        | |ol-uls|       | Yes      |          |         |           |            |
-   +--------------+----------------+----------+----------+---------+-----------+------------+
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | Command       |Purpose         |Observing |Reduction |Plots &  |Arithematic|Information |
+   |               |                |          |          |analysis |           |            |
+   +===============+================+==========+==========+=========+===========+============+
+   | |add|         | |ol-add|       |          |          |         |   Yes     |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |averun|      | |ol-averun|    | Yes      | Yes      |         |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |cadd|        | |ol-cadd|      |          |          |         |   Yes     |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |cdiv|        | |ol-cdiv|      |          |          |         |   Yes     |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |checkflags|  | |ol-checkflags||          | Yes      |         |           | Yes        |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |cmul|        | |ol-cmul|      |          |          |         |   Yes     |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |combine|     | |ol-combine|   | Yes      | Yes      |         |   Yes     |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |csub|        | |ol-csub|      |          |          |         |   Yes     |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |div|         | |ol-div|       |          |          |         |   Yes     |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |exploss|     | |ol-exploss|   | Yes      |          |         |   Yes     | Yes        |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |fits2hcm|    | |ol-fits2hcm|  |          | Yes      |         |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |flagcloud|   | |ol-flagcloud| |          | Yes      | Yes     |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |ftargets|    | |ol-ftargets|  | Yes      | Yes      |         |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |genred|      | |ol-genred|    | Yes      | Yes      |         |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |grab|        | |ol-grab|      | Yes      | Yes      |         |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |hfilter|     | |ol-hfilter|   |          |          |         |   Yes     |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |hinfo|       | |ol-hinfo|     |          |          |         |           | Yes        |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |hist|        | |ol-hist|      |          |          |  Yes    |           | Yes        |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |hlog2col|    | |ol-hlog2col|  |          | Yes      | Yes     |           | Yes        |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |hlog2fits|   | |ol-hlog2fits| |          | Yes      |  Yes    |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |hls|         | |ol-hls|       | Yes      |          |         |           | Yes        |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |hpackage|    | |ol-hpackage|  | Yes      | Yes      |         |           | Yes        |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |hplot|       | |ol-hplot|     | Yes      | Yes      |  Yes    |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |hplotserver| | |ol-hplotserv| | Yes      | Yes      |         |           | Yes        |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |joinup|      | |ol-joinup|    | Yes      | Yes      |         |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |ltimes|      | |ol-ltimes|    |          |          |         |           | Yes        |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |makebias|    | |ol-makebias|  | Yes      | Yes      |         |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |makedark|    | |ol-makedark|  |          | Yes      |         |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |makeflat|    | |ol-makeflat|  |          | Yes      |         |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |makefringe|  | |ol-makefringe|| Yes      | Yes      |         |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |makemovie|   | |ol-makemovie| |          |          | Yes     |           | Yes        |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |mstats|      | |ol-mstats|    |          |          |         |           | Yes        |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |mul|         | |ol-mul|       |          |          |         |   Yes     |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |ncal|        | |ol-ncal|      | Yes      | Yes      |  Yes    |           | Yes        |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |nrtplot|     | |ol-nrtplot|   | Yes      | Yes      |  Yes    |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |pbands|      | |ol-pbands|    | Yes      |          |  Yes    |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |plog|        | |ol-plog|      | Yes      |          |  Yes    |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |redanal|     | |ol-redanal|   |          | Yes      |         |           | Yes        |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |reduce|      | |ol-reduce|    | Yes      | Yes      |         |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |rtplot|      | |ol-rtplot|    | Yes      | Yes      |  Yes    |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |rupdate|     | |ol-rupdate|   | Yes      | Yes      |         |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |setaper|     | |ol-setaper|   | Yes      | Yes      |         |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |setdefect|   | |ol-setdefect| | Yes      |          |         |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |setfringe|   | |ol-setfringe| | Yes      | Yes      |         |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |shiftadd|    | |ol-shiftadd|  | Yes      | Yes      |         |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |splice|      | |ol-splice|    |          |          |         |   Yes     |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |stats|       | |ol-stats|     |          |          |         |           | Yes        |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |sub|         | |ol-sub|       |          |          |         |   Yes     |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
+   | |uls|         | |ol-uls|       | Yes      |          |         |           |            |
+   +---------------+----------------+----------+----------+---------+-----------+------------+
 
 .. _command-calling:
 
@@ -198,23 +204,23 @@ you get up to speed.
 Basic parameter input
 ---------------------
 
-The command |nrtplot| has more parameters than most others and is a
+The command |rtplot| has more parameters than most others and is a
 good one to start with. Suppose then that we have a raw |hiper| file,
 :file:`run0076.fits`, that we want to plot.
-If we type 'nrtplot' and follow the prompts, the first few lines might be::
+If we type 'rtplot' and follow the prompts, the first few lines might be::
 
-  nrtplot
+  rtplot
   run - run name [run0064]: run0076
   first - first frame to plot [10]: 1
 
-This shows that the last time |nrtplot| was invoked, it was used to look
+This shows that the last time |rtplot| was invoked, it was used to look
 as :file:`run0064.fits` starting with frame 10. Note that the extension
 '.fits' is not needed: |hiper| makes significant use of extensions to
 differentiate between different forms of file, all of which could be
 associated with the same run and therefore start with the 'run0064' or whatever.
 Alternatively we could have typed::
 
-  nrtplot run0076
+  rtplot run0076
   first - first frame to plot [10]: 1
 
 which would accomplish the same, setting the run name according to its
@@ -222,18 +228,18 @@ position in the command-line arguments. For this to work, you need to be
 certain of the ordering. If you are not sure of the order, but you are sure
 that the parameter is called ``run``, then::
 
-  nrtplot run=run0076
+  rtplot run=run0076
   first - first frame to plot [10]: 1
 
 will do, and the first two parameters could be similarly specified::
 
-  nrtplot first=1 run=run0076
+  rtplot first=1 run=run0076
 
 Note that by naming the parameters, the order becomes immaterial. Now,
-assuming that the command was completed, if you run |nrtplot| again you
+assuming that the command was completed, if you run |rtplot| again you
 might get::
 
-  nrtplot
+  rtplot
   run - run name [run0076]:
   first - first frame to plot [1]:
   ccd - CCD(s) to plot [0 for all] [3]: 3 4
@@ -246,20 +252,20 @@ the previous invocations of the command. This the parameter "memory" referred
 to earlier.  Now suppose that we wish to repeat the command without changing
 any parameter.  Then a simple::
 
-  nrtplot \\
+  rtplot \\
 
 will do. The double backslash '\\\\\\\\' indicates "take the default value for
 all remaining parameters". Two are needed because the shell will strip one of
 them. If you let at least one prompting line be output then a single backslash
 will accomplish the same thing::
 
-  nrtplot
+  rtplot
   run - run name [run0076]: \
 
 If you wish to change just one parameter, say ``msub``, then much typing can
 be saved with::
 
-  nrtplot msub=no \\
+  rtplot msub=no \\
 
 (NB: Boolean True/False parameters like ``msub`` can be reset False with either
 'no', 'false' or even just 'n'.) Combined with up and down arrow keys, and
@@ -275,8 +281,8 @@ this is to reduce the level of prompting, particularly for those parameters
 that hardly ever change. The values of all parameters can be revealed through
 the use of a special keyword ``list```::
 
-  nrtplot list \\
-  nrtplot
+  rtplot list \\
+  rtplot
   source = hl
   run = run0076
   first = 1
@@ -300,7 +306,7 @@ This reveals parameters such as ``source``, ``twait`` and ``tmax`` that
 were never prompted for in the commands of the previous section. Their values
 can be changed by giving another special keyword ``prompt``:
 
-  nrtplot prompt
+  rtplot prompt
   source - data source [hs, hl, us, ul, hf, or <instrument>:local/<instrument>:server] [hl]:
   run - run name [run0076]:
   first - first frame to plot [1]:
@@ -328,7 +334,7 @@ Strings with spaces
 If you need to specify a string with a space in it, either let a command
 prompt you and type as normal, or quote it on the command line, e.g.::
 
-  nrtplot run="silly file name" \\
+  rtplot run="silly file name" \\
 
 Setting a string to be blank
 ----------------------------
@@ -356,8 +362,8 @@ Global vs local parameters
 
 All |hiper| pipeline parameters fall into one of two classes, either being
 'local' to a command or 'global' to multiple commands. The ``run`` parameter
-of |nrtplot| for instance also appears in |grab| and if you change it in
-|nrtplot|, it will be changed in |grab|. This is very useful when running
+of |rtplot| for instance also appears in |grab| and if you change it in
+|rtplot|, it will be changed in |grab|. This is very useful when running
 a series of commands on the same file as the commands almost 'know' what you want,
 saving much typing.
 
@@ -435,7 +441,7 @@ e.g. ``(plot)`` may or may not be prompted depending upon earlier
 inputs. It is always safest when first running a command simply to
 type its name and hit enter and let the command itself prompt you for
 input. Many commands have hidden parameters that can only be revealed
-by typing e.g. ``nrtplot prompt``. These are usually parameters that
+by typing e.g. ``rtplot prompt``. These are usually parameters that
 rarely need changing, but you are sure sometimes to need to alter
 them.  See the :ref:`command-calling` section for details on how to
 specify command parameters.
@@ -467,6 +473,7 @@ extension '.hcm' to distinguish them, although they are also FITS-format files.
 .. autoapifunction:: hipercam.scripts.hlog2fits
 .. autoapifunction:: hipercam.scripts.hls
 .. autoapifunction:: hipercam.scripts.hplot
+.. autoapifunction:: hipercam.scripts.hplotserver
 .. autoapifunction:: hipercam.scripts.hpackage
 .. autoapifunction:: hipercam.scripts.joinup
 .. autoapifunction:: hipercam.scripts.ltimes
@@ -484,6 +491,7 @@ extension '.hcm' to distinguish them, although they are also FITS-format files.
 .. autoapifunction:: hipercam.scripts.plog
 .. autoapifunction:: hipercam.scripts.redanal
 .. autoapifunction:: hipercam.scripts.reduce
+.. autoapifunction:: hipercam.scripts.rtplot
 .. autoapifunction:: hipercam.scripts.rupdate
 .. autoapifunction:: hipercam.scripts.setaper
 .. autoapifunction:: hipercam.scripts.setdefect

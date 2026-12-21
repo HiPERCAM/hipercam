@@ -14,6 +14,7 @@ from astropy.time import Time
 from trm import cline
 
 import hipercam as hcam
+from hipercam.plotting import mpl
 from hipercam import defect, fringe, spooler
 from hipercam.ccd import crop_calib_frame_to
 from hipercam.cline import Cline
@@ -391,7 +392,7 @@ def ncal(args=None):
     ax.set_xlabel('Mean count level')
     ax.set_ylabel('RMS [counts]')
     ax.set_title(f'RMS vs level, CCD {cnam}')
-    hcam.mpl.show_or_save(fig, plotfile, dpi=dpi)
+    mpl.show_or_save(fig, plotfile, dpi=dpi)
 
 
 def procdata(data, xybox):

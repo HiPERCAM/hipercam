@@ -2,15 +2,14 @@
 
 import sys
 import os
-import time
 import re
 import traceback
 import argparse
 
-import numpy as np
 import matplotlib.pyplot as plt
 
 import hipercam as hcam
+from hipercam.plotting.style import rgb
 
 __all__ = [
     "redplt",
@@ -190,14 +189,14 @@ def redplt(args=None):
                                 yrange = yhi-ylo
                                 ylo -= 0.2*yrange
                                 yhi += 0.2*yrange
-                                targ.mplot(axl,hcam.mpl.rgb(cols[cnam]),ecolor='0.5', bitmask=hcam.BAD_TIME)
+                                targ.mplot(axl,rgb(cols[cnam]),ecolor='0.5', bitmask=hcam.BAD_TIME)
                                 axl.set_ylim(ylo,yhi)
 
                                 (_d,_d),(ylo,_d),(_d,yhi) = comp.percentile([2,98],  bitmask=hcam.BAD_TIME)
                                 yrange = yhi-ylo
                                 ylo -= 0.2*yrange
                                 yhi += 0.2*yrange
-                                comp.mplot(axr,hcam.mpl.rgb(cols[cnam]),ecolor='0.5', bitmask=hcam.BAD_TIME)
+                                comp.mplot(axr,rgb(cols[cnam]),ecolor='0.5', bitmask=hcam.BAD_TIME)
                                 axr.set_ylim(ylo,yhi)
 
                                 made_a_plot = True
@@ -226,7 +225,7 @@ def redplt(args=None):
                                 yrange = yhi-ylo
                                 ylo -= 0.2*yrange
                                 yhi += 0.2*yrange
-                                targ.mplot(axl,hcam.mpl.rgb(cols[cnam]),ecolor='0.5', bitmask=hcam.BAD_TIME)
+                                targ.mplot(axl,rgb(cols[cnam]),ecolor='0.5', bitmask=hcam.BAD_TIME)
                                 axl.set_ylim(ylo,yhi)
 
                                 made_a_plot = True

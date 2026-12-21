@@ -6,6 +6,7 @@ import numpy as np
 from trm import cline
 
 import hipercam as hcam
+from hipercam.plotting import mpl
 from hipercam.cline import Cline
 
 __all__ = [
@@ -490,7 +491,7 @@ def setaper(args=None):
         ndiv = cl.get_value("ndiv", "pixel sub-division factor", 0, 0)
 
     # create the plot
-    fig, axs = hcam.mpl.plot_frame(
+    fig, axs = mpl.plot_frame(
         mccd=mccd,
         cnams=ccds,
         ncols=nx,
@@ -508,7 +509,7 @@ def setaper(args=None):
     pobjs = {}
     for cnam, ax in axs.items():
         if cnam in mccdaper:
-            pobjs[cnam] = hcam.mpl.pCcdAper(ax, mccdaper[cnam])
+            pobjs[cnam] = mpl.plot_ccd_apertures(ax, mccdaper[cnam])
         else:
             # create in an empty group to be added to later
             mccdaper[cnam] = hcam.CcdAper()
@@ -548,7 +549,7 @@ def setaper(args=None):
     # save window geometry on close
     if memory:
         def save_geometry(event):
-            imwidth, imheight, imxpos, imypos = hcam.mpl.store_window(
+            imwidth, imheight, imxpos, imypos = mpl.store_window(
                 fig, command, args,
             )
             print(
@@ -559,7 +560,7 @@ def setaper(args=None):
         fig.canvas.mpl_connect("close_event", save_geometry)
 
     # finally set up the plot for interactive mode and display
-    hcam.mpl.setup_plot(fig)
+    mpl.setup_plot(fig)
     plt.show()
 
 
@@ -879,7 +880,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                             self.mccdaper[cnam] = self.mccdaper[self._cnam].copy()
 
                             # plot them, storing the plot objects
-                            self.pobjs[cnam] = hcam.mpl.pCcdAper(
+                            self.pobjs[cnam] = mpl.plot_ccd_apertures(
                                 self.axs[cnam], self.mccdaper[cnam]
                             )
 
@@ -1018,7 +1019,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
         self.mccdaper[self._cnam][self._label] = aper
 
         # add aperture to the plot, store plot objects
-        self.pobjs[self._cnam][self._label] = hcam.mpl.pAper(
+        self.pobjs[self._cnam][self._label] = mpl.plot_aperture(
             self._ax, aper, self._label
         )
 
@@ -1055,7 +1056,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                 obj.remove()
 
             # re-plot new version, over-writing plot objects
-            self.pobjs[self._cnam][apnam] = hcam.mpl.pAper(self._ax, aper, apnam)
+            self.pobjs[self._cnam][apnam] = mpl.plot_aperture(self._ax, aper, apnam)
             plt.draw()
 
             print(
@@ -1169,7 +1170,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                         obj.remove()
 
                     # plot in new position, over-writing the plot objects
-                    self.pobjs[self._cnam][apnam] = hcam.mpl.pAper(
+                    self.pobjs[self._cnam][apnam] = mpl.plot_aperture(
                         self._ax, aper, apnam
                     )
 
@@ -1186,7 +1187,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                                 obj.remove()
 
                             # then re-plot
-                            self.pobjs[self._cnam][lanam] = hcam.mpl.pAper(
+                            self.pobjs[self._cnam][lanam] = mpl.plot_aperture(
                                 self._ax, laper, lanam, self.mccdaper[self._cnam]
                             )
 
@@ -1244,7 +1245,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                         obj.remove()
 
                     # then re-plot
-                    self.pobjs[self._cnam][apnam] = hcam.mpl.pAper(
+                    self.pobjs[self._cnam][apnam] = mpl.plot_aperture(
                         self._ax, aper, apnam
                     )
 
@@ -1312,7 +1313,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                     obj.remove()
 
                 # re-plot new version, over-writing plot objects
-                self.pobjs[self._cnam][self._extra_apnam] = hcam.mpl.pAper(
+                self.pobjs[self._cnam][self._extra_apnam] = mpl.plot_aperture(
                     self._ax,
                     self._extra_aper,
                     self._extra_apnam,
@@ -1397,7 +1398,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                         obj.remove()
 
                     # re-plot new version, over-writing plot objects
-                    self.pobjs[self._cnam][self._link_apnam] = hcam.mpl.pAper(
+                    self.pobjs[self._cnam][self._link_apnam] = mpl.plot_aperture(
                         self._ax,
                         self._link_aper,
                         self._link_apnam,
@@ -1482,7 +1483,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                     obj.remove()
 
                 # re-plot new version, over-writing plot objects
-                self.pobjs[self._cnam][self._mask_apnam] = hcam.mpl.pAper(
+                self.pobjs[self._cnam][self._mask_apnam] = mpl.plot_aperture(
                     self._ax,
                     self._mask_aper,
                     self._mask_apnam,
@@ -1519,7 +1520,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                 obj.remove()
 
             # re-plot new version, over-writing plot objects
-            self.pobjs[self._cnam][apnam] = hcam.mpl.pAper(self._ax, aper, apnam)
+            self.pobjs[self._cnam][apnam] = mpl.plot_aperture(self._ax, aper, apnam)
 
         plt.draw()
         self.action_prompt(True)
@@ -1554,7 +1555,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                     obj.remove()
 
                 # re-plot new version, over-writing plot objects
-                self.pobjs[self._cnam][apnam] = hcam.mpl.pAper(self._ax, aper, apnam)
+                self.pobjs[self._cnam][apnam] = mpl.plot_aperture(self._ax, aper, apnam)
 
         plt.draw()
         self.action_prompt(True)

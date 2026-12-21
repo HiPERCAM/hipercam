@@ -21,6 +21,7 @@ except (ModuleNotFoundError, ImportError):
 from trm import cline
 
 import hipercam as hcam
+from hipercam.plotting import mpl
 from hipercam.cline import Cline
 from hipercam.psf_reduction import MoffatPSF, create_psf_model
 
@@ -408,7 +409,7 @@ def psfaper(args=None):
         )
 
     # create the plot
-    fig, axs = hcam.mpl.plot_frame(
+    fig, axs = mpl.plot_frame(
         mccd=mccd,
         cnams=ccds,
         ncols=nx,
@@ -426,7 +427,7 @@ def psfaper(args=None):
     pobjs = {}
     for cnam, ax in axs.items():
         if cnam in mccdaper:
-            pobjs[cnam] = hcam.mpl.pCcdAper(ax, mccdaper[cnam])
+            pobjs[cnam] = mpl.plot_ccd_apertures(ax, mccdaper[cnam])
         else:
             # create in an empty group to be added to later
             mccdaper[cnam] = hcam.CcdAper()
@@ -485,7 +486,7 @@ close enough.
     # save window geometry on close
     if memory:
         def save_geometry(event):
-            imwidth, imheight, imxpos, imypos = hcam.mpl.store_window(
+            imwidth, imheight, imxpos, imypos = mpl.store_window(
                 fig, command, args,
             )
             print(
@@ -496,7 +497,7 @@ close enough.
         fig.canvas.mpl_connect("close_event", save_geometry)
 
     # finally set up the plot for interactive mode and display
-    hcam.mpl.setup_plot(fig)
+    mpl.setup_plot(fig)
     plt.show()
 
 
@@ -682,7 +683,7 @@ class PickRef:
             self.psf_data[self._cnam]["wbsum"] += wb
 
         # add aperture to the plot, store plot objects
-        self.pobjs[self._cnam][self._label] = hcam.mpl.pAper(
+        self.pobjs[self._cnam][self._label] = mpl.plot_aperture(
             self._ax, aper, self._label
         )
 

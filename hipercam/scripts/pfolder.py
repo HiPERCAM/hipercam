@@ -7,6 +7,7 @@ import matplotlib.pyplot as plt
 from trm import cline
 
 import hipercam as hcam
+from hipercam.plotting import mpl
 from hipercam.cline import Cline
 
 ###########################################################
@@ -116,4 +117,4 @@ def pfolder(args=None):
     ax.set_ylabel("Counts")
     ax.set_title("{:s}, CCD {:s}, Aperture {:s}".format(log, ccd, aper))
 
-    hcam.mpl.show_or_save(fig, plotfile, dpi=dpi)
+    mpl.show_or_save(fig, plotfile, dpi=dpi)

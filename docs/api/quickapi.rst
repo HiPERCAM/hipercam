@@ -178,9 +178,9 @@ The advantage of this is that the input file will be closed as soon at the
 managers to return data. Another useful one is :class:`HcamListSpool` which
 can be attached to a file list to return each file as an :class:`MCCD`. Others
 source data from servers for both HiPERCAM and ULTRA(CAM|SPEC). Several of the
-standard HiPERCAM scripts (nrtplot, reduce, grab for example) use a special
+standard HiPERCAM scripts (rtplot, reduce, grab for example) use a special
 method :func:`data_source` to return any one of these 5 types. For instance
-these lines are extracted from 'nrtplot':
+these lines are extracted from 'rtplot':
 
 .. code-block:: python
 
@@ -243,7 +243,7 @@ lines, the inputs themselves are obtained (lines 13-14 and 18). Once the
 'with' statement is exited, any values entered will be saved to disk in a
 directory whose location is specified by the first two arguments to 'Cline'
 and whose name is determined by the command name, e.g. 'stats.def'. In this
-way, previously entered values can be retrieved. In a script like |nrtplot|
+way, previously entered values can be retrieved. In a script like |rtplot|
 these input sections rival the "doing stuff" part of the script for
 length. Your best place to start is very probably one of the existing scripts
 where you can see how to deal with input of existing files, versus output of

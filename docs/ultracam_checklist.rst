@@ -102,7 +102,7 @@ comprehensive. Ask me (TRM) if you don't follow any of the points.
 
   #. If you see different symbols appear in the light curve plot from
      |reduce|, the count levels in one or more of your targets may be too
-     high. Check with |nrtplot| which you can run at the same time as |reduce|.
+     high. Check with |rtplot| which you can run at the same time as |reduce|.
 
   #. You should also check for overly low counts. Essentially it is a matter
      of the number of counts per pixel at the peak of each target compared to

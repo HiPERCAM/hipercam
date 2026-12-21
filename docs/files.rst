@@ -55,7 +55,7 @@ integers representing the count rate.
 
 When observing, you should move the target and essential comparison
 stars away from any such defects, particularly those that appear in
-red. The zoom/pan feature of |nrtplot| is useful for this.
+red. The zoom/pan feature of |rtplot| is useful for this.
 
 Current files:
 

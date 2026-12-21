@@ -7,6 +7,7 @@ import matplotlib.pyplot as plt
 from trm import cline
 
 import hipercam as hcam
+from hipercam.plotting import mpl
 from hipercam.cline import Cline
 
 ##########################################
@@ -162,4 +163,4 @@ The three strategies to combat read noise are:
  (2) increase NBLUE (ultracam) or NSKIP (hipercam).
     """)
 
-    hcam.mpl.show_or_save(fig, plotfile, dpi=dpi)
+    mpl.show_or_save(fig, plotfile, dpi=dpi)

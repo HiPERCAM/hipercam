@@ -13,6 +13,20 @@ lists of past changes can be seen on github in any case). NB the
 version of these docs may reflect a development version subsequent to
 the most recent release and hence will appear to be one click on.
 
+#. **Version 2.0.0 (not yet released)**: matplotlib replaces PGPLOT, with an
+   optional faster plot server
+
+     * all commands plot with matplotlib; PGPLOT is no longer needed
+     * optional Qt plot server for |reduce| and |rtplot|
+       (``pip install "hipercam[qt]"``), managed with the new |hplotserver|
+     * |rtplot| has all of |nrtplot|'s features; |nrtplot| is deprecated
+     * plot windows remember their size and position; |reduce| saves its
+       light curves with ``lcplotfile``
+     * new command |checkflags| to summarise the flags in a |reduce| log
+
+   Some parameters, environment variables and Python names have changed:
+   see :doc:`Changes in 2.0.0 <changes_2.0.0>` before upgrading.
+
 #. :doc:`Updates since 1.2.0 <change_log_1.2.0_to_now>`: patches released
    since the most recent minor version update.
 

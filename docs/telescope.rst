@@ -25,21 +25,21 @@ Plotting the data coming in
 ===========================
 
 Assuming that you are observing and data are being acquired to the
-rack PC at the telescope, the first command to try is |nrtplot|.
+rack PC at the telescope, the first command to try is |rtplot| [#f0]_.
 Try typing in a terminal as follows::
 
-  nrtplot
+  rtplot
 
 You should see something like [#f1]_ ::
 
-  nrtplot
+  rtplot
   run - run name [run0068]:
 
 which is prompting you to supply a name for the run. If this is your first
 time, the suggested value 'run0068', which remains from the last time the
 command was run, is likely to be of little use [#f2]_ . So you need to type the
 name of your run, which might be 'run0002'. If you don't know it, either look
-at the observing GUI to see the run number, or ctrl-C out of |nrtplot| (a safe
+at the observing GUI to see the run number, or ctrl-C out of |rtplot| (a safe
 option to quit any pipeline command) and type instead::
 
   hls
@@ -51,10 +51,10 @@ for |hiper|, or::
 for |ultra| (which work with a different server).
 This returns a list of runs; you probably want the last one of the list, which
 will be the most recent. Note that all |hiper| runs appear as 'run####', while
-|ultra| have just three digits. Returning to |nrtplot| we can
+|ultra| have just three digits. Returning to |rtplot| we can
 enter more inputs::
 
-  nrtplot
+  rtplot
   run - run name [run0068]: run0002
   first - first frame to plot [100]: 11
   ccd - CCD(s) to plot [0 for all] [3]: 2 3 4 5
@@ -82,7 +82,7 @@ you will not be prompted).
 If we wanted to change one parameter, say `first`, the first frame to plot,
 we can type::
 
-  nrtplot
+  rtplot
   run - run name [run0002]:
   first - first frame to plot [11]: 12
   ccd - CCD(s) to plot [0 for all] [3]: \
@@ -90,27 +90,27 @@ we can type::
 The backslash '\\\\' means adopt the default values for all remaining
 parameters. An alternative with the same effect is::
 
-  nrtplot first=12 \\
+  rtplot first=12 \\
 
 where the '\\\\\\\\' (double backslash) is needed because the shell
-will strip one off. A simple ``nrtplot \\`` at the terminal will repeat
+will strip one off. A simple ``rtplot \\`` at the terminal will repeat
 the command with no changes of any parameters. The ability to specify
 parameters on the command line is particularly useful for the later
 ones e.g.::
 
-  nrtplot xlo=100 xhi=1100 \\
+  rtplot xlo=100 xhi=1100 \\
 
 will reduce the X-range without the need to wind through the initial
 parameters. The one other thing to be aware of are "hidden" parameters. For
 instance::
 
-  nrtplot source=hs
+  rtplot source=hs
 
-ensures that |nrtplot| tries to get the data from the |hiper| server on
+ensures that |rtplot| tries to get the data from the |hiper| server on
 the rack (which must itself be running of course), while you would
 want to substitute 'us' when using the |ultra| server, or 'ul'
 when accessing |ultra| data locally. One very useful feature of
-|nrtplot| is for quick examination of the FWHM of images through a
+|rtplot| is for quick examination of the FWHM of images through a
 parameter called ``profit`` that will only be prompted if you display
 just a single CCD.  This is useful to see if your target has
 reasonable count levels, and as a quick check on focus, although
@@ -122,19 +122,20 @@ parameter input system.
 
 .. Note::
 
-  |nrtplot| is one of the most useful commands during
-  observing runs. Three useful features are (1) the ability to fit the
-  profiles of selected targets when displaying a single CCD; (2) the
+  |rtplot| is one of the most useful commands during
+  observing runs. Useful features are (1) the ability to fit the
+  profiles of selected targets in any of the CCDs displayed, with a
+  plot of their FWHMs versus frame number, which helps when focussing;
+  pressing the space bar over a target gives a one-off fit; (2) the
   option to plot a file of CCD defects. Use this to avoid bad
   regions of the CCDs; (3) the `setup` option which interrogates the
   `hdriver` GUI for the current set of windows. This is useful for
-  optimising the CCD setup on a target.
+  optimising the CCD setup on a target. You can also zoom and pan the
+  plots, which is very helpful for checking bad pixels. (|nrtplot|, a
+  matplotlib-based development version of |rtplot|, has been merged
+  into it.)
 
-  It also has the ability to fit the profiles of more than one CCD
-  which it plots as a FWHM versus frame number using the `profit` option.
-  This is useful when observing for focussing a run.
-
-Commands used in this section: |nrtplot|, |hls|
+Commands used in this section: |rtplot|, |hls|
 
 Looking in more detail
 ======================
@@ -179,7 +180,8 @@ particular can often be hard to see, during acquistion, especially if
 the sky is dark. Plotting them can help you avoid the worst defects
 which you might only otherwise discover during reduction, by which
 time it is too late. Check defects near your target and the
-comparisons in all CCDs. |nrtplot| is particularly useful for such checking.
+comparisons in all CCDs. Zooming and panning in |rtplot| is
+particularly useful for such checking.
 
 Getting reduction going
 =======================
@@ -187,7 +189,7 @@ Getting reduction going
 Typically one of the first things you want to do during a run is to
 start a reduction which allows you to monitor the conditions, above
 all the transparency and seeing (and therefore the telescope focus,
-although see the note concerning |nrtplot| above). For multi-CCD images
+although see the note concerning |rtplot| above). For multi-CCD images
 it is important to measure the FWHM in all CCDs because if the cameras
 are not par-focal, you may have good images in one but not another,
 but even with just one CCD as with ULTRASPEC, one of the first things
@@ -303,13 +305,13 @@ itself is running.
 .. [#f0] All |hiper| commands are implemented as entry points to functions,
          all of which are part of the :mod:`hipercam.scripts` module. This
          means that documentation on any |hiper| pipeline command can be
-         looked up from a terminal with `pydoc`, e.g. for |nrtplot| you would
-         type ``pydoc hipercam.scripts.nrtplot``. To invoke the same command,
-         simply type ``nrtplot`` in a terminal.
+         looked up from a terminal with `pydoc`, e.g. for |rtplot| you would
+         type ``pydoc hipercam.scripts.rtplot``. To invoke the same command,
+         simply type ``rtplot`` in a terminal.
 
 
 .. [#f1] This may fail if the data source is set incorrectly. If so, re-type
-         as``nrtplot prompt`` to see all the options, many of which are hidden
+         as``rtplot prompt`` to see all the options, many of which are hidden
          by default. The one you might want to change is ``source`` which
          should be ``hs`` for data from the |hiper| server at the telescope,
          or ``hl`` for data from a disk file local to your computer (or ``us``

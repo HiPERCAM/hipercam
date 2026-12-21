@@ -3,6 +3,8 @@ import numpy as np
 from trm import cline
 
 import hipercam as hcam
+from hipercam.plotting import mpl
+from hipercam.plotting.style import Params
 from hipercam.cline import Cline
 
 __all__ = [
@@ -212,7 +214,7 @@ def hist(args=None):
             ax.set_ylim(0,ymax)
         ax.set_ylabel("Number of pixels")
         ax.set_xlabel("Counts")
-        ax.tick_params(labelsize=hcam.mpl.Params["axis.number.fs"])
+        ax.tick_params(labelsize=Params["axis.number.fs"])
 
     plt.tight_layout()
-    hcam.mpl.show_or_save(fig, plotfile, dpi=dpi)
+    mpl.show_or_save(fig, plotfile, dpi=dpi)
