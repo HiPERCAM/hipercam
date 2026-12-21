@@ -515,6 +515,27 @@ def test_limits_keep_zoom(workdir, inprocess):
 
 
 @needs_qt
+def test_pan_stack(workdir, inprocess):
+    # each panel of a stack pans itself; panning all of them pans the stack
+    # once, not once per panel
+    fig = plotting.open_figure("pan stack", backend="pyqtgraph")
+    top, bottom = fig.xy_panels(
+        [PanelSpec("a", 0, 10, 0, 1), PanelSpec("b", 0, 10, 0, 1)], "x"
+    )
+    for panel in (top, bottom):
+        panel.pan(5)
+    fig.transport.sync()
+    win = window(fig, "pan stack")
+    for view in win.xy_panels:
+        assert view.vb.viewRange()[0] == [5.0, 15.0]
+        assert view.limits[:2] == [5.0, 15.0]
+    # a drag in one panel still moves the stack
+    win.xy_panels[0].vb.setXRange(7, 17, padding=0)
+    assert win.xy_panels[1].vb.viewRange()[0] == [7.0, 17.0]
+    fig.close()
+
+
+@needs_qt
 def test_linked_image_panels(workdir, inprocess):
     fig = plotting.open_figure("linked image panels", backend="pyqtgraph")
     panels = fig.image_panels(["1", "2", "3"], 2, (0.5, 512.5, 0.5, 384.5))

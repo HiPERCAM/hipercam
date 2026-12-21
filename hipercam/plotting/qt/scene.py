@@ -595,11 +595,19 @@ class XYPanelView(PanelView):
     reset_view = apply_limits
 
     def pan(self, dx):
-        """Shifts the X range shown (whatever the zoom) and the X limits."""
+        """Shifts the X range shown (whatever the zoom) and the X limits, of
+        this panel only: the program pans each panel of a stack itself, so
+        the other panels following this one would shift them once for each
+        panel panned."""
         self.limits[0] += dx
         self.limits[1] += dx
         (x1, x2), _ = self.vb.viewRange()
-        self.vb.setXRange(x1 + dx, x2 + dx, padding=0)
+        win = self.window
+        syncing, win._syncing = win._syncing, True
+        try:
+            self.vb.setXRange(x1 + dx, x2 + dx, padding=0)
+        finally:
+            win._syncing = syncing
 
     def draw(self, clear, prims):
         if clear:
