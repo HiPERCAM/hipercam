@@ -11,6 +11,7 @@ import numpy as np
 import hipercam as hcam
 from hipercam import fitting, plotting, utils
 from hipercam.plotting import PanelSpec
+from hipercam.plotting.style import COLOUR_INDICES
 from hipercam.ccd import crop_calib_frame_to
 
 NaN = float("NaN")
@@ -313,7 +314,7 @@ class Rfile(OrderedDict):
             plot = [plot]
 
         # convert entries to the right type here and try colours to
-        # colour indices (see hipercam.core.CIS).
+        # colour indices (see hipercam.plotting.style.COLOURS_RGB).
         for n in range(len(plot)):
             cnam, tnm, cnm, off, fac, dcol, ecol = plot[n].split()
 
@@ -382,7 +383,7 @@ class Rfile(OrderedDict):
                 plot = [plot]
 
             # convert entries to the right type here and try colours to
-            # colour indices (see hipercam.core.CIS).
+            # colour indices (see hipercam.plotting.style.COLOURS_RGB).
             for n in range(len(plot)):
                 cnam, tnm, dcol, ecol = plot[n].split()
 
@@ -452,7 +453,7 @@ class Rfile(OrderedDict):
                 plot = [plot]
 
             # convert entries to the right type here and try colours to
-            # colour indices (see hipercam.core.CIS).
+            # colour indices (see hipercam.plotting.style.COLOURS_RGB).
             for n in range(len(plot)):
                 cnam, tnm, dcol, ecol = plot[n].split()
 
@@ -509,7 +510,7 @@ class Rfile(OrderedDict):
                 plot = [plot]
 
             # convert entries to the right type here and try colours to
-            # colour indices (see hipercam.core.CIS).
+            # colour indices (see hipercam.plotting.style.COLOURS_RGB).
             for n in range(len(plot)):
                 cnam, tnm, dcol, ecol = plot[n].split()
 
@@ -2960,17 +2961,17 @@ class Seeing(BaseBuffer):
 
 def ctrans(cname):
     """
-    Translates a colour name (cname) into a colour index (hipercam.core.CIS)
+    Translates a colour name (cname) into a plotting colour index
     which is the return value. Defaults to index 1 and prints
     a message if cname not recognised. Returns None if cname is None
     """
 
     if cname == "!":
         return None
-    elif cname in hcam.CNAMS:
-        return hcam.CNAMS[cname]
+    elif cname in COLOUR_INDICES:
+        return COLOUR_INDICES[cname]
     else:
-        rnames = list(hcam.CNAMS.keys())
+        rnames = list(COLOUR_INDICES.keys())
         rnames.sort()
 
         warnings.warn(

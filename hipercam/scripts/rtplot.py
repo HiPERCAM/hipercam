@@ -14,7 +14,7 @@ from hipercam.ccd import crop_calib_frame_to
 from hipercam import spooler, defect, fringe, plotting
 from hipercam.plotting import PanelSpec, cmaps, overlays
 from hipercam.plotting.primitives import Circle, Markers, Polyline, Text, rect
-from hipercam.plotting.style import LineStyle, Symbol
+from hipercam.plotting.style import COLOUR_INDICES, LineStyle, Symbol
 from hipercam.instruments import available_instruments
 from hipercam.fitting import Fpar
 
@@ -1053,7 +1053,7 @@ def rtplot(args=None):
                                     llxh + nxh - 0.5,
                                     llyh - 0.5,
                                     llyh + nyh - 0.5,
-                                    hcam.CNAMS["green"],
+                                    COLOUR_INDICES["green"],
                                     1,
                                     LineStyle.DASHED,
                                 )

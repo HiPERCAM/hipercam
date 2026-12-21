@@ -14,7 +14,7 @@ import pandas as pd
 from .core import *
 
 __all__ = (
-    "Vec2D", "add_extension", "sub_extension", "script_args", "rgb",
+    "Vec2D", "add_extension", "sub_extension", "script_args",
     "format_hlogger_table", "what_flags", "temp_dir"
 )
 

@@ -16,7 +16,7 @@ from hipercam.plotting import PanelSpec, overlays, primitives
 from hipercam.plotting.buffers import SeriesData
 from hipercam.plotting.layout import grid_position, grid_shape
 from hipercam.plotting.scaling import ccd_image, intensity_limits
-from hipercam.plotting.style import LineStyle, Params, Symbol, rgb
+from hipercam.plotting.style import COLOURS_RGB, LineStyle, Params, Symbol, rgb
 from hipercam.tests import plotting_data as pdat
 
 try:
@@ -107,9 +107,30 @@ class TestDeviceNames(unittest.TestCase):
 
 class TestStyleLayout(unittest.TestCase):
     def test_rgb(self):
-        self.assertEqual(rgb(2), hcam.CIS[2])
-        self.assertEqual(rgb("blue"), hcam.CIS[4])
+        self.assertEqual(rgb(2), COLOURS_RGB[2])
+        self.assertEqual(rgb("blue"), COLOURS_RGB[4])
         self.assertEqual(rgb((0.1, 0.2, 0.3)), (0.1, 0.2, 0.3))
+
+    def test_matplotlib_colours(self):
+        from hipercam import mpl
+
+        self.assertEqual(mpl.rgb("red"), rgb("red"))
+        self.assertEqual(mpl.rgb("blue"), rgb("blue"))
+        self.assertEqual(mpl.rgb("#ff8000"), (1, 128 / 255, 0))
+        with self.assertRaises(ValueError):
+            mpl.rgb("not-a-colour")
+        self.assertEqual(mpl.ctrans("tab:blue"), "tab:blue")
+        self.assertIsNone(mpl.ctrans("!"))
+        with self.assertWarns(UserWarning):
+            self.assertEqual(mpl.ctrans("not-a-colour"), "black")
+
+    def test_reduction_colour_names(self):
+        from hipercam.reduction import ctrans
+
+        self.assertEqual(ctrans("green"), 3)
+        self.assertIsNone(ctrans("!"))
+        with self.assertWarns(UserWarning):
+            self.assertEqual(ctrans("unknown"), 1)
 
     def test_grid(self):
         self.assertEqual(grid_shape(5, 2), (2, 3))

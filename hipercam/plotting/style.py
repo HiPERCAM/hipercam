@@ -1,7 +1,7 @@
 """
 Backend-neutral look and feel.
 
-Colours are given as indices into :data:`hipercam.core.CIS` (the PGPLOT
+Colours are given as indices into :data:`hipercam.colours.COLOURS_RGB` (the PGPLOT
 style colour table that hipercam has always used), sizes in PGPLOT
 "character height" units (1.0 is about 1/40 of the height of the plot
 panel), and line widths in PGPLOT units of 0.005 inch. Each backend
@@ -15,9 +15,12 @@ Font sizes can be scaled globally with the environment variable
 import os
 from enum import IntEnum
 
-from ..core import CIS, CNAMS
+from ..colours import COLOUR_INDICES, COLOURS_RGB
 
-__all__ = ("Params", "Symbol", "LineStyle", "rgb", "FSCALE")
+__all__ = (
+    "COLOUR_INDICES", "COLOURS_RGB", "Params", "Symbol", "LineStyle", "rgb",
+    "FSCALE",
+)
 
 FSCALE = float(os.environ.get("HIPERCAM_PLOT_FSCALE", 1.0))
 
@@ -94,10 +97,9 @@ class LineStyle(IntEnum):
 
 
 def rgb(colour):
-    """Converts a colour (CIS index, colour name from core.CNAMS, or an (r,g,b)
-    tuple with components in [0,1]) into an (r,g,b) tuple."""
+    """Convert a colour index, name, or (r,g,b) tuple into an (r,g,b) tuple."""
     if isinstance(colour, str):
-        return CIS[CNAMS[colour]]
+        return COLOURS_RGB[COLOUR_INDICES[colour]]
     if isinstance(colour, (tuple, list)):
         return tuple(colour)
-    return CIS[int(colour)]
+    return COLOURS_RGB[int(colour)]

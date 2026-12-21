@@ -16,6 +16,7 @@ from hipercam.group import Group
 from hipercam.window import Window, Winhead
 from hipercam.ccd import CCD, MCCD
 from hipercam.aperture import Aperture, CcdAper
+from hipercam.plotting.style import COLOUR_INDICES
 
 # (label, llx, lly, nx, ny, xbin, ybin)
 SMALL_WINDOWS = (
@@ -117,10 +118,10 @@ def make_rfile(linear=False, position=True, transmission=True, seeing=True,
     )
     rf["lcplot"] = OrderedDict(extend_x=tkeep_extend)
     lplot = [
-        dict(ccd="1", targ="1", comp="2", off=0.0, fac=1.0, dcol=hcam.CNAMS["red"],
-             ecol=hcam.CNAMS["mauve"]),
+        dict(ccd="1", targ="1", comp="2", off=0.0, fac=1.0, dcol=COLOUR_INDICES["red"],
+             ecol=COLOUR_INDICES["mauve"]),
         dict(ccd="2", targ="1", comp="2", off=0.3 if not linear else 0.0, fac=1.0,
-             dcol=hcam.CNAMS["green"], ecol=None),
+             dcol=COLOUR_INDICES["green"], ecol=None),
     ]
     rf["light"] = OrderedDict(plot=lplot, linear=linear, y_fixed=y_fixed,
                               y1=0.0, y2=0.0, extend_y=0.1)
@@ -129,19 +130,19 @@ def make_rfile(linear=False, position=True, transmission=True, seeing=True,
     rf.seeing = seeing
     if position:
         rf["position"] = OrderedDict(
-            plot=[dict(ccd="1", targ="2", dcol=hcam.CNAMS["blue"], ecol=None)],
+            plot=[dict(ccd="1", targ="2", dcol=COLOUR_INDICES["blue"], ecol=None)],
             height=0.5, x_fixed=False, x_min=-5.0, x_max=5.0,
             y_fixed=False, y_min=-5.0, y_max=5.0, extend_y=0.2,
         )
     if transmission:
         rf["transmission"] = OrderedDict(
-            plot=[dict(ccd="1", targ="2", dcol=hcam.CNAMS["purple"], ecol=None)],
+            plot=[dict(ccd="1", targ="2", dcol=COLOUR_INDICES["purple"], ecol=None)],
             height=0.5, ymax=110.0,
         )
     if seeing:
         rf["seeing"] = OrderedDict(
-            plot=[dict(ccd="1", targ="2", dcol=hcam.CNAMS["orange"],
-                       ecol=hcam.CNAMS["mud"])],
+            plot=[dict(ccd="1", targ="2", dcol=COLOUR_INDICES["orange"],
+                       ecol=COLOUR_INDICES["mud"])],
             height=0.5, ymax=2.0, y_fixed=False, extend_y=0.2,
         )
     rf.aper = {"1": make_ccdaper(), "2": make_ccdaper()}
