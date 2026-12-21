@@ -6,14 +6,15 @@ Scripts used while moving hipercam's PGPLOT plotting onto the pluggable
 Run them from the repository root with `PYTHONPATH=.` so that the checkout
 (rather than any installed copy of hipercam) is used.
 
-* `scenarios.py` — renders a set of plotting scenarios (CCD images with
-  overlays, a profile fit, reduce light curves) through `hipercam.plotting`
-  with any backend.
+* `scenarios.py` — renders the plotting scenarios of the tests (CCD images
+  with overlays, a profile fit, light curves, reduce's plots) through
+  `hipercam.plotting` with any backend.
 * `bench_plotting.py` — timings of the backends (pgplot, pyqtgraph via the
   plot server, pyqtgraph in-process). Results, including those of the
   original PGPLOT code, are summarised in `RESULTS.md`.
 
-Synthetic data for both lives in `hipercam/tests/plotting/data.py`.
+The scenarios and the synthetic data for both live in
+`hipercam/tests/plotting/data.py`.
 
 To keep test plot servers away from your normal one, set
 `HIPERCAM_PLOT_DIR` to a fresh (short) directory, and

@@ -1,8 +1,9 @@
 """
-Deterministic synthetic data for exercising the plotting code.
+Deterministic synthetic data for exercising the plotting code, and plotting
+scenarios that draw it with any backend.
 
-Used by the plotting tests and by the scripts in devtools/plotting. Nothing
-here touches a plot window.
+Used by the plotting tests and by the scripts in devtools/plotting. Only the
+scenarios touch a plot window.
 """
 
 from collections import OrderedDict
@@ -203,3 +204,149 @@ RTPLOT_ARGS = [
     "fmap=none", "setup=no", "msub=no", "iset=p", "plo=5", "phi=99.5",
     "xlo=0.5", "xhi=512.5", "ylo=0.5", "yhi=384.5",
 ]
+
+
+#
+# Plotting scenarios: the same plots drawn by any backend
+#
+# Each takes the backend's name, and optionally a file to write, and returns
+# its figures, drawn but still open, so that tests can look at them before
+# closing them. A scenario's figure is titled after it.
+#
+
+
+def scenario_images(backend, plotfile=None):
+    """Two CCDs, one with apertures and one with defects."""
+    from hipercam import plotting
+
+    mccd = make_mccd()
+    fig = plotting.open_figure("images", (10, 5), plotfile, backend)
+    p1, p2 = fig.image_panels(["CCD 1", "CCD 2"], 2, (0.5, 512.5, 0.5, 384.5))
+    vmin, vmax = plotting.intensity_limits(mccd["1"], "p", (5.0, 99.5))
+    p1.show_ccd(mccd["1"], vmin, vmax)
+    p1.apertures(make_ccdaper())
+    vmin, vmax = plotting.intensity_limits(mccd["2"], "p", (5.0, 99.5))
+    p2.show_ccd(mccd["2"], vmin, vmax)
+    p2.defects(make_ccddefect())
+    return [fig]
+
+
+def scenario_fit(backend, plotfile=None):
+    """A profile fit: the points, the rejected points, and the model."""
+    from hipercam import plotting
+    from hipercam.plotting import PanelSpec
+    from hipercam.plotting.primitives import Markers, Polyline
+    from hipercam.plotting.style import Symbol
+
+    rng = np.random.default_rng(5)
+    sky, height, fwhm = 100.0, 1000.0, 4.0
+    R = rng.uniform(0, 30, 600)
+    alpha = 4 * np.log(2.0) / fwhm**2
+    data = sky + height * np.exp(-alpha * R**2) + rng.normal(0, 15, R.size)
+    ok = np.ones_like(R, dtype=bool)
+    ok[::50] = False
+    vmin = min(sky, sky + height, data.min())
+    vmax = max(sky, sky + height, data.max())
+    extent = vmax - vmin
+
+    fig = plotting.open_figure("fit", (8, 6), plotfile, backend)
+    (panel,) = fig.xy_panels(
+        [PanelSpec("Counts", 0, R.max(), vmin - 0.05 * extent, vmax + 0.05 * extent)],
+        "Radial distance [unbinned pixels]",
+    )
+    r = np.linspace(0, R.max(), 400)
+    panel.draw([
+        Markers(R[ok], data[ok], Symbol.DOT, col="black"),
+        Markers(R[~ok], data[~ok], Symbol.CROSS, col="red"),
+        Polyline(r, sky + height * np.exp(-alpha * r**2), "green"),
+    ])
+    fig.refresh()
+    return [fig]
+
+
+def scenario_lightcurves(backend, plotfile=None):
+    """Stacked light curves, built up as reduce does: points appended in
+    batches, Y limits changed, and the X axis panned with the old points
+    trimmed."""
+    from hipercam import plotting
+    from hipercam.plotting import PanelSpec
+    from hipercam.plotting.style import Symbol
+
+    fig = plotting.open_figure("light curves", (8, 6), plotfile, backend)
+    top, bottom = fig.xy_panels(
+        [PanelSpec("Flux", 0, 10, 0, 2, 1.0), PanelSpec("FWHM", 0, 10, 5, 0, 0.5)],
+        "Time [mins]",
+    )
+    target = top.series("red", "green")
+    comparison = top.series("blue")
+    seeing = bottom.series("black")
+    rng = np.random.default_rng(7)
+
+    def add(t):
+        f = 1 + 0.2 * np.sin(t) + rng.normal(0, 0.02, len(t))
+        symbols = np.where(np.arange(len(t)) % 9 == 4, Symbol.CROSS, Symbol.FILLED_CIRCLE)
+        target.append(t, f, 0.02, symbols)
+        comparison.append(t, f / 2, 0.01, Symbol.FILLED_CIRCLE)
+        seeing.append(t, 3 + 0.1 * np.cos(t), 0.05, Symbol.OPEN_TRIANGLE)
+        fig.refresh()
+
+    # (times in exact tenths of a minute)
+    add(np.arange(0, 40) / 10)
+    add(np.arange(40, 80) / 10)
+    top.set_limits(y1=0.3, y2=1.5)
+    add(np.arange(80, 95) / 10)
+    # pan on by 5 minutes, dropping what is no longer shown
+    for panel in (top, bottom):
+        panel.pan(5.0)
+    for series in (target, comparison, seeing):
+        series.trim(5.0)
+    add(np.arange(95, 120) / 10)
+    return [fig]
+
+
+def _reduce(backend, plotfile, nframes, ngroup, tkeep, implot, **kwargs):
+    import os
+    from hipercam.scripts.reduce import ReductionPlotter
+
+    plotfiles = None
+    if plotfile is not None:
+        stem, ext = os.path.splitext(plotfile)
+        plotfiles = dict(lc=plotfile, im=f"{stem}_image{ext}")
+    plotter = ReductionPlotter(
+        make_rfile(**kwargs), ["1", "2"], 2, (0.5, 512.5, 0.5, 384.5), implot=implot,
+        lcplot=True, psfplot=False, msub=False, iset="p", ilim=(5.0, 99.5),
+        tkeep=tkeep, backend=backend, plotfiles=plotfiles,
+    )
+    mccd = make_mccd()
+    for results in make_results(nframes, ngroup):
+        plotter.update(results, mccd.copy())
+    figs = [plotter.lcfig] + ([plotter.imfig] if implot else [])
+    for fig in figs:
+        fig.refresh()
+    return figs
+
+
+def scenario_reduce_mag(backend, plotfile=None):
+    """reduce's light curves in magnitudes, and its images."""
+    return _reduce(backend, plotfile, 400, 1, 0.0, True, linear=False)
+
+
+def scenario_reduce_flux(backend, plotfile=None):
+    """reduce's light curves in flux, in groups of 4 frames."""
+    return _reduce(backend, plotfile, 400, 4, 0.0, False, linear=True, position=False,
+                   transmission=False, seeing=False)
+
+
+def scenario_reduce_tkeep(backend, plotfile=None):
+    """reduce's light curves, keeping the last 5 minutes."""
+    return _reduce(backend, plotfile, 400, 1, 5.0, False, linear=False)
+
+
+SCENARIOS = {
+    "images": scenario_images,
+    "fit": scenario_fit,
+    "lightcurves": scenario_lightcurves,
+    "reduce_mag": scenario_reduce_mag,
+    "reduce_flux": scenario_reduce_flux,
+    "reduce_tkeep": scenario_reduce_tkeep,
+}

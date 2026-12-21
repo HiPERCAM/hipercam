@@ -17,9 +17,17 @@ def workdir(tmp_path, monkeypatch):
 @pytest.fixture
 def inprocess(monkeypatch):
     """Qt windows drawn in the test's own process rather than by a plot
-    server, so that the test can look at them."""
+    server, so that the test can look at them. They are closed when the test
+    ends: a window left open would keep its own size, and its panels, for
+    the next test using its title."""
     pytest.importorskip("pyqtgraph")
-    monkeypatch.setattr("hipercam.plotting.qt.client.INPROCESS", True)
+    from hipercam.plotting.qt import client
+
+    monkeypatch.setattr(client, "INPROCESS", True)
+    yield
+    for transport in client._inprocess.values():
+        for window in list(transport.dispatcher.windows.values()):
+            window.close()
 
 
 @pytest.fixture

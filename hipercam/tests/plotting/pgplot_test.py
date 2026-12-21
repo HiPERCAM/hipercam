@@ -1,9 +1,10 @@
 """
-Tests of the PGPLOT backend. Most draw to a mocked pg module and check the
-calls made; the rest render to PGPLOT's PNG driver.
+Tests of the PGPLOT backend, which draw to a mocked pg module and check the
+calls made, or to the fake one of probes.py and check what it recorded. The
+real trm.pgplot cannot open a window or write a file everywhere the tests
+run, so drawing in a real PGPLOT window is left to checks by hand.
 """
 
-import os
 from unittest import mock
 
 import numpy as np
@@ -15,14 +16,7 @@ import hipercam.plotting.backends.pgplot_ as pgb  # noqa: E402
 from hipercam import plotting  # noqa: E402
 from hipercam.plotting import primitives, PanelSpec  # noqa: E402
 from hipercam.plotting.style import COLOURS, Params, Symbol, LineStyle, rgb  # noqa: E402
-
-
-@pytest.fixture
-def short_names(tmp_path, monkeypatch):
-    """PGPLOT silently fails with long file names, so work in a new
-    directory with short relative names."""
-    monkeypatch.chdir(tmp_path)
-    return tmp_path
+from hipercam.tests.plotting.probes import install_fake_pgplot, pgplot_summary  # noqa: E402
 
 
 def test_colour_indices():
@@ -84,40 +78,41 @@ def test_symbols_and_line_styles():
     assert mock.call(3) in fake.pgsls.call_args_list
 
 
-def test_figure_cursor_maps_panels(short_names):
+def test_figure_cursor_maps_panels(monkeypatch):
     # pgcurs reports positions in the frame of the starting panel; the
     # figure's cursor maps them to the panel the cursor is over
-    fig = plotting.open_figure("test", (8, 4), "c.png", backend="pgplot")
+    fake = install_fake_pgplot(monkeypatch)
+    fig = plotting.open_figure("test", (8, 4), backend="pgplot")
     fig.image_panels(["1", "2", "3"], 2, (0.5, 100.5, 0.5, 50.5))
-    vx1, vx2, vy1, vy2 = pgb.pg.pgqvp(0)
+    vx1, vx2, vy1, vy2 = fake.PANEL_VIEWPORT
     sx = 100.0 / (vx2 - vx1)  # data units per panel width
     sy = 50.0 / (vy2 - vy1)
 
-    def at(x, y):
-        return mock.patch.object(pgb.pg, "pgcurs", return_value=(x, y, "a"))
-
-    with at(20.0, 30.0):
-        assert fig.cursor(1.0, 1.0, 0) == (0, 20.0, 30.0, "a")
+    fake.cursor = (20.0, 30.0, "A")  # the left mouse button
+    assert fig.cursor(1.0, 1.0, 0) == (0, 20.0, 30.0, "left")
     # one panel to the right of panel 0 -> panel 1
-    with at(20.0 + sx, 30.0):
-        pid, x, y, key = fig.cursor(1.0, 1.0, 0)
-    assert pid == 1
+    fake.cursor = (20.0 + sx, 30.0, "x")
+    pid, x, y, key = fig.cursor(1.0, 1.0, 0)
+    assert (pid, key) == (1, "x")
     assert (x, y) == pytest.approx((20.0, 30.0), abs=5e-4)
     # one panel down from panel 1 -> panel 3, which does not exist: no change
-    with at(20.0, 30.0 - sy):
-        assert fig.cursor(1.0, 1.0, 1)[0] == 1
+    fake.cursor = (20.0, 30.0 - sy, "x")
+    assert fig.cursor(1.0, 1.0, 1)[0] == 1
     # down and left from panel 1 -> panel 2
-    with at(20.0 - sx, 30.0 - sy):
-        pid, x, y, key = fig.cursor(1.0, 1.0, 1)
+    fake.cursor = (20.0 - sx, 30.0 - sy, "x")
+    pid, x, y, key = fig.cursor(1.0, 1.0, 1)
     assert pid == 2
     assert (x, y) == pytest.approx((20.0, 30.0), abs=5e-4)
     with pytest.warns(UserWarning):
-        plotting.open_figure("test", plotfile="d.png", backend="pgplot").image_panels(
+        plotting.open_figure("test", backend="pgplot").image_panels(
             ["1"], 1, (0.5, 100.5, 0.5, 50.5), cmap="hot"
         )
 
 
-def test_xy_replot(short_names):
+def test_xy_replot(monkeypatch):
+    # new points are drawn on top of the old; changed limits re-draw the
+    # panels from scratch, and trimmed points vanish then
+    install_fake_pgplot(monkeypatch)
     fig = plotting.open_figure("test", (8, 6), "lc.png", backend="pgplot")
     top, bottom = fig.xy_panels(
         [PanelSpec("Flux", 0, 10, 0, 1, 1.0), PanelSpec("X", 0, 10, -1, 1, 0.5)],
@@ -128,13 +123,24 @@ def test_xy_replot(short_names):
     fig.refresh()
     assert s._ndrawn == 5
     assert not fig._dirty
+    assert pgplot_summary(fig)["xy"][0]["points"] == 5
     top.set_limits(y2=2.0)
     assert fig._dirty
-    s.append([5.0], [1.5], [0.1], [5])
+    s.append([5.0], [1.5], [0.1], [Symbol.CROSS])
     fig.refresh()
     assert not fig._dirty
     assert s._ndrawn == 6
+    summary = pgplot_summary(fig)["xy"]
+    assert [p["limits"] for p in summary] == [(0, 10, 0, 2.0), (0, 10, -1, 1)]
+    assert [p["ylabel"] for p in summary] == ["Flux", "X"]
+    assert summary[0]["points"] == 6
+    # trimmed points stay drawn until the next re-draw
     s.trim(2.0)
     assert s._ndrawn == 4
+    fig.refresh()
+    assert pgplot_summary(fig)["xy"][0]["points"] == 6
+    top.pan(0.5)
+    fig.refresh()
+    assert pgplot_summary(fig)["xy"][0]["points"] == 4
     fig.close()
-    assert os.path.getsize("lc.png") > 1000
+    assert fig._dev.closed

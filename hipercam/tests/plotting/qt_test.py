@@ -908,13 +908,8 @@ def test_reduction_memory(workdir, inprocess, stored_defaults):
 @needs_qt
 def test_rtplot_memory(workdir, inprocess, stored_defaults):
     # rtplot opens its window where asked, and stores where it was
-    from hipercam.plotting.qt import client
     from hipercam.scripts.rtplot import rtplot
 
-    # a window left open by an earlier test would keep its own geometry
-    win = client.inprocess_transport(False).dispatcher.windows.get("rtplot: images")
-    if win is not None:
-        win.close()
     pdat.write_frames()
     args = [a for a in pdat.RTPLOT_ARGS if not a.startswith(("imwidth", "imheight"))]
     rtplot(["rtplot", "defect=none", "profit=no", "imwidth=5", "imheight=4",
