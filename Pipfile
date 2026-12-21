@@ -13,7 +13,6 @@ matplotlib = "*"
 cython = "*"
 sep = "*"
 websocket-client = "*"
-trm-pgplot = {path = "/home/astro/phsaap/code/Python/pgplot"}
 astropy = "*"
 
 [requires]

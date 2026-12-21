@@ -7,11 +7,11 @@ import matplotlib.pyplot as plt
 from astropy.time import Time
 
 from trm import cline
-from trm.cline import Cline
 
 import hipercam as hcam
-from hipercam.ccd import crop_calib_frame_to
 from hipercam import spooler, defect
+from hipercam.ccd import crop_calib_frame_to
+from hipercam.cline import Cline
 from hipercam.instruments import available_instruments
 
 __all__ = [
@@ -27,7 +27,7 @@ __all__ = [
 
 def filtid(args=None):
     """``filtid [source] (run first last [twait tmax] |
-    flist) trim ([ncol nrow]) ccdref maxlev plot``
+    flist) trim ([ncol nrow]) ccdref maxlev plot ([plotfile (dpi) width height])``
 
     Computes the ratio of the mean values in each CCD versus those of a reference CCD.
     This is supposed to be applied to flat fields. The hope is that this might be
@@ -117,6 +117,22 @@ def filtid(args=None):
         plot: bool
            Plot the fit or not.
 
+        plotfile : str [hidden, if plot; defaults to 'none']
+           File to save the plot to, e.g. 'plot.pdf' or 'plot.png' (the
+           format is set by the extension), or 'none' to display it
+           interactively.
+
+        dpi : int [hidden, if plotfile is not 'none']
+           dots per inch for the saved plot. Matters for bitmap formats such
+           as png.
+
+        width : float [hidden, if plot]
+           plot width (inches). Set = 0 to let the program choose.
+
+        height : float [hidden, if plot]
+           plot height (inches). Set = 0 to let the program choose.
+           BOTH width AND height must be non-zero to have any effect
+
     .. Note::
 
        This is currently adapted specifically for ULTRACAM data
@@ -144,6 +160,10 @@ def filtid(args=None):
         cl.register("lower", Cline.LOCAL, Cline.PROMPT)
         cl.register("upper", Cline.LOCAL, Cline.PROMPT)
         cl.register("plot", Cline.LOCAL, Cline.PROMPT)
+        cl.register("plotfile", Cline.LOCAL, Cline.HIDE)
+        cl.register("dpi", Cline.LOCAL, Cline.HIDE)
+        cl.register("width", Cline.LOCAL, Cline.HIDE)
+        cl.register("height", Cline.LOCAL, Cline.HIDE)
 
         # get inputs
         default_source = os.environ.get('HIPERCAM_DEFAULT_SOURCE','hl')
@@ -222,6 +242,18 @@ def filtid(args=None):
         uppers = {k:v for k,v in zip(ccds,uppers)}
 
         plot = cl.get_value("plot", "plot the results?", True)
+        plotfile, dpi = None, None
+        width, height = 0.0, 0.0
+        if plot:
+            cl.set_default("plotfile", "none")
+            plotfile = cl.get_value(
+                "plotfile", "file to save plot to ['none' to display it]", "none",
+                ignore="none",
+            )
+            if plotfile is not None:
+                dpi = cl.get_value("dpi", "dots per inch", 240, 10)
+            width = cl.get_value("width", "plot width (inches)", 0.0)
+            height = cl.get_value("height", "plot height (inches)", 0.0)
 
     ################################################################
     #
@@ -247,7 +279,7 @@ def filtid(args=None):
                 )
 
                 if give_up:
-                    print("rtplot stopped")
+                    print("filtid stopped")
                     break
                 elif try_again:
                     continue
@@ -310,9 +342,11 @@ def filtid(args=None):
 
     print()
     if plot:
-        fig,axes = plt.subplots(len(ccds),1,sharex=True)
+        fig, axs = plt.subplots(len(ccds), 1, sharex=True, squeeze=False)
+        if width > 0 and height > 0:
+            fig.set_size_inches(width, height)
 
-        for cnam, ax in zip(ccds, axes):
+        for cnam, ax in zip(ccds, axs[:, 0]):
             if cnam in xdata:
                 xds = xdata[cnam]
                 ratios = ydata[cnam] / xds
@@ -323,7 +357,7 @@ def filtid(args=None):
                 if cnam == ccds[-1]:
                     ax.set_xlabel(f'CCD = {ccdref} counts/pixel')
                 print(f'{cnam}-vs-{ccdref} = {mratio:.4f}')
-        plt.show()
+        hcam.mpl.show_or_save(fig, plotfile, dpi=dpi)
 
     else:
         for cnam in ccds:
@@ -331,4 +365,3 @@ def filtid(args=None):
                 ratios = ydata[cnam] / xdata[cnam]
                 mratio = ratios.mean()
                 print(f'{cnam}-vs-{ccdref} = {mratio:.4f}')
-

@@ -69,10 +69,14 @@ If you have multiple versions of python, then you might need to
 specify pip3. If you want a self-contained install, I suggest looking
 into using "pipenv".
 
-I use the Qt5Agg backend to ensure that the important command
-|setaper| works. Others may work too of course. I have this set as the
-default in my .config/matplotlib/matplotlibrc configuartion file with
-the line `backend: Qt5Agg`
+All plotting is done with matplotlib. The interactive commands such as
+``setaper``, ``nrtplot`` and ``reduce`` need an interactive matplotlib
+backend; Qt is recommended (``pip install PyQt6``, or ``PyQt5`` /
+``PySide6``), although Tk (``TkAgg``) works too. Select the backend
+with the line ``backend: QtAgg`` in your matplotlibrc file (usually
+~/.config/matplotlib/matplotlibrc), or by setting the environment
+variable ``MPLBACKEND=QtAgg``. See the installation section of the
+documentation for more details.
 
 Building from Source
 ====================
@@ -112,12 +116,22 @@ Note: The package includes compiled extensions that need to be built,
 so you'll need a C++ compiler and the build dependencies (numpy, pybind11)
 available during the build process.
 
+Running the Tests
+=================
+
+The tests live in ``hipercam/tests`` and are run with pytest. Install
+the package in editable mode along with the test dependencies, then
+run pytest from the repository root::
+
+  pip install -e ".[test]"
+  python -m pytest
+
+
 Third-Party Modules
 ===================
 
-I hope that most of the extras will get automatically installed if
-necessary by pip, so you might as well try ``pip install . --user``
-here and now.
+These extras will get automatically installed if necessary by pip, for instance
+by using ``pip install . --user``.
 
 If something seems amiss, here are details of the third-party packages
 which you can either install via pip or by looking for the packages in
@@ -140,9 +154,10 @@ your O/S package manager.
          Used in 'logsearch' to store some passwords safely.
 
   matplotlib :
-         standard plotting package for Python. You will also need
-         a Qt backend. In opensuse for instance the package
-         python3-matplotib-qt5 enables the Qt5Agg backend.
+         standard plotting package for Python. The interactive
+         commands also need an interactive backend, ideally Qt
+         (e.g. ``pip install PyQt6``), selected with ``backend: QtAgg``
+         in your matplotlibrc file.
 
   numpy :
          Python's numerical data package. Highly likely you will have

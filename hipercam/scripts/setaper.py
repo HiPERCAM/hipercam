@@ -1,39 +1,12 @@
-import sys
 import os
-
-import numpy as np
-import matplotlib as mpl
-
-# re-configure the cursors: backend specific.
-# aim to get rid of irritating 'hand' icon in
-# favour of something pointier.
-
-backend = mpl.get_backend()
-
-if backend == "Qt4Agg" or "Qt5Agg":
-    from matplotlib.backends.backend_qt5 import cursord as curs
-elif backend == "GTK3agg":
-    from matplotlib.backends.backend_gtk3 import cursord as curs
-else:
-    curs = None
-
-if curs is not None:
-    from matplotlib.backend_bases import cursors
-
-    try:
-        curs[cursors.HAND] = curs[cursors.POINTER]
-        curs[cursors.WAIT] = curs[cursors.POINTER]
-        curs[cursors.SELECT_REGION] = curs[cursors.POINTER]
-        curs[cursors.MOVE] = curs[cursors.POINTER]
-    except AttributeError:
-        pass
+import sys
 
 import matplotlib.pyplot as plt
-
+import numpy as np
 from trm import cline
-from trm.cline import Cline
 
 import hipercam as hcam
+from hipercam.cline import Cline
 
 __all__ = [
     "setaper",
@@ -47,9 +20,9 @@ __all__ = [
 
 
 def setaper(args=None):
-    """``setaper mccd aper ccd [linput width height] rtarg rsky1 rsky2 xlo
-    xhi ylo yhi nx msub [cmap] iset (ilo ihi | plo phi) [profit method (beta
-    betafix betamax) fwhm fwfix (fwmin) shbox smooth splot fhbox read
+    """``setaper mccd aper ccd [linput imwidth imheight imxpos imypos memory] rtarg
+    rsky1 rsky2 xlo xhi ylo yhi nx msub [cmap] iset (ilo ihi | plo phi) [profit method
+    (beta betafix betamax) fwhm fwfix (fwmin) shbox smooth splot fhbox read
     gain thresh]``
 
     Interactive definition of photometric extraction apertures. This
@@ -86,12 +59,24 @@ def setaper(args=None):
          Allowed characters are 0-9, a-z, A-Z, no spaces or punctuation, but a
          single '0' on its own is not permitted.
 
-      width  : float [hidden]
-         plot width (inches). Set = 0 to let the program choose.
+      imwidth : float [hidden]
+         image display plot width in inches
+         (0 for default, and note that this will also set the height to its default)
 
-      height : float [hidden]
-         plot height (inches). Set = 0 to let the program choose. BOTH width
-         AND height must be non-zero to have any effect
+      imheight : float [hidden]
+         image display plot height in inches
+         (0 for default, and note that this will also set the height to its default)
+
+      imxpos : int [hidden]
+         image display plot X position in pixels
+
+      imypos : int [hidden]
+         image display plot Y position in pixels
+
+      memory : bool [hidden]
+         stores the plot display dimensions (width, height) and position
+         (xpos, ypos) at the end as defaults for next time.
+         This helps if you are repeatedly re-starting the script.
 
       rtarg  : float [unbinned pixels]
          radius of target aperture. The exact value of this does not matter
@@ -235,13 +220,6 @@ def setaper(args=None):
     Various standard keyboard shortcuts (e.g. 's' to save) are disabled as
     they just confuse things and are of limited use in setaper in any case.
 
-    Some aspects of the usage of matplotlib in setaper are tricky. It is
-    possible that particular 'backends' will cause problems. I have tested
-    this with Qt4Agg, Qt5agg and GTK3Agg. One aspect is the cursor icon in pan
-    mode is a rather indistinct hand where one can't tell what is being
-    pointed at. I have therefore suppressed this, but only for the tested
-    backends. Others would need require further investigation.
-
     When in `setaper`, help is always available by hitting 'h'. Most of the
     options are self-evident. A few which may not be are:
 
@@ -288,8 +266,11 @@ def setaper(args=None):
         cl.register("aper", Cline.LOCAL, Cline.PROMPT)
         cl.register("ccd", Cline.LOCAL, Cline.PROMPT)
         cl.register("linput", Cline.LOCAL, Cline.HIDE)
-        cl.register("width", Cline.LOCAL, Cline.HIDE)
-        cl.register("height", Cline.LOCAL, Cline.HIDE)
+        cl.register("imwidth", Cline.LOCAL, Cline.HIDE)
+        cl.register("imheight", Cline.LOCAL, Cline.HIDE)
+        cl.register("imxpos", Cline.LOCAL, Cline.HIDE)
+        cl.register("imypos", Cline.LOCAL, Cline.HIDE)
+        cl.register("memory", Cline.LOCAL, Cline.HIDE)
         cl.register("rtarg", Cline.LOCAL, Cline.PROMPT)
         cl.register("rsky1", Cline.LOCAL, Cline.PROMPT)
         cl.register("rsky2", Cline.LOCAL, Cline.PROMPT)
@@ -362,8 +343,26 @@ def setaper(args=None):
             "n",
             lvals=("n", "s", "m"),
         )
-        width = cl.get_value("width", "plot width (inches)", 0.0)
-        height = cl.get_value("height", "plot height (inches)", 0.0)
+
+        imwidth = cl.get_value(
+            "imwidth", "image plot width [inches, 0 for default]", 0.0, 0.0
+        )
+
+        imheight = cl.get_value(
+            "imheight", "image plot height [inches, 0 for default]", 0.0, 0.0
+        )
+
+        imxpos = cl.get_value(
+            "imxpos", "image plot X position [screen pixels]", 0,
+        )
+
+        imypos = cl.get_value(
+            "imypos", "image plot Y position [screen pixels]", 0,
+        )
+
+        memory = cl.get_value(
+            "memory", "remember final plot geometry for next time?", True
+        )
 
         # aperture radii
         rtarg = cl.get_value(
@@ -490,110 +489,39 @@ def setaper(args=None):
         thresh = cl.get_value("thresh", "RMS rejection threshold for fitting", 4.0)
         ndiv = cl.get_value("ndiv", "pixel sub-division factor", 0, 0)
 
-    # Inputs obtained.
+    # create the plot
+    fig, axs = hcam.mpl.plot_frame(
+        mccd=mccd,
+        cnams=ccds,
+        ncols=nx,
+        msub=msub,
+        cmap=cmap,
+        iset=iset,
+        ilim=(plo, phi) if iset == "p" else (ilo, ihi),
+        region=(xlo, xhi, ylo, yhi),
+        title='setaper',
+        figsize=(imwidth, imheight),
+        position=(imxpos, imypos),
+    )
 
-    # re-configure keyboard shortcuts to avoid otherwise confusing behaviour
-    # quit_all does not seem to be universal, hence the try/except
-    try:
-        mpl.rcParams["keymap.back"] = ""
-        mpl.rcParams["keymap.forward"] = ""
-        mpl.rcParams["keymap.fullscreen"] = ""
-        mpl.rcParams["keymap.grid"] = ""
-        mpl.rcParams["keymap.home"] = ""
-        mpl.rcParams["keymap.pan"] = ""
-        mpl.rcParams["keymap.quit"] = ""
-        mpl.rcParams["keymap.save"] = ""
-        mpl.rcParams["keymap.pan"] = ""
-        mpl.rcParams["keymap.save"] = ""
-        mpl.rcParams["keymap.xscale"] = ""
-        mpl.rcParams["keymap.yscale"] = ""
-        mpl.rcParams["keymap.zoom"] = ""
-    except KeyError:
-        pass
-
-    # start plot
-    if width > 0 and height > 0:
-        fig = plt.figure(figsize=(width, height))
-    else:
-        fig = plt.figure()
-
-    # get the navigation toolbar. Go straight into pan mode where we
-    # want to stay.
-    toolbar = fig.canvas.manager.toolbar
-    if backend != "TkAgg":
-        toolbar.pan()
-
-    nccd = len(ccds)
-    ny = nccd // nx if nccd % nx == 0 else nccd // nx + 1
-
-    # we need to store some stuff
-    ax = None
-    cnams = {}
-    anams = {}
-
-    # this is a container for all the objects used to plot apertures
-    # to allow deletion. The idea is that pobjs[cnam][anam] returns
-    # the objects used to plot aperture anam of CCD cnam. It is
-    # initially empty
+    # add any existing apertures to the plot, storing a reference to the plot objects
     pobjs = {}
-
-    for n, cnam in enumerate(ccds):
-        if ax is None:
-            axes = ax = fig.add_subplot(ny, nx, n + 1)
-            axes.set_aspect("equal", adjustable="box")
-            axes.set_xlim(xlo, xhi)
-            axes.set_ylim(ylo, yhi)
-        else:
-            axes = fig.add_subplot(ny, nx, n + 1, sharex=ax, sharey=ax)
-            axes.set_aspect("equal")
-
-        if msub:
-            # subtract median from each window
-            for wind in mccd[cnam].values():
-                wind -= wind.median()
-
-        hcam.mpl.pCcd(
-            axes,
-            mccd[cnam],
-            iset,
-            plo,
-            phi,
-            ilo,
-            ihi,
-            f"CCD {cnam}",
-            xlo=xlo,
-            xhi=xhi,
-            ylo=ylo,
-            yhi=yhi,
-            cmap=cmap,
-        )
-
-        # keep track of the CCDs associated with each Axes
-        cnams[axes] = cnam
-
-        # and the Axes associated with each CCD
-        anams[cnam] = axes
-
+    for cnam, ax in axs.items():
         if cnam in mccdaper:
-            # plot any pre-existing apertures, keeping a reference to
-            # the plot objects
-            pobjs[cnam] = hcam.mpl.pCcdAper(axes, mccdaper[cnam])
-
+            pobjs[cnam] = hcam.mpl.pCcdAper(ax, mccdaper[cnam])
         else:
-            # add in an empty CcdApers for any CCD not already present
+            # create in an empty group to be added to later
             mccdaper[cnam] = hcam.CcdAper()
-
-            # and an empty container for any new plot objects
             pobjs[cnam] = {}
 
-    # create the aperture picker (see below for class def)
-    picker = PickStar(
+    # create the picker class and connect it to the figure
+    picker = PickAper(
         mccd,
-        cnams,
-        anams,
-        toolbar,
-        fig,
         mccdaper,
+        fig,
+        axs,
+        pobjs,
+        aper,
         linput,
         rtarg,
         rsky1,
@@ -613,31 +541,29 @@ def setaper(args=None):
         gain,
         thresh,
         ndiv,
-        aper,
-        pobjs,
     )
+    fig.canvas.mpl_connect("key_press_event", picker._keyPressEvent)
+    picker.action_prompt(False)
 
-    try:
-        plt.tight_layout()
-    except:
-        pass
+    # save window geometry on close
+    if memory:
+        def save_geometry(event):
+            imwidth, imheight, imxpos, imypos = hcam.mpl.store_window(
+                fig, command, args,
+            )
+            print(
+                "Image display memory updated [memory=True]:",
+                f"imwidth={imwidth:.1f}, imheight={imheight:.1f}, "
+                f"imxpos={imxpos}, imypos={imypos}"
+            )
+        fig.canvas.mpl_connect("close_event", save_geometry)
 
-    PickStar.action_prompt(False)
-
-    # squeeze space a bit
-    plt.subplots_adjust(wspace=0.1, hspace=0.1)
-
-    # finally show stuff ....
+    # finally set up the plot for interactive mode and display
+    hcam.mpl.setup_plot(fig)
     plt.show()
 
 
-# the next class is where all the action occurs. A rather complicated matter
-# of handling events. note that standard terminal input with 'input' becomes
-# impossible, explaining some of the weirdness. Effectively the class is used
-# here to define a scope for variables that would otherwise be treated as globals
-
-
-class PickStar:
+class PickAper:
     """Class to pick targets for apertures."""
 
     ADD_PROMPT = "enter a label for the aperture, '!' to abort: "
@@ -645,11 +571,11 @@ class PickStar:
     def __init__(
         self,
         mccd,
-        cnams,
-        anams,
-        toolbar,
-        fig,
         mccdaper,
+        fig,
+        axs,
+        pobjs,
+        apernam,
         linput,
         rtarg,
         rsky1,
@@ -669,21 +595,24 @@ class PickStar:
         gain,
         thresh,
         ndiv,
-        apernam,
-        pobjs,
     ):
-        # save the inputs, tack on event handlers.
-        self.fig = fig
-        self.fig.canvas.mpl_connect("key_press_event", self._keyPressEvent)
+        # image content data
         self.mccd = mccd
-        self.cnams = cnams
-        self.anams = anams
-        self.toolbar = toolbar
         self.mccdaper = mccdaper
+
+        # figure and axes
+        self.fig = fig
+        self.axs = axs
+        self.axnams = {ax: cnam for cnam, ax in axs.items()}  # reverse for events
+        self.pobjs = pobjs
+
+        # output file
+        self.apernam = apernam
+
+        # fitting params
         self.linput = linput
         self.rtarg = rtarg
         self.rsky1 = rsky1
-        self.rsky2 = rsky2
         self.rsky2 = rsky2
         self.profit = profit
         self.method = method
@@ -700,10 +629,8 @@ class PickStar:
         self.gain = gain
         self.thresh = thresh
         self.ndiv = ndiv
-        self.apernam = apernam
-        self.pobjs = pobjs
 
-        # then mutually exclusive flags to indicate the action we are in
+        # mutually exclusive flags to indicate the action we are in
         # for actions that require extra input. We are not in these at the
         # start so we set them False
         self._add_mode = False
@@ -713,7 +640,7 @@ class PickStar:
 
     @staticmethod
     def action_prompt(cr):
-        """Prompts user for an action. cr controls whether there is an intial
+        """Prompts user for an action. cr controls whether there is an initial
         carriage return or not.  It leaves the cursor at the end of the
         line. This appears in multiple places hence why it is a method.
 
@@ -751,13 +678,13 @@ class PickStar:
                 # trap 'q' for quit during linking
                 self._link_mode = False
                 print("no link added")
-                PickStar.action_prompt(True)
+                self.action_prompt(True)
 
             elif event.key == "l":
                 # link mode. this should be the second aperture
                 # store essential data
-                self._cnam = self.cnams[event.inaxes]
-                self._axes = event.inaxes
+                self._cnam = self.axnams[event.inaxes]
+                self._ax = event.inaxes
                 self._x = event.xdata
                 self._y = event.ydata
                 self._link()
@@ -767,12 +694,12 @@ class PickStar:
             if event.key == "q":
                 self._extra_mode = False
                 print("no extra aperture added")
-                PickStar.action_prompt(True)
+                self.action_prompt(True)
 
             elif event.key == "e":
                 # extra mode. store essential data
-                self._cnam = self.cnams[event.inaxes]
-                self._axes = event.inaxes
+                self._cnam = self.axnams[event.inaxes]
+                self._ax = event.inaxes
                 self._x = event.xdata
                 self._y = event.ydata
                 self._extra()
@@ -781,12 +708,12 @@ class PickStar:
             if event.key == "q":
                 self._mask_mode = False
                 print("no mask added")
-                PickStar.action_prompt(True)
+                self.action_prompt(True)
 
             elif event.key == "m":
                 # mask mode. store essential data
-                self._cnam = self.cnams[event.inaxes]
-                self._axes = event.inaxes
+                self._cnam = self.axnams[event.inaxes]
+                self._ax = event.inaxes
                 self._x = event.xdata
                 self._y = event.ydata
                 self._mask()
@@ -795,19 +722,19 @@ class PickStar:
             # standard mode action
             self._standard(event.key, event.xdata, event.ydata, event.inaxes)
 
-    def _standard(self, key, x, y, axes):
+    def _standard(self, key, x, y, ax):
         """Carries out the work needed when we are in the standard mode. Just pass
         through the value of the key pressed, the associated x, y position and
         the axes instance (all from the event) and this will handle the rest.
 
         """
 
-        if axes is not None:
+        if ax is not None:
             # store information in attributes accessible to all methods, for
             # later access: name, the key hit, the axes instance, x, y
-            self._cnam = self.cnams[axes]
+            self._cnam = self.axnams[ax]
             self._key = key
-            self._axes = axes
+            self._ax = ax
             self._x = x
             self._y = y
 
@@ -844,24 +771,15 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                 print(key)
 
                 if self.linput == "n":
-                    # numerical sequence input. Try to calculate
-                    # the largest number, label the new aperture
-                    # with one more
-                    high = 0
-                    for aper in self.mccdaper[self._cnam]:
-                        try:
-                            high = max(high, int(aper))
-                        except ValueError:
-                            pass
-                    self._buffer = str(high + 1)
+                    self._label = self.mccdaper[self._cnam].next_label()
                     self._add()
                     self._add_mode = False
 
                 else:
                     # switch to add mode, initialise buffer for label input
                     self._add_mode = True
-                    self._buffer = ""
-                    print(PickStar.ADD_PROMPT, end="", flush=True)
+                    self._label = ""
+                    print(PickAper.ADD_PROMPT, end="", flush=True)
 
             elif key == "b":
                 # break a link
@@ -892,7 +810,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                 print(key)
                 if len(self.mccdaper[self._cnam]) < 2:
                     print("need at least 2 apertures in a CCD to be able to make links")
-                    PickStar.action_prompt(True)
+                    self.action_prompt(True)
                 else:
                     # switch to link mode, set number of apertures picked
                     self._link_stage = 0
@@ -921,7 +839,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                         " switched off profile fitting & re-positioning"
                         " when adding apertures"
                     )
-                PickStar.action_prompt(True)
+                self.action_prompt(True)
 
             elif key == "q":
                 print(key)
@@ -947,7 +865,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                 if len(self.mccdaper[self._cnam]):
                     # only if there are some to clone ...
                     for cnam in self.mccdaper:
-                        if cnam != self._cnam and cnam in self.anams:
+                        if cnam != self._cnam and cnam in self.axs:
                             # ... it is not the CCD to be cloned and it
                             # is being displayed.
 
@@ -962,7 +880,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
 
                             # plot them, storing the plot objects
                             self.pobjs[cnam] = hcam.mpl.pCcdAper(
-                                self.anams[cnam], self.mccdaper[cnam]
+                                self.axs[cnam], self.mccdaper[cnam]
                             )
 
                             plt.draw()
@@ -972,10 +890,10 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                         " to all other displayed CCDs".format(self._cnam)
                     )
 
-                PickStar.action_prompt(True)
+                self.action_prompt(True)
 
             elif key == "enter":
-                PickStar.action_prompt(True)
+                self.action_prompt(True)
 
             elif (
                 key == "shift"
@@ -989,7 +907,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
 
             else:
                 print('\nNo action is defined for key = "{:s}"'.format(key))
-                PickStar.action_prompt(False)
+                self.action_prompt(False)
 
     def _add(self):
         """
@@ -1013,7 +931,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                     " should not occur".format(self._x, self._y),
                     file=sys.stderr,
                 )
-                PickStar.action_prompt(True)
+                self.action_prompt(True)
                 return
 
             # get Window around the selected position
@@ -1081,7 +999,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
 
                 print(
                     "  CCD {}, aperture {}: {}".format(
-                        self._cnam, self._buffer, message
+                        self._cnam, self._label, message
                     )
                 )
                 self._x = x
@@ -1090,18 +1008,18 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
             except hcam.HipercamError as err:
                 print(err, file=sys.stderr)
                 # fit failed.
-                PickStar.action_prompt(True)
+                self.action_prompt(True)
                 return
 
         # create and add aperture
         aper = hcam.Aperture(
             self._x, self._y, self.rtarg, self.rsky1, self.rsky2, False
         )
-        self.mccdaper[self._cnam][self._buffer] = aper
+        self.mccdaper[self._cnam][self._label] = aper
 
         # add aperture to the plot, store plot objects
-        self.pobjs[self._cnam][self._buffer] = hcam.mpl.pAper(
-            self._axes, aper, self._buffer
+        self.pobjs[self._cnam][self._label] = hcam.mpl.pAper(
+            self._ax, aper, self._label
         )
 
         # make sure it appears
@@ -1109,10 +1027,10 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
 
         print(
             "  added aperture {:s} to CCD {:s} at x,y = {:.2f},{:.2f}".format(
-                self._buffer, self._cnam, self._x, self._y
+                self._label, self._cnam, self._x, self._y
             )
         )
-        PickStar.action_prompt(True)
+        self.action_prompt(True)
 
     def _break(self):
         """
@@ -1137,7 +1055,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                 obj.remove()
 
             # re-plot new version, over-writing plot objects
-            self.pobjs[self._cnam][apnam] = hcam.mpl.pAper(self._axes, aper, apnam)
+            self.pobjs[self._cnam][apnam] = hcam.mpl.pAper(self._ax, aper, apnam)
             plt.draw()
 
             print(
@@ -1146,7 +1064,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                 )
             )
 
-        PickStar.action_prompt(True)
+        self.action_prompt(True)
 
     def _centre(self):
         """
@@ -1252,7 +1170,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
 
                     # plot in new position, over-writing the plot objects
                     self.pobjs[self._cnam][apnam] = hcam.mpl.pAper(
-                        self._axes, aper, apnam
+                        self._ax, aper, apnam
                     )
 
                     # look for any apertures linked to this one and adjust
@@ -1269,7 +1187,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
 
                             # then re-plot
                             self.pobjs[self._cnam][lanam] = hcam.mpl.pAper(
-                                self._axes, laper, lanam, self.mccdaper[self._cnam]
+                                self._ax, laper, lanam, self.mccdaper[self._cnam]
                             )
 
                     # finally update the plot
@@ -1285,7 +1203,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                     print(err, file=sys.stderr)
                     print("  *** aperture left as is")
 
-        PickStar.action_prompt(True)
+        self.action_prompt(True)
 
     def _delete(self):
         """This deletes the nearest aperture to the currently selected
@@ -1312,22 +1230,22 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
             del self.mccdaper[self._cnam][apnam]
 
             # break any links to the deleted aperture
-            for anam, aper in self.mccdaper[self._cnam].items():
+            for apnam, aper in self.mccdaper[self._cnam].items():
                 if aper.link == apnam:
                     aper.link = ""
                     print(
                         '  removed link to aperture "{:s}"'
-                        ' from aperture "{:s}"'.format(apnam, anam)
+                        ' from aperture "{:s}"'.format(apnam, apnam)
                     )
 
                     # remove the plot of the aperture that was linked in to
                     # wipe the link
-                    for obj in self.pobjs[self._cnam][anam]:
+                    for obj in self.pobjs[self._cnam][apnam]:
                         obj.remove()
 
                     # then re-plot
-                    self.pobjs[self._cnam][anam] = hcam.mpl.pAper(
-                        self._axes, aper, anam
+                    self.pobjs[self._cnam][apnam] = hcam.mpl.pAper(
+                        self._ax, aper, apnam
                     )
 
             # update plot
@@ -1337,7 +1255,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
         else:
             print("  found no aperture near enough " "the cursor position for deletion")
 
-        PickStar.action_prompt(True)
+        self.action_prompt(True)
 
     def _extra(self):
         """
@@ -1360,7 +1278,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                     " cursor position to add extra pixels; nothing done"
                 )
                 self._extra_mode = False
-                PickStar.action_prompt(True)
+                self.action_prompt(True)
 
             else:
                 # ok, we have an aperture. store the CCD, aperture label and
@@ -1395,7 +1313,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
 
                 # re-plot new version, over-writing plot objects
                 self.pobjs[self._cnam][self._extra_apnam] = hcam.mpl.pAper(
-                    self._axes,
+                    self._ax,
                     self._extra_aper,
                     self._extra_apnam,
                     self.mccdaper[self._extra_cnam],
@@ -1408,7 +1326,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                     )
                 )
 
-            PickStar.action_prompt(True)
+            self.action_prompt(True)
 
     def _link(self):
         """Links one aperture to another. The other one is used when
@@ -1430,7 +1348,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
             else:
                 print("  *** no link made.")
                 # note we stay in link mode so the user can try again
-                PickStar.action_prompt(True)
+                self.action_prompt(True)
 
         else:
             # ok, we have an aperture
@@ -1440,7 +1358,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                 if aper.ref:
                     print("  *** cannot link a reference aperture")
                     self._link_mode = False
-                    PickStar.action_prompt(True)
+                    self.action_prompt(True)
 
                 else:
                     # first time through, store the CCD, aperture label and
@@ -1480,7 +1398,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
 
                     # re-plot new version, over-writing plot objects
                     self.pobjs[self._cnam][self._link_apnam] = hcam.mpl.pAper(
-                        self._axes,
+                        self._ax,
                         self._link_aper,
                         self._link_apnam,
                         self.mccdaper[self._link_cnam],
@@ -1492,7 +1410,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                         " in CCD {:s}".format(self._link_apnam, apnam, self._link_cnam)
                     )
 
-                PickStar.action_prompt(True)
+                self.action_prompt(True)
 
     def _mask(self):
         """
@@ -1515,7 +1433,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                     " cursor position to add mask to; nothing done"
                 )
                 self._mask_mode = False
-                PickStar.action_prompt(True)
+                self.action_prompt(True)
 
             else:
                 # ok, we have an aperture. store the CCD, aperture label and
@@ -1531,7 +1449,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
             if self._cnam != self._mask_cnam:
                 print("  *** cannot add sky mask across CCDs; no mask added")
                 self._mask_mode = False
-                PickStar.action_prompt(True)
+                self.action_prompt(True)
             else:
                 # store mask centre
                 self._mask_xcen = self._x
@@ -1565,7 +1483,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
 
                 # re-plot new version, over-writing plot objects
                 self.pobjs[self._cnam][self._mask_apnam] = hcam.mpl.pAper(
-                    self._axes,
+                    self._ax,
                     self._mask_aper,
                     self._mask_apnam,
                     self.mccdaper[self._mask_cnam],
@@ -1578,7 +1496,7 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                     )
                 )
 
-            PickStar.action_prompt(True)
+            self.action_prompt(True)
 
     def _compo(self):
         """
@@ -1601,10 +1519,10 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                 obj.remove()
 
             # re-plot new version, over-writing plot objects
-            self.pobjs[self._cnam][apnam] = hcam.mpl.pAper(self._axes, aper, apnam)
+            self.pobjs[self._cnam][apnam] = hcam.mpl.pAper(self._ax, aper, apnam)
 
         plt.draw()
-        PickStar.action_prompt(True)
+        self.action_prompt(True)
 
     def _reference(self):
         """
@@ -1636,10 +1554,10 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
                     obj.remove()
 
                 # re-plot new version, over-writing plot objects
-                self.pobjs[self._cnam][apnam] = hcam.mpl.pAper(self._axes, aper, apnam)
+                self.pobjs[self._cnam][apnam] = hcam.mpl.pAper(self._ax, aper, apnam)
 
         plt.draw()
-        PickStar.action_prompt(True)
+        self.action_prompt(True)
 
     def _find_aper(self):
         """Finds the nearest aperture to the currently selected position,
@@ -1653,12 +1571,12 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
         dmin = None
         apmin = None
         anmin = None
-        for anam, aper in self.mccdaper[self._cnam].items():
+        for apnam, aper in self.mccdaper[self._cnam].items():
             dist = np.sqrt((aper.x - self._x) ** 2 + (aper.y - self._y) ** 2)
             if dmin is None or dist < dmin:
                 dmin = dist
                 apmin = aper
-                anmin = anam
+                anmin = apnam
 
         return (apmin, anmin, dmin)
 
@@ -1669,40 +1587,40 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
             # trap 'enter'
             print()
 
-            if self._buffer in self.mccdaper[self._cnam]:
+            if self._label in self.mccdaper[self._cnam]:
                 print(
-                    "label={:s} already in use; please try again".format(self._buffer),
+                    "label={:s} already in use; please try again".format(self._label),
                     file=sys.stderr,
                 )
-                print(PickStar.ADD_PROMPT, end="", flush=True)
-                self._buffer = ""
+                print(PickAper.ADD_PROMPT, end="", flush=True)
+                self._label = ""
 
-            elif self._buffer == "":
+            elif self._label == "":
                 print(
-                    "label blank; please try again".format(self._buffer),
+                    "label blank; please try again".format(self._label),
                     file=sys.stderr,
                 )
-                print(PickStar.ADD_PROMPT, end="", flush=True)
+                print(PickAper.ADD_PROMPT, end="", flush=True)
 
             else:
                 # add & plot aperture
                 self._add_aperture()
                 self._add_mode = False
 
-        elif key == "!" and self._buffer == "":
+        elif key == "!" and self._label == "":
             # terminate accumulation mode without bothering to wait for an 'enter'
             print("\n*** no aperture added")
-            PickStar.action_prompt(True)
+            self.action_prompt(True)
             self._add_mode = False
 
         elif key == "backspace" or key == "delete":
             # remove a character
-            self._buffer = self._buffer[:-1]
-            print("{:s}{:s} ".format(PickStar.ADD_PROMPT, self._buffer))
+            self._label = self._label[:-1]
+            print("{:s}{:s} ".format(PickAper.ADD_PROMPT, self._label))
 
         elif key in "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ":
             # accumulate input and add to the buffer
-            self._buffer += key
+            self._label += key
 
             if self.linput == "s":
                 # single character input. bail out immediately (inside _add_aperture)
@@ -1710,25 +1628,25 @@ same size as the main target aperture. The 'mask' apertures have a fixed size.
 
                 if key == "0":
                     print("Apertures cannot be labelled just '0'")
-                    print(PickStar.ADD_PROMPT, end="", flush=True)
-                    self._buffer = ""
+                    print(PickAper.ADD_PROMPT, end="", flush=True)
+                    self._label = ""
 
-                elif self._buffer in self.mccdaper[self._cnam]:
+                elif self._label in self.mccdaper[self._cnam]:
                     print(
                         "label={:s} already in use; please try again".format(
-                            self._buffer
+                            self._label
                         ),
                         file=sys.stderr,
                     )
-                    print(PickStar.ADD_PROMPT, end="", flush=True)
-                    self._buffer = ""
+                    print(PickAper.ADD_PROMPT, end="", flush=True)
+                    self._label = ""
 
-                elif self._buffer == "":
+                elif self._label == "":
                     print(
-                        "label blank; please try again".format(self._buffer),
+                        "label blank; please try again".format(self._label),
                         file=sys.stderr,
                     )
-                    print(PickStar.ADD_PROMPT, end="", flush=True)
+                    print(PickAper.ADD_PROMPT, end="", flush=True)
 
                 else:
                     # add & plot aperture

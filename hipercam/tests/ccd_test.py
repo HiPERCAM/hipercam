@@ -1,83 +1,64 @@
-import unittest
+"""Tests of CCD methods and attributes."""
+
 import copy
 
 import numpy as np
+import pytest
 from astropy.io import fits
 
+from hipercam import CCD, Window, Winhead
 
-from hipercam import Winhead, Window, CCD, HipercamError
+LEVEL1 = 10.0
+LEVEL3 = 20.0
 
-class TestCCD(unittest.TestCase):
-    """Provides simple tests of CCD methods and attributes.
 
-    """
+@pytest.fixture
+def ccd():
+    head = fits.Header()
+    head["OBJECT"] = ("Fake 1", "Name")
+    win1 = Winhead(31, 41, 5, 5, 1, 2, head=head)
+    wind1 = Window(win1, np.full((win1.ny, win1.nx), LEVEL1))
 
-    def setUp(self):
+    win2 = Winhead(250, 561, 5, 5, 1, 2)
+    wind2 = Window(win2, np.full((win2.ny, win2.nx), LEVEL3))
 
-        # build a CCD
-        self.level1 = 10.
-        win1 = Winhead(31,41,5,5,1,2)
-        data1 = np.empty((win1.ny,win1.nx))
-        data1[:] = self.level1
-        wind1 = Window(win1,data1)
+    return CCD((("1", wind1), ("3", wind2)), 2048, 1024)
 
-        self.level3 = 20.
-        win2 = Winhead(250,561,5,5,1,2)
-        data2 = np.empty((win1.ny,win1.nx))
-        data2[:] = self.level3
-        wind2 = Window(win2,data2)
 
-        winds = ((1,wind1),(3,wind2))
+@pytest.mark.parametrize(
+    "copier", [CCD.copy, copy.copy, copy.deepcopy], ids=["copy", "copy.copy", "deepcopy"]
+)
+def test_ccd_copy(ccd, copier):
+    ccd_copy = copier(ccd)
+    ccd_copy["1"].data[0, 0] = 0.0
+    assert ccd["1"].data[0, 0] == LEVEL1
 
-        head = fits.Header()
-        head['OBJECT'] = ('Fake 1','Name')
-        self.ccd = CCD(winds, 2048, 1024, head)
 
-    def test_ccd_copy(self):
-        ccd = self.ccd.copy()
-        ccd[1].data[0,0] = 0.
-        self.assertEqual(ccd[1].data[0,0]+self.level1,self.ccd[1].data[0,0],
-                         'copy of CCD failed')
+def test_ccd_iadd(ccd):
+    ccd += 5.0
+    assert ccd["1"].data[0, 0] == LEVEL1 + 5.0
+    assert ccd["3"].data[0, 0] == LEVEL3 + 5.0
 
-        ccd = copy.copy(self.ccd)
-        ccd[1].data[0,0] = 0.
-        self.assertEqual(ccd[1].data[0,0]+self.level1,self.ccd[1].data[0,0],
-                         'copy.copy of CCD failed')
 
-        ccd = copy.deepcopy(self.ccd)
-        ccd[1].data[0,0] = 0.
-        self.assertEqual(ccd[1].data[0,0]+self.level1,self.ccd[1].data[0,0],
-                         'copy.deepcopy of CCD failed')
+def test_ccd_isub(ccd):
+    ccd -= 5.0
+    assert ccd["1"].data[0, 0] == LEVEL1 - 5.0
+    assert ccd["3"].data[0, 0] == LEVEL3 - 5.0
 
-    def test_ccd_iadd(self):
-        self.ccd += 5.
-        self.assertTrue(self.ccd[1].data[0,0] == self.level1 + 5.
-                        and self.ccd[3].data[0,0] == self.level3 + 5.,
-                        'in place addition of a constant to a CCD failed')
 
-    def test_ccd_isub(self):
-        self.ccd -= 5.
-        self.assertTrue(self.ccd[1].data[0,0] == self.level1 - 5.
-                        and self.ccd[3].data[0,0] == self.level3 - 5.,
-                        'in place subtraction of a constant from a CCD failed')
+def test_ccd_imul(ccd):
+    ccd *= 2.0
+    assert ccd["1"].data[0, 0] == 2.0 * LEVEL1
+    assert ccd["3"].data[0, 0] == 2.0 * LEVEL3
 
-    def test_ccd_imul(self):
-        self.ccd *= 2.
-        self.assertTrue(self.ccd[1].data[0,0] == 2.*self.level1
-                        and self.ccd[3].data[0,0] == 2.*self.level3,
-                        'in place multiplication of a CCD by a constant failed')
 
-    def test_ccd_idiv(self):
-        self.ccd /= 2.
-        self.assertTrue(self.ccd[1].data[0,0] == self.level1/2.
-                        and self.ccd[3].data[0,0] == self.level3/2.,
-                        'in place division of a CCD by a constant failed')
+def test_ccd_idiv(ccd):
+    ccd /= 2.0
+    assert ccd["1"].data[0, 0] == LEVEL1 / 2.0
+    assert ccd["3"].data[0, 0] == LEVEL3 / 2.0
 
-    def test_ccd_add(self):
-        ccd = self.ccd + 5.
-        self.assertTrue(ccd[1].data[0,0] == self.level1 + 5.
-                        and ccd[3].data[0,0] == self.level3 + 5.,
-                        'addition of a constant to a CCD failed')
 
-if __name__ == '__main__':
-    unittest.main()
+def test_ccd_add(ccd):
+    result = ccd + 5.0
+    assert result["1"].data[0, 0] == LEVEL1 + 5.0
+    assert result["3"].data[0, 0] == LEVEL3 + 5.0

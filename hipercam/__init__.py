@@ -47,23 +47,16 @@ container class :class:`Group`). It then sets this pixel to zero and writes
 out the result to a new file.
 """
 
+
+from .aperture import *
+from .ccd import *
 from .core import *
 from .group import *
-from .window import *
-from .ccd import *
-from .aperture import *
-from .target import *
 from .header import *
-from . import spooler
-from . import mpl
-from . import ucam
-from . import utils
-from . import hcam
-from . import hlog
-from . import support
-from . import fitting
-from . import defect
-from . import scripts
+from .target import *
+from .window import *
+# leave this line last so CCD is not imported before it is inserted in to the package
+from . import defect, fitting, hcam, hlog, mpl, scripts, spooler, support, ucam, utils
 
 __version__ = version()
 
@@ -78,6 +71,7 @@ def __getattr__(name):
         globals()[name] = module
         return module
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = (
     core.__all__

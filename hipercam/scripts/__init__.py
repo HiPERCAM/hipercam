@@ -50,7 +50,6 @@ from .plog import plog
 from .redanal import redanal
 from .redplt import redplt
 from .reduce import reduce
-from .rtplot import rtplot
 from .rupdate import rupdate
 from .setaper import setaper
 from .setdefect import setdefect
@@ -100,7 +99,6 @@ __all__ = [
     "redanal",
     "reduce",
     "register",
-    "rtplot",
     "nrtplot",
     "rupdate",
     "setaper",

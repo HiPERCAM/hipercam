@@ -42,7 +42,7 @@ rejection of outliers to remove cosmic rays, or by taking the
 pixel-by-pixel median. These operations can be carried out with
 |combine| once individual exposures have been extracted with
 |grab|. It is always advisable to inspect the frames visually with
-|rtplot| to check for problems, e.g. with the readout, or light
+|nrtplot| to check for problems, e.g. with the readout, or light
 getting onto the images. So long as several tens of bias exposures are
 available, then clipped mean combination of frames is preferable to
 median combination because it leads to a lower level statistical
@@ -165,7 +165,7 @@ in a single run, but the different CCDs will have different count
 levels on any one frame, and will come out of saturation at different
 times. The count levels will also be falling or rising according to
 whether the flats were taken at evening or morning twilight. At the
-NTT and TNT, we ask the TO to spiral the telescope. 
+NTT and TNT, we ask the TO to spiral the telescope.
 
 The task of making the flat fields is to combine a series of frames
 with differing count levels, while removing features that vary between
@@ -176,7 +176,7 @@ images. This is tedious by hand, and therefore the command |makeflat|
 was written to carry out all the necessary tasks.
 
 As with the biases, it is strongly recommended that you inspect the
-frames to be combined using |rtplot| to avoid including any disastrous
+frames to be combined using |nrtplot| to avoid including any disastrous
 ones. Saturated frames can be spotted using user-defined mean levels
 at which to reject frames. The documentation of |makeflat| has details
 of how it works, and you are referred to this for more
@@ -364,24 +364,24 @@ helpful for plotting the sky level as twilight approaches.
 PSF Photometry
 ==============
 In crowded fields, aperture photometry can be difficult. The effect
-of nearby stars on the sky background estimates can be minimised by 
-masking the nearby stars (as shown in |fig-setaper|), but this does 
-not solve the problem of target apertures containing flux from more 
-than one object. For crowded fields where this is an issue PSF 
-photometry is often the best solution. 
+of nearby stars on the sky background estimates can be minimised by
+masking the nearby stars (as shown in |fig-setaper|), but this does
+not solve the problem of target apertures containing flux from more
+than one object. For crowded fields where this is an issue PSF
+photometry is often the best solution.
 
-|reduce| can carry out PSF photometry, using `photutils <https://photutils.readthedocs.io/en/stable/>`_ 
-as the underlying engine. This is an optional install, so unless you 
-installed the pipeline with the `psf` extra you will need to install 
-photutils separately. To use PSF photometry, all one needs to do is 
-set the `use_psf` parameter in the reduce file to `yes`. 
+|reduce| can carry out PSF photometry, using `photutils <https://photutils.readthedocs.io/en/stable/>`_
+as the underlying engine. This is an optional install, so unless you
+installed the pipeline with the `psf` extra you will need to install
+photutils separately. To use PSF photometry, all one needs to do is
+set the `use_psf` parameter in the reduce file to `yes`.
 
 .. Note::
    Because PSF photometry uses photutils as the underlying engine,
-   it is not possible to carry out PSF photometry with apertures 
-   that lie in different windows of the CCD. This is because we 
+   it is not possible to carry out PSF photometry with apertures
+   that lie in different windows of the CCD. This is because we
    need to send photutils a contiguous image to work with,
-   and this is not possible if the apertures lie in different windows. 
+   and this is not possible if the apertures lie in different windows.
 
 In PSF photometry, :ref:`aperture positioning <aperture_positioning>`
 is carried out in exactly the same way as for aperture photometry
@@ -389,27 +389,27 @@ to find the positions of the stars in the frame. The PSF model
 is then fit to the reference stars to find the shape of the PSF.
 The PSF model is then fit to all stars defined in the aperture file
 with the shape held fixed to find the fluxes. When running |reduce|
-you can display the residual image after the PSF model has been 
+you can display the residual image after the PSF model has been
 subtracted from the data to check the quality of the fit.
 
 Optionally you can let the positions of the stars vary from the locations
 found by the aperture positioning step, by setting the `positions` parameter
-in the `psf_photom` section of the reduction file to `variable`. This 
-repositioning does not respect :ref:`linked apertures <linked_apertures>` 
+in the `psf_photom` section of the reduction file to `variable`. This
+repositioning does not respect :ref:`linked apertures <linked_apertures>`
 and usually gives poorer results, so it is not recommended.
 
 Creating aperture files for the crowded fields where PSF photometry is needed
-can be tricky. Overlapping sources can make using |setaper| difficult or 
+can be tricky. Overlapping sources can make using |setaper| difficult or
 impossible, one option is to turn off automatic profile fitting by setting
-the profit command line option to be false. An alternative is to use the 
+the profit command line option to be false. An alternative is to use the
 experimental |psfaper| script. This script allows you to zoom into the region
-where you want to carry out PSF photometry and add a small number of well-isolated 
-bright reference stars. The script then fits a PSF model to the reference stars 
+where you want to carry out PSF photometry and add a small number of well-isolated
+bright reference stars. The script then fits a PSF model to the reference stars
 to constrain the shape of the PSF and carries out multiple iterations
 of a FIND-FIT-SUBTRACT loop to find all the stars within the region of interest.
 The aperture file created with |psfaper| can (and should) be hand-edited with
-|setaper| to delete apertures you don't need andadd any extra features such as 
-masking and linking. It can be a very good idea to link most apertures to a 
+|setaper| to delete apertures you don't need andadd any extra features such as
+masking and linking. It can be a very good idea to link most apertures to a
 well-isolated reference star.
 
 
