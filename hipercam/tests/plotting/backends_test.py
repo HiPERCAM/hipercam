@@ -1,7 +1,7 @@
 """
 Tests shared by the backends: the plotting scenarios of data.py drawn by
-each backend available (null, Qt offscreen and PGPLOT through a fake pg
-module), checking that the backends draw the same panels, labels, limits,
+each backend available (null, Qt offscreen, matplotlib with Agg, and PGPLOT
+through a fake pg module), checking that the backends draw the same panels, labels, limits,
 images, texts, points and lines (see probes.py), and that the figure's
 cursor finds the panel clicked in. The null backend draws nothing, so it
 only runs each scenario.
@@ -35,6 +35,7 @@ def backends(workdir, monkeypatch, request):
     if HAVE["pyqtgraph"]:
         request.getfixturevalue("inprocess")
         found["pyqtgraph"] = probes.qt_summary
+    found["matplotlib"] = probes.mpl_summary
     if HAVE["pgplot"]:
         probes.install_fake_pgplot(monkeypatch)
         found["pgplot"] = probes.pgplot_summary
@@ -119,7 +120,7 @@ def test_reduce(backends, name):
         assert all(panel["windows"] for panel in images)
 
 
-@pytest.mark.parametrize("backend", ["pyqtgraph", "pgplot"])
+@pytest.mark.parametrize("backend", ["pyqtgraph", "matplotlib", "pgplot"])
 def test_cursor(backends, backend):
     # the figure's cursor reports the panel the mouse is over, and the
     # position in it
@@ -131,6 +132,8 @@ def test_cursor(backends, backend):
         for start, panel in ((0, 0), (0, 1), (1, 2), (2, 1)):
             if backend == "pyqtgraph":
                 probes.qt_click(fig, panel, 20.0, 30.0, "x")
+            elif backend == "matplotlib":
+                probes.mpl_click(fig, panel, 20.0, 30.0, "x")
             else:
                 import hipercam.plotting.backends.pgplot_ as pgb
 

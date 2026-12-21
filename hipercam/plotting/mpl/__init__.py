@@ -2,9 +2,10 @@
 """
 matplotlib plotting, for the static plotting scripts (``hplot``,
 ``setaper``, ``setdefect``, ``setfringe``, ``psfaper``, the summary plots,
-...). Its modules are :mod:`.draw` (hipercam's objects on matplotlib
-axes), :mod:`.windows` (figures and
-windows) and :mod:`.animation`; the functions the scripts use are imported
+...), and the matplotlib backend of :mod:`hipercam.plotting`. Its modules
+are :mod:`.draw` (hipercam's objects on matplotlib axes), :mod:`.windows`
+(figures and windows), :mod:`.animation` and :mod:`.backend` (imported
+only when the backend is used); the functions the scripts use are imported
 here.
 """
 
@@ -19,6 +20,7 @@ from .draw import (
     plot_fringe_pair,
     plot_ccd_fringe_pairs,
     plot_profile_fit,
+    plot_primitives,
 )
 from .windows import (
     get_window_position,
@@ -44,6 +46,7 @@ __all__ = [
     "plot_fringe_pair",
     "plot_ccd_fringe_pairs",
     "plot_profile_fit",
+    "plot_primitives",
     "get_window_position",
     "set_window_position",
     "store_window",

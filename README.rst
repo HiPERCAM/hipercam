@@ -200,7 +200,7 @@ your O/S package manager.
          Cython-ised wrapper for PGPLOT which I wrote specifically for
          hipercam although it is entirely independent of it. It is no
          longer needed, but provides an alternative plotting backend
-         (set HIPERCAM_PLOT_BACKEND=pgplot) and PostScript output.
+         (set HIPERCAM_PLOT_BACKEND=pgplot).
          PGPLOT itself (F77/C library) must be installed for this to
          work. Once you have PGPLOT, you can get trm.pgplot from my
          github site with::

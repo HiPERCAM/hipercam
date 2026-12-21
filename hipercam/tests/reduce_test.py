@@ -419,5 +419,19 @@ def test_reduce(fake_data, benchmarks, case):
         )
 
 
+def test_reduce_ctrl_c(fake_data, capsys):
+    """ctrl-C stops reduce tidily, without a traceback, leaving the log of
+    the frames reduced so far."""
+    from unittest import mock
+
+    from hipercam.scripts.reduce import ReductionPlotter
+
+    with mock.patch.object(ReductionPlotter, "update",
+                           side_effect=[None, None, KeyboardInterrupt]):
+        hlog = _run_reduce(fake_data, "normal-gaussian")
+    assert "reduce stopped (ctrl-C)" in capsys.readouterr().out
+    assert len(hlog.tseries("1", "1", "counts").t) == 3
+
+
 if __name__ == "__main__":
     regenerate_benchmarks()

@@ -9,16 +9,20 @@ program that plots nothing opens no figure.
 The backend is chosen by the 'backend' argument of :func:`open_figure`,
 else by the environment variable ``HIPERCAM_PLOT_BACKEND``:
 
-=============  ==============================================================
-``auto``       the default: 'pyqtgraph' if pyqtgraph and Qt can be imported,
-               otherwise 'pgplot' (with a warning)
-``pyqtgraph``  windows drawn by the hipercam plot server (see
-               :mod:`hipercam.plotting.qt`); files of type png and svg
-``pgplot``     PGPLOT windows; files of type png and ps (needs trm.pgplot)
-``null``       draws nothing, for tests
-=============  ==============================================================
+==============  =============================================================
+``auto``        the default: 'pyqtgraph' if pyqtgraph and Qt can be
+                imported, otherwise 'matplotlib' (with a warning)
+``pyqtgraph``   windows drawn by the hipercam plot server (see
+                :mod:`hipercam.plotting.qt`); files of type png and svg
+``matplotlib``  matplotlib windows (see :mod:`hipercam.plotting.mpl.backend`);
+                files of any type matplotlib can write (png, pdf, svg, ps ...)
+``pgplot``      PGPLOT windows; files of type png and ps (needs trm.pgplot)
+``null``        draws nothing, for tests
+==============  =============================================================
 
-With ``auto``, files of other types than png and svg are drawn with PGPLOT.
+With ``auto``, files of other types than png and svg are drawn with
+matplotlib. ``qt``, ``mpl`` and ``pgp`` are short for ``pyqtgraph``,
+``matplotlib`` and ``pgplot``.
 
 Backends are imported only when first used, so importing this package does
 not require PGPLOT or Qt.
@@ -36,7 +40,8 @@ primitives), :mod:`~hipercam.plotting.primitives`,
 :mod:`~hipercam.plotting.scaling` and :mod:`~hipercam.plotting.style`.
 
 Everything else is internal and may change in any release: the backends
-(:mod:`hipercam.plotting.qt`, :mod:`hipercam.plotting.backends`) and the
+(:mod:`hipercam.plotting.qt`, :mod:`hipercam.plotting.mpl.backend`,
+:mod:`hipercam.plotting.backends`) and the
 helper modules ``base``, ``buffers`` and ``layout``.
 """
 
@@ -75,12 +80,16 @@ _BACKENDS = {
     "null": "hipercam.plotting.backends.null:open_null_figure",
     "pgplot": "hipercam.plotting.backends.pgplot_:open_pgplot_figure",
     "pyqtgraph": "hipercam.plotting.qt.client:open_qt_figure",
+    "matplotlib": "hipercam.plotting.mpl.backend:open_mpl_figure",
 }
+
+#: short names for the backends
+_ALIASES = {"qt": "pyqtgraph", "mpl": "matplotlib", "pgp": "pgplot"}
 
 #: the backend 'auto' uses, and the one it falls back to if that cannot be
 #: imported
 DEFAULT_BACKEND = "pyqtgraph"
-FALLBACK_BACKEND = "pgplot"
+FALLBACK_BACKEND = "matplotlib"
 
 #: file types that 'auto' draws with DEFAULT_BACKEND; others go to
 #: FALLBACK_BACKEND
@@ -126,8 +135,9 @@ def open_figure(title, geometry=None, plotfile=None, backend=None, default_size=
           extension (e.g. 'plot.png')
 
       backend : str | None
-          'auto', 'pyqtgraph', 'pgplot' or 'null'; None for the environment
-          variable HIPERCAM_PLOT_BACKEND, else 'auto'
+          'auto', 'pyqtgraph' (or 'qt'), 'matplotlib' (or 'mpl'), 'pgplot'
+          (or 'pgp') or 'null'; None for the environment variable
+          HIPERCAM_PLOT_BACKEND, else 'auto'
 
       default_size : (float, float) | None
           (width, height) in inches for a new window if geometry gives no
@@ -140,10 +150,12 @@ def open_figure(title, geometry=None, plotfile=None, backend=None, default_size=
         raise ValueError("a figure needs a title")
     name = (backend or os.environ.get("HIPERCAM_PLOT_BACKEND", "") or "auto")
     name = name.strip().lower()
+    name = _ALIASES.get(name, name)
     if name != "auto" and name not in _BACKENDS:
+        short = {full: alias for alias, full in _ALIASES.items()}
+        names = [f"{n} ({short[n]})" if n in short else n for n in sorted(_BACKENDS)]
         raise ValueError(
-            f"unknown plotting backend '{name}'; use one of auto, "
-            f"{', '.join(sorted(_BACKENDS))}"
+            f"unknown plotting backend '{name}'; use one of auto, {', '.join(names)}"
         )
     ftype = None if plotfile is None else file_type(plotfile)
     auto = name == "auto"
@@ -155,7 +167,7 @@ def open_figure(title, geometry=None, plotfile=None, backend=None, default_size=
     try:
         factory = _load_backend(name)
     except ImportError as err:
-        if not auto or name == FALLBACK_BACKEND or ftype == "svg":
+        if not auto or name == FALLBACK_BACKEND:
             raise
         import warnings
 

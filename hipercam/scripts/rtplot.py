@@ -19,6 +19,7 @@ from hipercam.plotting.primitives import Circle, Markers, Polyline, Text, rect
 from hipercam.plotting.style import LineStyle, Params, Symbol
 from hipercam.instruments import available_instruments
 from hipercam.fitting import Pfit
+from hipercam.utils import StopOnInterrupt
 
 import requests
 import socket
@@ -912,8 +913,9 @@ def rtplot(args=None):
                 ]
             )
 
-    # plot images
-    with spooler.data_source(source, resource, first, full=False) as spool:
+    # plot images; ctrl-C stops tidily (the windows' geometries are stored)
+    stop = StopOnInterrupt()
+    with stop, spooler.data_source(source, resource, first, full=False) as spool:
 
         # 'spool' is an iterable source of MCCDs
         nframe = 0
@@ -1246,6 +1248,9 @@ def rtplot(args=None):
 
             # update the frame number
             nframe += 1
+
+    if stop.interrupted:
+        print("\nrtplot stopped (ctrl-C)")
 
     # finish with the plots (hardcopy is written now)
     imfig.hold()

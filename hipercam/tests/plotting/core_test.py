@@ -95,10 +95,17 @@ def test_backend_choice(opened, monkeypatch):
     # an explicit backend beats the environment
     plotting.open_figure("t", backend="null")
     assert opened[-1][0] == "null"
+    # short names
+    for alias, name in (("qt", "pyqtgraph"), ("MPL", "matplotlib"), ("pgp", "pgplot")):
+        plotting.open_figure("t", backend=alias)
+        assert opened[-1][0] == name
+    monkeypatch.setenv("HIPERCAM_PLOT_BACKEND", "mpl")
+    plotting.open_figure("t")
+    assert opened[-1][0] == "matplotlib"
 
 
 def test_bad_arguments(opened):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"matplotlib \(mpl\)"):
         plotting.open_figure("t", backend="no-such-backend")
     with pytest.raises(ValueError):
         plotting.open_figure("")
@@ -133,12 +140,13 @@ def test_backend_fallback(opened, monkeypatch):
     with pytest.warns(UserWarning):
         plotting.open_figure("t")
     assert opened[-1][0] == plotting.FALLBACK_BACKEND
-    # no fallback if the backend was asked for explicitly, or for a file
-    # type the fallback cannot write
+    # files too, of the default backend's types
+    with pytest.warns(UserWarning):
+        plotting.open_figure("t", plotfile="p.svg")
+    assert opened[-1][0] == plotting.FALLBACK_BACKEND
+    # no fallback if the backend was asked for explicitly
     with pytest.raises(ImportError):
         plotting.open_figure("t", backend=plotting.DEFAULT_BACKEND)
-    with pytest.raises(ImportError):
-        plotting.open_figure("t", plotfile="p.svg")
 
 
 def test_backends_exist():
@@ -634,6 +642,18 @@ def test_rtplot_stops_when_closed(null_backend, capsys):
         rtplot(["rtplot", "defect=none", "profit=no"] + pdat.RTPLOT_ARGS)
     assert "rtplot stopped: image window closed" in capsys.readouterr().out
     assert is_open.call_count == 2
+
+
+def test_rtplot_ctrl_c(null_backend, capsys):
+    # ctrl-C stops rtplot tidily, without a traceback
+    from hipercam.plotting.backends.null import NullImagePanel
+    from hipercam.scripts.rtplot import rtplot
+
+    pdat.write_frames()
+    with mock.patch.object(NullImagePanel, "show_ccd",
+                           side_effect=[None, KeyboardInterrupt]):
+        rtplot(["rtplot", "defect=none", "profit=no"] + pdat.RTPLOT_ARGS)
+    assert "rtplot stopped (ctrl-C)" in capsys.readouterr().out
 
 
 def test_nrtplot_alias(null_backend):

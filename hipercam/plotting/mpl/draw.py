@@ -6,11 +6,43 @@ and fringe pairs.
 
 from __future__ import annotations
 
-from matplotlib.patches import Circle
+import numpy as np
+from matplotlib.lines import Line2D
+from matplotlib.patches import Circle, FancyArrowPatch
+from matplotlib.text import Annotation
 
 from ... import defect, utils
 from ...core import HipercamError
-from ..style import Params, rgb
+from ..primitives import Arrow, Markers, Polyline, Text
+from ..primitives import Circle as CirclePrimitive
+from ..style import LineStyle, Params, Symbol, rgb
+
+#: matplotlib's markers for the style's symbols, and whether they are filled
+MPL_SYMBOLS = {
+    Symbol.DOT: (".", True),
+    Symbol.PLUS: ("+", True),
+    Symbol.STAR: ("*", True),
+    Symbol.CIRCLE: ("o", False),
+    Symbol.CROSS: ("x", True),
+    Symbol.SQUARE: ("s", False),
+    Symbol.OPEN_TRIANGLE: ("^", False),
+    Symbol.FILLED_CIRCLE: ("o", True),
+}
+
+#: matplotlib's line styles for the style's line styles
+MPL_LINE_STYLES = {
+    LineStyle.SOLID: "solid",
+    LineStyle.DASHED: "dashed",
+    LineStyle.DOT_DASH: "dashdot",
+    LineStyle.DOTTED: "dotted",
+}
+
+#: length of an arrow's head, points
+ARROW_HEAD_PT = 10
+
+#: width of a character as a fraction of the font size, roughly, for text
+#: justified beyond its right-hand end (see plot_primitives)
+CHAR_WIDTH = 0.6
 
 
 def plot_window(ax, win, label="", animated=False, artists=None):
@@ -830,3 +862,77 @@ def plot_profile_fit(ax, pfit, animated=False):
     ax.add_patch(circ)
     (dot,) = ax.plot(pfit.x, pfit.y, ".g", animated=animated)
     return (dot, circ, sbox)
+
+
+def marker_style(symbol, ms, colour):
+    """Keyword arguments of :meth:`matplotlib.axes.Axes.plot` that draw
+    markers, no line, for a :class:`hipercam.plotting.style.Symbol`, 'ms'
+    points wide."""
+    marker, filled = MPL_SYMBOLS[symbol]
+    col = rgb(colour)
+    return dict(
+        linestyle="none",
+        marker=marker,
+        markersize=ms,
+        color=col,
+        markeredgecolor=col,
+        markerfacecolor=col if filled else "none",
+    )
+
+
+def plot_primitives(ax, prims, animated=False):
+    """Draws the primitives of :mod:`hipercam.plotting.primitives` on
+    matplotlib axes 'ax'. Returns the list of artists created, which can be
+    animated. They do not change the axes' data limits (so autoscaling
+    ignores them), which saves time: working out a circle's limits takes as
+    long as drawing it several times.
+
+    Text is placed as PGPLOT's pgptxt places it: 'fjust' 0 puts (x, y) at
+    the left of the string, 0.5 at its centre and 1 at its right; beyond 1,
+    the text is moved further left by that fraction of its width, estimated
+    from its length. Text whose position lies outside the axes is not drawn.
+    """
+    artists = []
+    for p in prims:
+        if isinstance(p, Polyline):
+            artist = Line2D(
+                np.asarray(p.x, dtype=float), np.asarray(p.y, dtype=float),
+                color=rgb(p.col), lw=p.lw, linestyle=MPL_LINE_STYLES[p.ls],
+            )
+
+        elif isinstance(p, CirclePrimitive):
+            artist = Circle(
+                (p.x, p.y), p.r, fill=False, edgecolor=rgb(p.col), lw=p.lw,
+                linestyle=MPL_LINE_STYLES[p.ls],
+            )
+
+        elif isinstance(p, Arrow):
+            artist = FancyArrowPatch(
+                (p.x1, p.y1), (p.x2, p.y2), arrowstyle="-|>",
+                mutation_scale=ARROW_HEAD_PT, shrinkA=0, shrinkB=0,
+                color=rgb(p.col), lw=p.lw,
+            )
+
+        elif isinstance(p, Markers):
+            artist = Line2D(
+                np.array(p.x, dtype=float, ndmin=1), np.array(p.y, dtype=float, ndmin=1),
+                **marker_style(p.symbol, p.ms, p.col),
+            )
+
+        elif isinstance(p, Text):
+            ha = "left" if p.fjust < 0.25 else "center" if p.fjust < 0.75 else "right"
+            shift = -max(0.0, p.fjust - 1) * CHAR_WIDTH * p.fs * len(p.text)
+            artist = Annotation(
+                p.text, (p.x, p.y), xytext=(shift, 0), textcoords="offset points",
+                ha=ha, va="baseline", rotation=p.angle, rotation_mode="anchor",
+                color=rgb(p.col), fontsize=p.fs,
+                fontweight="bold" if p.bold else "normal", annotation_clip=True,
+            )
+
+        else:
+            raise TypeError(f"unrecognised primitive {p!r}")
+
+        artist.set_animated(animated)
+        artists.append(ax.add_artist(artist))
+
+    return artists

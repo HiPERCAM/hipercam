@@ -13,6 +13,7 @@ from hipercam.cline import Cline
 from hipercam import plotting
 from hipercam.plotting import PanelSpec, Symbol, cmaps
 from hipercam.plotting.memory import remember, window_geometry
+from hipercam.utils import StopOnInterrupt
 from hipercam.instruments import available_instruments
 from hipercam.reduction import (
     ccdproc,
@@ -607,7 +608,10 @@ def reduce(args=None):
         # Finally, start winding through the frames
         #
 
-        with spooler.data_source(source, resource, first, full=False) as spool:
+        # ctrl-C ends the run tidily: the plots stay up (see hold, below),
+        # the window geometries are stored and the log file is closed
+        stop = StopOnInterrupt()
+        with stop, spooler.data_source(source, resource, first, full=False) as spool:
             # 'spool' is an iterable source of MCCDs
             for nf, mccd in enumerate(spool):
                 if plotter.images_closed:
@@ -793,8 +797,12 @@ def reduce(args=None):
                     pccds, bccds, mccds, nframes = [], [], [], []
 
         # Out of the loop now. If ngroup > 1, there may be frames left over
-        # that haven't been processed yet. If so, process them now.
-        if len(mccds):
+        # that haven't been processed yet. If so, process them now, unless
+        # ctrl-C stopped the loop, perhaps part of the way through adding a
+        # frame to them.
+        if stop.interrupted:
+            print("\nreduce stopped (ctrl-C)")
+        elif len(mccds):
             results = processor(pccds, bccds, mccds, nframes)
 
             # write out results to the log file

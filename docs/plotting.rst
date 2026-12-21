@@ -11,7 +11,7 @@ Plot windows
 
 * |reduce| and |rtplot|, which must keep up with data as it arrives, draw
   through ``hipercam.plotting``, described on this page. Its default backend
-  is a fast plot server based on pyqtgraph.
+  is a fast plot server based on pyqtgraph; without Qt, it uses matplotlib.
 * The interactive and one-off plotting tools, such as |setaper|, |setdefect|,
   |setfringe|, |psfaper|, |hplot|, |ftargets| and aligntool, use matplotlib,
   so you get its usual pan, zoom and save tools. Nothing on this page affects
@@ -95,16 +95,26 @@ below) to switch plotting off.
 Choosing the plotting backend
 =============================
 
-The plotting is "pluggable". Three backends are supplied:
+The plotting is "pluggable". Four backends are supplied:
 
-``pyqtgraph`` (default)
+``pyqtgraph`` or ``qt`` (default)
    Qt-based plotting as described above. Requires the ``pyqtgraph`` and
    ``PySide6`` packages, which are installed along with |hiper|. Any Qt
    binding supported by pyqtgraph (PyQt5, PyQt6, PySide6) will do.
 
-``pgplot``
+``matplotlib`` or ``mpl``
+   matplotlib windows, used when Qt cannot be imported. They are drawn with
+   whichever matplotlib backend is set up (see :doc:`installation`): with one
+   that cannot show windows, such as Agg on a machine without a display,
+   nothing is shown. They have matplotlib's toolbar, but not its keyboard
+   shortcuts, which would get in the way of the commands' keys; while the
+   toolbar's pan or zoom is on, clicks pan or zoom rather than select. The
+   windows close when the command ends, so it waits at the end until you
+   have closed them.
+
+``pgplot`` or ``pgp``
    The original PGPLOT plotting. Requires PGPLOT and ``trm.pgplot`` (see the
-   README). Use it for PostScript output, or to get exactly the old behaviour.
+   README). Use it to get exactly the old behaviour.
    It cannot show colour maps (images are always greyscale), or report keys
    pressed while a command runs. Its windows are numbered in the order they
    are first opened.
@@ -117,7 +127,7 @@ e.g.::
 
   export HIPERCAM_PLOT_BACKEND=pgplot
 
-The default, ``auto``, uses pyqtgraph, falling back to PGPLOT (with a
+The default, ``auto``, uses pyqtgraph, falling back to matplotlib (with a
 warning) if pyqtgraph or Qt cannot be imported.
 
 Environment variables
@@ -126,8 +136,9 @@ Environment variables
 ==========================  ====================================================
 Variable                    Purpose
 ==========================  ====================================================
-HIPERCAM_PLOT_BACKEND       plotting backend to use (``auto``, ``pyqtgraph``,
-                            ``pgplot``, ``null``)
+HIPERCAM_PLOT_BACKEND       plotting backend to use (``auto``, ``pyqtgraph``
+                            or ``qt``, ``matplotlib`` or ``mpl``, ``pgplot``
+                            or ``pgp``, ``null``)
 HIPERCAM_PLOT_DIR           directory for the plot server's socket, key and log
 HIPERCAM_PLOT_FSCALE        scale factor for all text sizes (default 1)
 HIPERCAM_PLOT_OPENGL        ``1`` / ``0`` to force OpenGL drawing on / off. By
@@ -164,7 +175,9 @@ range, so neither undoes zooming by the user in the other axis.
 its size in inches; ``default_size`` gives new windows a shape that suits
 their plots when no size is given. ``plotfile="lc.png"`` writes the plot to a
 file when the figure is closed instead of showing a window: PNG or SVG with
-pyqtgraph, PNG or PostScript (``.ps``) with PGPLOT. ``backend`` overrides
+pyqtgraph, any type matplotlib can write (PNG, PDF, SVG, PostScript ...) with
+matplotlib, which ``auto`` uses for types other than PNG and SVG, and PNG or
+PostScript (``.ps``) with PGPLOT. ``backend`` overrides
 ``HIPERCAM_PLOT_BACKEND``.
 
 Overlays are lists of simple primitives (``hipercam.plotting.primitives``).

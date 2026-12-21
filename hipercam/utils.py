@@ -14,8 +14,8 @@ import pandas as pd
 from .core import *
 
 __all__ = (
-    "Vec2D", "add_extension", "sub_extension", "script_args", "rgb",
-    "format_hlogger_table", "what_flags", "temp_dir"
+    "Vec2D", "add_extension", "sub_extension", "script_args",
+    "format_hlogger_table", "what_flags", "temp_dir", "StopOnInterrupt"
 )
 
 
@@ -360,7 +360,7 @@ def what_flags(bitmask):
     """
     flags_raised = {}
     for fname, flag in FLAGS:
-        if flag != ANY_FLAG and flag != ALL_GOOD: 
+        if flag != ANY_FLAG and flag != ALL_GOOD:
             if bitmask & flag:
                 flags_raised.append(fname)
                 flags_raised = ', '.join(flags_raised)
@@ -666,6 +666,35 @@ def temp_dir():
 
     return tmpdir
 
+
+class StopOnInterrupt:
+    """Context manager that ends the block it wraps when the user hits
+    ctrl-C, rather than letting the KeyboardInterrupt stop the program with
+    a traceback, so that a command can finish tidily (e.g. ``reduce`` and
+    ``rtplot`` stopping their frame loops). Afterwards, 'interrupted' says
+    whether it did::
+
+        stop = StopOnInterrupt()
+        with stop, spooler.data_source(...) as spool:
+            for mccd in spool:
+                ...
+        if stop.interrupted:
+            print("stopped (ctrl-C)")
+    """
+
+    def __init__(self):
+        self.interrupted = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        if exc_type is not None and issubclass(exc_type, KeyboardInterrupt):
+            self.interrupted = True
+            return True
+        return False
+
+
 # Used to translate month numbers
 LOG_MONTHS = {
     "01": "January",
@@ -845,4 +874,3 @@ a:hover {
 """
 
 # end of CSS
-

@@ -24,7 +24,8 @@ since Qt merges those of the same style into one path.
 PGPLOT is probed through FakePgplot, a stand-in for trm.pgplot that keeps
 the state of each device as PGPLOT does and records what is drawn in each
 panel. The real trm.pgplot cannot open a window or write a file everywhere
-the tests run.
+the tests run. Qt and matplotlib are probed through the items and artists
+they draw.
 """
 
 import math
@@ -436,3 +437,85 @@ def pgplot_click(fake, fig, start, panel, x, y, key):
         key,
     )
 
+
+
+# matplotlib
+
+
+def _mpl_drawn(artists, limits):
+    """The texts, points (within limits) and outline of matplotlib artists
+    drawn from primitives (and of the boxes and labels around CCD
+    windows)."""
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Circle, FancyArrowPatch
+    from matplotlib.text import Text
+
+    texts, points, outline = [], 0, None
+    for artist in artists:
+        if isinstance(artist, Text):
+            texts.append(artist.get_text())
+        elif isinstance(artist, Line2D):
+            x, y = artist.get_xdata(), artist.get_ydata()
+            if artist.get_linestyle() in ("None", "none", ""):
+                points += count_within(x, y, limits)
+            elif len(x):
+                outline = union(outline, min(x), max(x), min(y), max(y))
+        elif isinstance(artist, Circle):
+            (x, y), r = artist.center, artist.radius
+            outline = union(outline, x - r, x + r, y - r, y + r)
+        elif isinstance(artist, FancyArrowPatch):
+            (x1, y1), (x2, y2) = artist._posA_posB
+            outline = union(outline, min(x1, x2), max(x1, x2), min(y1, y2), max(y1, y2))
+    return texts, points, outline
+
+
+def _mpl_panel(ax):
+    return dict(
+        title=ax.get_title(), xlabel=ax.get_xlabel(), ylabel=ax.get_ylabel(),
+        limits=_float(ax.get_xlim() + ax.get_ylim()),
+    )
+
+
+def mpl_summary(fig):
+    """Summary of a matplotlib figure."""
+    from matplotlib.image import AxesImage
+
+    image = []
+    for panel in fig._image_panels:
+        summary = _mpl_panel(panel.ax)
+        artists = list(panel._animated())
+        texts, points, outline = _mpl_drawn(artists, summary["limits"])
+        windows = sorted(
+            _float(artist.get_extent()) for artist in artists if isinstance(artist, AxesImage)
+        )
+        summary.update(windows=windows, texts=sorted(texts), points=points,
+                       outline=_float(outline))
+        image.append(summary)
+    xy = []
+    for panel in fig._xy_panels:
+        summary = _mpl_panel(panel.ax)
+        limits = summary["limits"]
+        texts, points, outline = _mpl_drawn(panel._overlays, limits)
+        points += sum(count_within(s.data.t, s.data.f, limits) for s in panel._series)
+        summary.update(series=[len(s.data) for s in panel._series], texts=sorted(texts),
+                       points=points, outline=_float(outline))
+        xy.append(summary)
+    return dict(image=image, xy=xy)
+
+
+def mpl_click(fig, panel, x, y, key):
+    """Arranges for the figure's next cursor to end with 'key' pressed at
+    (x, y) in image panel 'panel'. The tests' matplotlib (Agg) shows no
+    windows, so the figure is made to behave as if it did, and the key is
+    pressed when the cursor starts waiting for it."""
+    from matplotlib.backend_bases import KeyEvent
+
+    fig.interactive = True
+    canvas = fig.fig.canvas
+
+    def wait(timeout=0):
+        ax = fig._image_panels[panel].ax
+        px, py = ax.transData.transform((x, y))
+        canvas.callbacks.process("key_press_event", KeyEvent("key_press_event", canvas, key, px, py))
+
+    canvas.start_event_loop = wait

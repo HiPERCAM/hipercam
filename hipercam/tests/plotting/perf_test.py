@@ -15,9 +15,10 @@ synthetic data of data.py:
                 shows nothing
     qt          Qt drawing in the test's process
     qt-server   Qt through a plot server of the test's own
+    matplotlib  matplotlib with its Agg backend, drawing but showing nothing
 
-The tests run on Qt's offscreen platform, as all the tests do, so the
-times for drawing on screen will differ.
+The tests run on Qt's offscreen platform and matplotlib's Agg, as all the
+tests do, so the times for drawing on screen will differ.
 
 For images:
 
@@ -44,13 +45,13 @@ from hipercam.tests.plotting import data as pdat
 pytestmark = pytest.mark.perf
 
 
-@pytest.fixture(params=["null", "pgplot", "qt", "qt-server"])
+@pytest.fixture(params=["null", "pgplot", "qt", "qt-server", "matplotlib"])
 def backend(request, monkeypatch, workdir):
     """The name of each backend measured, as passed to open_figure, set up
     to draw as described above. Returns (label, name)."""
     label = request.param
-    if label == "null":
-        return label, "null"
+    if label in ("null", "matplotlib"):
+        return label, label
 
     if label == "pgplot":
         pytest.importorskip("trm.pgplot")
@@ -87,7 +88,7 @@ def stop_server():
 def row(what, label, measures):
     """A line of the report, its measures starting in the same column on
     every line."""
-    return f"{what:27s} {label:9s}  {measures}"
+    return f"{what:27s} {label:10s}  {measures}"
 
 
 def server_stats(fig):
