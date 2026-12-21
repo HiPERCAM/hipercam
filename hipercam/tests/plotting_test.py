@@ -1197,6 +1197,138 @@ class TestQtBackend:
         vb.menu.updateState()
         dev.close()
 
+    @pytest.mark.parametrize("selection", ["scene", "plot"])
+    def test_context_menu_svg_export(self, selection):
+        from pyqtgraph.Qt import QtSvg, QtWidgets
+
+        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+            dev = plotting.open_device("svg-menu/xs", backend="pyqtgraph")
+        panel, _ = dev.xy_panels(
+            [PanelSpec("Flux", 0, 10, 0, 1), PanelSpec("Other", 0, 10, 0, 1)],
+            "Time",
+        )
+        panel.series(2, 3).append(np.arange(10.0), np.linspace(0, 1, 10), 0.05, 17)
+        dev.transport.sync()
+        win = dev.transport.dispatcher.windows["svg-menu"]
+        scene = win.scene()
+        scene.contextMenuItem = win.xy_panels[0].plot
+        scene.contextMenu[0].trigger()
+        dialog = scene.exportDialog
+        if selection == "scene":
+            dialog.ui.itemTree.setCurrentItem(dialog.ui.itemTree.topLevelItem(0))
+        for n in range(dialog.ui.formatList.count()):
+            item = dialog.ui.formatList.item(n)
+            if item.expClass.Name == "Scalable Vector Graphics (SVG)":
+                dialog.ui.formatList.setCurrentItem(item)
+                break
+        else:
+            pytest.fail("SVG export format missing")
+
+        exporter = dialog.currentExporter
+        assert exporter.item is (scene if selection == "scene" else win.xy_panels[0].plot)
+        exporter.params["width"] = 400
+        path = self.tmp / f"menu-{selection}.svg"
+        with mock.patch.object(QtWidgets.QMessageBox, "critical") as error:
+            dialog.ui.exportBtn.click()
+            exporter.fileDialog.fileSelected.emit(str(path)[:-4])
+            exporter.fileDialog.close()
+        error.assert_not_called()
+        clipboard = mock.Mock()
+        with mock.patch.object(QtWidgets.QApplication, "clipboard", return_value=clipboard):
+            dialog.ui.copyBtn.click()
+        copied = bytes(clipboard.setMimeData.call_args.args[0].data("image/svg+xml"))
+        assert ET.fromstring(copied).tag == "{http://www.w3.org/2000/svg}svg"
+        if hasattr(QtSvg.QSvgGenerator, "SvgVersion"):
+            unscaled = ET.fromstring(exporter.export(toBytes=True))
+            assert any(
+                element.get("vector-effect") == "non-scaling-stroke"
+                for element in unscaled.iter()
+            )
+            exporter.params["scaling stroke"] = True
+            scaled = ET.fromstring(exporter.export(toBytes=True))
+            assert not any(
+                element.get("vector-effect") == "non-scaling-stroke"
+                for element in scaled.iter()
+            )
+        root = ET.parse(path).getroot()
+        ns = {"svg": "http://www.w3.org/2000/svg"}
+        assert root.tag == "{http://www.w3.org/2000/svg}svg"
+        assert float(root.attrib["viewBox"].split()[2]) == 400
+        assert root.findall(".//svg:clipPath", ns)
+        texts = ["".join(element.itertext()).strip() for element in root.findall(".//svg:text", ns)]
+        assert "Flux" in texts
+        if selection == "scene":
+            assert "Other" in texts
+        assert root.findall(".//svg:path", ns) or root.findall(".//svg:polyline", ns)
+        dialog.close()
+        dev.close()
+
+    @pytest.mark.parametrize("kind", ["svg", "png"])
+    def test_context_menu_image_export(self, kind):
+        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+            dev = plotting.open_device("image-menu/xs", backend="pyqtgraph")
+        (panel,) = dev.image_panels(["CCD"], 1, 0.5, 512.5, 0.5, 384.5)
+        panel.plot_ccd(pdat.make_ccd(), "p", 5, 99)
+        dev.transport.sync()
+        win = dev.transport.dispatcher.windows["image-menu"]
+        scene = win.scene()
+        scene.contextMenuItem = win.image_panels[0].plot
+        scene.contextMenu[0].trigger()
+        dialog = scene.exportDialog
+        prefix = "Scalable Vector Graphics" if kind == "svg" else "Image File"
+        for n in range(dialog.ui.formatList.count()):
+            item = dialog.ui.formatList.item(n)
+            if item.expClass.Name.startswith(prefix):
+                dialog.ui.formatList.setCurrentItem(item)
+                break
+        else:
+            pytest.fail(f"{kind} export format missing")
+        exporter = dialog.currentExporter
+        path = self.tmp / f"menu-image.{kind}"
+        dialog.ui.exportBtn.click()
+        exporter.fileDialog.fileSelected.emit(str(path))
+        exporter.fileDialog.close()
+        if kind == "svg":
+            root = ET.parse(path).getroot()
+            ns = {"svg": "http://www.w3.org/2000/svg"}
+            assert root.findall(".//svg:image", ns)
+            assert root.findall(".//svg:clipPath", ns)
+        else:
+            assert self._load(path).size > 0
+        dialog.close()
+        dev.close()
+
+    def test_context_menu_svg_save_error(self):
+        from pyqtgraph.Qt import QtSvg, QtWidgets
+
+        if not hasattr(QtSvg.QSvgGenerator, "SvgVersion"):
+            pytest.skip("Qt 5 uses pyqtgraph's SVG exporter")
+        with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
+            dev = plotting.open_device("svg-error/xs", backend="pyqtgraph")
+        dev.xy_panels([PanelSpec("Flux", 0, 10, 0, 1)], "Time")
+        dev.transport.sync()
+        win = dev.transport.dispatcher.windows["svg-error"]
+        scene = win.scene()
+        scene.contextMenuItem = win.xy_panels[0].plot
+        scene.contextMenu[0].trigger()
+        dialog = scene.exportDialog
+        for n in range(dialog.ui.formatList.count()):
+            item = dialog.ui.formatList.item(n)
+            if item.expClass.Name == "Scalable Vector Graphics (SVG)":
+                dialog.ui.formatList.setCurrentItem(item)
+                break
+        else:
+            pytest.fail("SVG export format missing")
+        exporter = dialog.currentExporter
+        with mock.patch.object(QtWidgets.QMessageBox, "critical") as error:
+            dialog.ui.exportBtn.click()
+            exporter.fileDialog.fileSelected.emit(str(self.tmp / "missing" / "out.svg"))
+            exporter.fileDialog.close()
+        assert error.call_args.args[1] == "SVG export failed"
+        assert "out.svg" in error.call_args.args[2]
+        dialog.close()
+        dev.close()
+
     def test_linked_image_panels(self):
         with mock.patch.dict(os.environ, {"HIPERCAM_PLOT_INPROCESS": "1"}):
             dev = plotting.open_device("6/xs", backend="pyqtgraph")

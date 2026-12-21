@@ -668,9 +668,23 @@ class PlotWindow(pg.GraphicsView):
             self.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen, True)
         self.scene().sigMouseMoved.connect(self._mouse_moved)
         self.scene().sigMouseClicked.connect(self._mouse_clicked)
+        from pyqtgraph.Qt import QtSvg
+
+        if hasattr(QtSvg.QSvgGenerator, "SvgVersion"):
+            scene = self.scene()
+            scene.contextMenu[0].triggered.disconnect(scene.showExportDialog)
+            scene.contextMenu[0].triggered.connect(self.show_export_dialog)
         # Ctrl+W (Cmd+W on macOS, where Qt maps Ctrl to Cmd) closes the
         # window, as its close button does
         QtGui.QShortcut(QtGui.QKeySequence("Ctrl+W"), self, self.close)
+
+    def show_export_dialog(self):
+        scene = self.scene()
+        if scene.exportDialog is None:
+            from .svg import SVGExportDialog
+
+            scene.exportDialog = SVGExportDialog(scene)
+        scene.exportDialog.show(scene.contextMenuItem)
 
     def set_title(self, title):
         self.setWindowTitle(
@@ -822,42 +836,15 @@ class PlotWindow(pg.GraphicsView):
             from pyqtgraph.Qt import QtSvg
 
             if hasattr(QtSvg.QSvgGenerator, "SvgVersion"):
-                # SVG 1.1 supports clipping; Qt's default SVG Tiny does not.
+                from .svg import render_svg
+
                 exporter = exporters.ImageExporter(self.scene())
-                generator = QtSvg.QSvgGenerator(
-                    QtSvg.QSvgGenerator.SvgVersion.Svg11
+                data = render_svg(
+                    exporter, self.width(), self.height(),
+                    exporter.parameters()["background"],
                 )
-                data = QtCore.QByteArray()
-                buffer = QtCore.QBuffer(data)
-                if not buffer.open(QtCore.QIODevice.OpenModeFlag.WriteOnly):
-                    raise OSError("Unable to open SVG output buffer")
-                generator.setOutputDevice(buffer)
-                generator.setSize(QtCore.QSize(self.width(), self.height()))
-                target = QtCore.QRectF(0, 0, self.width(), self.height())
-                generator.setViewBox(target)
-                painter = QtGui.QPainter()
-                if not painter.begin(generator):
-                    raise OSError("Unable to start SVG rendering")
-                try:
-                    background = exporter.parameters()["background"]
-                    painter.fillRect(target, background)
-                    exporter.setExportMode(True, {
-                        "antialias": exporter.parameters()["antialias"],
-                        "background": background,
-                        "painter": painter,
-                        "resolutionScale": 1.0,
-                    })
-                    painter.setRenderHint(
-                        QtGui.QPainter.RenderHint.Antialiasing,
-                        exporter.parameters()["antialias"],
-                    )
-                    self.scene().render(painter, target, exporter.getSourceRect())
-                finally:
-                    exporter.setExportMode(False)
-                    painter.end()
-                    buffer.close()
                 with open(path, "wb") as output:
-                    output.write(bytes(data))
+                    output.write(data)
             else:
                 exporters.SVGExporter(self.scene()).export(path)
         else:
