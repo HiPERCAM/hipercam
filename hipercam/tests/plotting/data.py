@@ -2,8 +2,10 @@
 Deterministic synthetic data for exercising the plotting code, and plotting
 scenarios that draw it with any backend.
 
-Used by the plotting tests and by the scripts in devtools/plotting. Only the
-scenarios touch a plot window.
+Used by the plotting tests. Only the scenarios touch a plot window. Each
+scenario takes a backend and an optional plot file, so they can be drawn to
+look at: for each figure of SCENARIOS["images"]("matplotlib", "images.png"),
+fig.close() writes images.png.
 """
 
 from collections import OrderedDict
