@@ -32,7 +32,7 @@ import numpy as np
 
 from hipercam import plotting
 from hipercam.scripts.reduce import ReductionPlotter
-from hipercam.tests import plotting_data as pdat
+from hipercam.tests.plotting import data as pdat
 
 
 def server_stats(fig):

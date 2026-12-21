@@ -1,9 +1,8 @@
 """
 Deterministic synthetic data for exercising the plotting code.
 
-Used by the plotting unit tests, by the baseline / comparison scripts in
-devtools/plotting and by the plotting benchmarks. Nothing here touches a
-plot device.
+Used by the plotting tests and by the scripts in devtools/plotting. Nothing
+here touches a plot window.
 """
 
 from collections import OrderedDict
@@ -181,3 +180,26 @@ def make_results(nframes=300, ngroup=1, cadence=2.0, seed=3, ccds=("1", "2")):
             results.append((cnam, res))
         allres.append(results)
     return allres
+
+
+def write_frames(n=3):
+    """Writes n synthetic frames and a list of them ('frames.lis') in the
+    current directory."""
+    names = []
+    for i in range(n):
+        m = make_mccd()
+        m.head["TIMSTAMP"] = "2026-12-01T00:00:%02d.000" % i
+        m.head["EXPTIME"] = 1.0
+        m.write(f"f{i}.hcm")
+        names.append(f"f{i}.hcm")
+    with open("frames.lis", "w") as fout:
+        fout.write("\n".join(names) + "\n")
+
+
+#: rtplot arguments for the frames that write_frames writes
+RTPLOT_ARGS = [
+    "source=hf", "imwidth=0", "imheight=0", "flist=frames.lis", "trim=no", "ccd=0",
+    "nx=2", "pause=0", "plotall=no", "bias=none", "dark=none", "flat=none",
+    "fmap=none", "setup=no", "msub=no", "iset=p", "plo=5", "phi=99.5",
+    "xlo=0.5", "xhi=512.5", "ylo=0.5", "yhi=384.5",
+]

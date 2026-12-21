@@ -17,7 +17,7 @@ from hipercam import plotting
 from hipercam.plotting import PanelSpec
 from hipercam.plotting.primitives import Markers, Polyline
 from hipercam.plotting.style import Symbol
-from hipercam.tests import plotting_data as pdat
+from hipercam.tests.plotting import data as pdat
 
 
 def _fig(backend, outdir, name, ext, width, height):

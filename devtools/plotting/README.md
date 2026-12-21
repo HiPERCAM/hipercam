@@ -13,7 +13,7 @@ Run them from the repository root with `PYTHONPATH=.` so that the checkout
   plot server, pyqtgraph in-process). Results, including those of the
   original PGPLOT code, are summarised in `RESULTS.md`.
 
-Synthetic data for both lives in `hipercam/tests/plotting_data.py`.
+Synthetic data for both lives in `hipercam/tests/plotting/data.py`.
 
 To keep test plot servers away from your normal one, set
 `HIPERCAM_PLOT_DIR` to a fresh (short) directory, and
