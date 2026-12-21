@@ -1,4 +1,5 @@
 import atexit
+import math
 import multiprocessing
 import os
 import sys
@@ -889,7 +890,9 @@ class ReductionPlotter:
           :func:`hipercam.plotting.scaling.intensity_limits`)
 
        tkeep : float
-          number of minutes of light curve to keep on display (0 for all)
+          number of minutes of light curve to keep on display (0 for all);
+          the reduce file's lcplot xrange, if smaller, narrows the display
+          but keeps the points
 
        backend : str | None
           plotting backend to use, None for the default
@@ -936,6 +939,8 @@ class ReductionPlotter:
         self.iset, self.ilim, self.region = iset, ilim, region
         self.tkeep = tkeep
         self.tzero = None
+        # the latest time plotted, minutes after tzero
+        self.tlatest = None
 
         self.geometries = geometries or {}
         self.plotfiles = plotfiles or {}
@@ -1216,11 +1221,6 @@ class ReductionPlotter:
         tkeep = self.tkeep
         skipbadt = rf["general"]["skipbadt"]
 
-        # 'replot' indicates the conditions under which the original PGPLOT
-        # code erased and re-drew the plot. It is used to decide when to move
-        # the start of the time axis if tkeep > 0.
-        replot = False
-
         # track the maximum time
         tmax = None
 
@@ -1238,7 +1238,6 @@ class ReductionPlotter:
             and fmin is not None
             and ((ymin == ymax) or (fmin < ymin or fmax > ymax))
         ):
-            replot = True
             if ymin == ymax:
                 # First time through just use data
                 extend = sect["extend_y"] * (fmax - fmin)
@@ -1271,7 +1270,6 @@ class ReductionPlotter:
                     buf.trim(tkeep)
 
                 if pmin is not None and (pmin < lim[2] or pmax > lim[3]) and not fixed:
-                    replot = True
                     extend = sect["extend_y"] * (lim[3] - lim[2])
                     if pmin < lim[2]:
                         lim[2] = pmin - extend
@@ -1286,7 +1284,6 @@ class ReductionPlotter:
                 if ftmax is not None and ftmax > lim[3]:
                     buf.fmax *= ftmax / 100
                     buf.rescaled = True
-                    replot = True
                 buf.trim(tkeep)
 
         if rf.seeing:
@@ -1298,23 +1295,31 @@ class ReductionPlotter:
                 buf.trim(tkeep)
 
             if fmax is not None and fmax > lim[3] and not sect["y_fixed"]:
-                replot = True
                 lim[3] = (1 + sect["extend_y"]) * fmax
 
-        # extend the time axis by multiples of extend_x if need be
-        x2 = self.limits["light"][1]
-        if tmax is not None and tmax > x2:
-            while tmax > x2:
-                x2 += rf["lcplot"]["extend_x"]
-            replot = True
+        # the time axis: with tkeep or the reduce file's xrange, a window of
+        # that many minutes (the smaller of the two), from 0 at first, then
+        # jumping forward a tenth of its width whenever the latest point
+        # passes its right edge (moving the axis means drawing everything
+        # again, too slow to do on every update with matplotlib); otherwise
+        # from 0, extended by multiples of extend_x as needed
+        if tmax is not None:
+            self.tlatest = tmax if self.tlatest is None else max(self.tlatest, tmax)
+        if self.tlatest is not None:
+            latest = self.tlatest
+            x1, x2 = self.limits["light"][:2]
+            window = min(
+                (v for v in (tkeep, rf["lcplot"]["xrange"]) if v > 0), default=0
+            )
+            if window > 0:
+                step = window / 10
+                x2 = window + max(0, math.ceil((latest - window) / step)) * step
+                x1 = x2 - window
+            elif latest > x2:
+                extend = rf["lcplot"]["extend_x"]
+                x2 += math.ceil((latest - x2) / extend) * extend
             for lim in self.limits.values():
-                lim[1] = x2
-
-        if replot and tkeep > 0:
-            # adjust start time if tkeep in use
-            tstart = max(0, x2 - tkeep)
-            for lim in self.limits.values():
-                lim[0] = tstart
+                lim[:2] = [x1, x2]
 
         # send everything new to the window, unless closed by the user (the
         # buffers are kept up all the same, for the file)

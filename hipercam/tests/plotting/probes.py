@@ -40,15 +40,19 @@ def union(box, xmin, xmax, ymin, ymax):
 
 def count_within(x, y, limits):
     """The number of points (x, y) within limits (x1, x2, y1, y2), in
-    either order."""
+    either order. Points on a limit count as within it, to a relative 1e-5
+    of the range (PGPLOT is given single precision)."""
     import numpy as np
 
     x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+
+    def within(v, v1, v2):
+        lo, hi = min(v1, v2), max(v1, v2)
+        tol = 1e-5 * (hi - lo)
+        return (v >= lo - tol) & (v <= hi + tol)
+
     x1, x2, y1, y2 = limits
-    inside = (
-        (x >= min(x1, x2)) & (x <= max(x1, x2)) & (y >= min(y1, y2)) & (y <= max(y1, y2))
-    )
-    return int(inside.sum())
+    return int((within(x, x1, x2) & within(y, y1, y2)).sum())
 
 
 def assert_same(a, b, path="summary"):

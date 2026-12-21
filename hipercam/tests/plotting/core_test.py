@@ -477,16 +477,41 @@ def run_plotter(tkeep, nframes=400, ngroup=1, **kwargs):
 
 
 def test_reduce_time_axis():
-    # 400 frames at 2 secs = 13.3 minutes; extend_x = 10
+    # 400 frames at 2 secs = 13.3 minutes; extend_x = 10. Without tkeep or
+    # xrange, from 0, extended by multiples of extend_x
     p = run_plotter(0.0)
     for lim in p.limits.values():
         assert lim[:2] == [0, 20.0]
+    latest = p.tlatest
+    assert latest == pytest.approx(13.3, abs=0.05)
+
+    # with tkeep, tkeep minutes up to just past the latest point, the window
+    # moving in steps of a tenth of its width
     p = run_plotter(5.0)
     for lim in p.limits.values():
-        assert lim[:2] == [15.0, 20.0]
+        check_window(lim, latest, 5.0)
     # buffers were trimmed to the last 5 minutes (+1 for hysteresis)
     buf = p.buffers["light"][0]
     assert buf.t[-1] - buf.t[0] < 6.0
+    # until there are tkeep minutes, from 0 (60 frames = 2 minutes)
+    p = run_plotter(5.0, nframes=60)
+    assert p.limits["light"][:2] == [0, 5.0]
+
+    # the reduce file's xrange does the same, the smaller of the two winning
+    for tkeep, xrange, window in ((0.0, 3.0, 3.0), (5.0, 3.0, 3.0), (2.0, 3.0, 2.0)):
+        p = run_plotter(tkeep, xrange=xrange)
+        check_window(p.limits["light"], latest, window)
+
+
+def check_window(lim, latest, window):
+    """Checks that the time axis limits are a window of the given width,
+    ending within a tenth of it after the latest point, at a multiple of
+    the tenth."""
+    x1, x2 = lim[:2]
+    step = window / 10
+    assert x2 - x1 == pytest.approx(window)
+    assert latest <= x2 < latest + step
+    assert x2 / step == pytest.approx(round(x2 / step))
 
 
 def test_reduce_magnitudes_inverted():

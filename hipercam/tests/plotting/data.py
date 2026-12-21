@@ -104,13 +104,13 @@ def make_ccddefect():
 #
 
 def make_rfile(linear=False, position=True, transmission=True, seeing=True,
-               y_fixed=False, tkeep_extend=10.0):
+               y_fixed=False, tkeep_extend=10.0, xrange=0.0):
     """Minimal Rfile containing what the reduction plotting code reads."""
     from hipercam.reduction import Rfile
 
     rf = Rfile()
     rf["general"] = OrderedDict(skipbadt=False, scale=0.3)
-    rf["lcplot"] = OrderedDict(extend_x=tkeep_extend)
+    rf["lcplot"] = OrderedDict(extend_x=tkeep_extend, xrange=xrange)
     lplot = [
         dict(ccd="1", targ="1", comp="2", off=0.0, fac=1.0, dcol="red",
              ecol="mauve"),

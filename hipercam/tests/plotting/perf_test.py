@@ -88,7 +88,7 @@ def stop_server():
 def row(what, label, measures):
     """A line of the report, its measures starting in the same column on
     every line."""
-    return f"{what:27s} {label:10s}  {measures}"
+    return f"{what:36s} {label:10s}  {measures}"
 
 
 def server_stats(fig):
@@ -157,16 +157,23 @@ def test_images(backend, nccd, perf_report):
     ))
 
 
-def test_lightcurves(backend, perf_report):
+@pytest.mark.parametrize("tkeep", [0.0, 5.0], ids=["all", "tkeep"])
+def test_lightcurves(backend, perf_report, tkeep):
     from hipercam.scripts.reduce import ReductionPlotter
 
     label, name = backend
-    nframes, checkpoints = 10000, (1000, 5000, 10000)
     rfile = pdat.make_rfile(linear=False)
-    # all the points in view, so that none are trimmed
-    rfile["lcplot"]["extend_x"] = 1000.0
+    if tkeep:
+        # the last 5 minutes (150 points) in view, sliding on every update
+        nframes, checkpoints = 2000, (1000, 2000)
+        title = "light curves, tkeep 5,"
+    else:
+        # all the points in view, so that none are trimmed
+        nframes, checkpoints = 10000, (1000, 5000, 10000)
+        rfile["lcplot"]["extend_x"] = 1000.0
+        title = "light curves,"
     plotter = ReductionPlotter(rfile, ["1", "2"], 2, None, implot=False, lcplot=True,
-                               psfplot=False, backend=name)
+                               psfplot=False, tkeep=tkeep, backend=name)
     times = []
     try:
         t0 = time.perf_counter()
@@ -184,10 +191,10 @@ def test_lightcurves(backend, perf_report):
     for n in checkpoints:
         segment = times[max(0, n - 500):n]
         perf_report(row(
-            f"light curves, {n} points", label,
+            f"{title} {n} {'updates' if tkeep else 'points'}", label,
             f"update  {segment.mean():8.3f} ms mean,    {segment.max():8.3f} ms longest",
         ))
     perf_report(row(
-        f"light curves, {nframes} updates", label,
+        f"{title} {nframes} updates", label,
         f"program {total:8.3f}  s total,   {drawn:8.3f}  s until drawn",
     ))
