@@ -5,6 +5,7 @@ backend and (if pyqtgraph is available) the Qt backend.
 
 import os
 import tempfile
+import xml.etree.ElementTree as ET
 from unittest import mock
 
 import numpy as np
@@ -588,8 +589,25 @@ class TestQtBackend:
         (panel,) = dev.xy_panels([PanelSpec("Flux", 0, 10, 0, 1)], "Time")
         panel.series(2, 3).append(np.arange(10.0), np.linspace(0, 1, 10), 0.05, 17)
         dev.close()
-        with open("lc.svg") as fin:
-            assert "<svg" in fin.read(1000)
+        root = ET.parse("lc.svg").getroot()
+        ns = {"svg": "http://www.w3.org/2000/svg"}
+        assert root.tag == "{http://www.w3.org/2000/svg}svg"
+        assert root.findall(".//svg:clipPath", ns)
+        assert root.findall(".//svg:text", ns)
+        assert any("clip-path" in element.attrib for element in root.iter())
+        assert root.findall(".//svg:path", ns) or root.findall(".//svg:polyline", ns)
+
+    def test_svg_image(self):
+        dev = plotting.open_device("im.svg/svg", 8, 4, backend="pyqtgraph")
+        (panel,) = dev.image_panels(["CCD"], 1, 0.5, 512.5, 0.5, 384.5)
+        panel.plot_ccd(pdat.make_ccd(), "p", 5, 99)
+        panel.apertures(pdat.make_ccdaper())
+        dev.close()
+        root = ET.parse("im.svg").getroot()
+        ns = {"svg": "http://www.w3.org/2000/svg"}
+        assert root.findall(".//svg:image", ns)
+        assert root.findall(".//svg:clipPath", ns)
+        assert any("clip-path" in element.attrib for element in root.iter())
 
     def test_reduction(self):
         from hipercam.reduction import ReductionPlotter

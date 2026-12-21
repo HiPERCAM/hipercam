@@ -819,11 +819,51 @@ class PlotWindow(pg.GraphicsView):
                 app.processEvents()
 
         if path.lower().endswith(".svg"):
-            exporter = exporters.SVGExporter(self.scene())
+            from pyqtgraph.Qt import QtSvg
+
+            if hasattr(QtSvg.QSvgGenerator, "SvgVersion"):
+                # SVG 1.1 supports clipping; Qt's default SVG Tiny does not.
+                exporter = exporters.ImageExporter(self.scene())
+                generator = QtSvg.QSvgGenerator(
+                    QtSvg.QSvgGenerator.SvgVersion.Svg11
+                )
+                data = QtCore.QByteArray()
+                buffer = QtCore.QBuffer(data)
+                if not buffer.open(QtCore.QIODevice.OpenModeFlag.WriteOnly):
+                    raise OSError("Unable to open SVG output buffer")
+                generator.setOutputDevice(buffer)
+                generator.setSize(QtCore.QSize(self.width(), self.height()))
+                target = QtCore.QRectF(0, 0, self.width(), self.height())
+                generator.setViewBox(target)
+                painter = QtGui.QPainter()
+                if not painter.begin(generator):
+                    raise OSError("Unable to start SVG rendering")
+                try:
+                    background = exporter.parameters()["background"]
+                    painter.fillRect(target, background)
+                    exporter.setExportMode(True, {
+                        "antialias": exporter.parameters()["antialias"],
+                        "background": background,
+                        "painter": painter,
+                        "resolutionScale": 1.0,
+                    })
+                    painter.setRenderHint(
+                        QtGui.QPainter.RenderHint.Antialiasing,
+                        exporter.parameters()["antialias"],
+                    )
+                    self.scene().render(painter, target, exporter.getSourceRect())
+                finally:
+                    exporter.setExportMode(False)
+                    painter.end()
+                    buffer.close()
+                with open(path, "wb") as output:
+                    output.write(bytes(data))
+            else:
+                exporters.SVGExporter(self.scene()).export(path)
         else:
             exporter = exporters.ImageExporter(self.scene())
             exporter.parameters()["width"] = self.width()
-        exporter.export(path)
+            exporter.export(path)
 
     # cursor
     def panel_at(self, scene_pos, pids=None):
