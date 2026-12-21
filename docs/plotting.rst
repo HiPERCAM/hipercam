@@ -38,6 +38,35 @@ Window                      Contents
 The plot width and height parameters of the commands are in inches; leave them
 at 0 to let the program choose.
 
+.. _window_memory:
+
+Window sizes and positions
+--------------------------
+
+|reduce| and |rtplot| remember where you put their windows. Each window has
+hidden parameters for its size and position (e.g. ``imwidth``,
+``imheight``, ``imxpos`` and ``imypos`` for the image window; ``lc...``,
+``psf...``, ``fw...`` and ``pf...`` for the others), and with ``memory=yes``,
+the default, the commands store each window's size and position in them
+when the run ends (including with ctrl-C) or when you close the window. The
+next run opens its windows the same way, even after a reboot. With
+``memory=no`` nothing is stored. Positions of 0 leave the placing of the
+window to the window manager, as on a first run.
+
+What can be remembered depends on how the windows are drawn:
+
+* Qt plot server: size and position. A window that the server still has open
+  keeps its current size and position instead, which may be newer.
+* matplotlib: the size with any matplotlib backend, and the position with
+  the Qt, Tk and wx ones.
+* PGPLOT: nothing is stored, as PGPLOT cannot report a window's size, but
+  stored or given sizes are used.
+
+On Wayland, programs cannot place their own windows, so only sizes are
+remembered there. The stored values work whichever backend draws the
+windows, although sizes may come out slightly different, since matplotlib
+and Qt turn inches into pixels differently.
+
 Saving the light curves
 -----------------------
 
@@ -168,6 +197,60 @@ e.g.::
 
 The default, ``auto``, uses the Qt plot server if the Qt plotting is
 installed, and matplotlib windows otherwise.
+
+Performance
+===========
+
+The plots are meant never to slow a reduction down noticeably, even with
+several full-frame CCDs a second:
+
+* With the Qt plot server, drawing happens in another process, in parallel
+  with the reduction. The command only copies each image and queues it, and
+  never waits for it to be drawn. If images come faster than they can be
+  drawn, the server skips the ones it has not yet started on, so the display
+  falls behind by at most one frame; light curve points are never skipped.
+* Images are sent and drawn at the resolution of the screen, not of the CCD:
+  every n-th pixel, as PGPLOT drew them. Zooming in sends the latest image
+  again at the finer scale, and at the end the last image is sent in full, so
+  that a window left open can still be zoomed into.
+* The intensity limits of an image, from percentiles (``iset=p``), are
+  worked out from a sample of its pixels, as working them out from every
+  pixel of a full frame can take longer than drawing it.
+* matplotlib windows redraw only what changes from one frame to the next
+  (blitting): the axes are drawn again only when their limits change. With
+  ``tkeep`` (or the reduce file's ``xrange``), |reduce|'s light curves show a
+  window of time that jumps forward a tenth of its width when the latest
+  point reaches its right-hand edge, rather than moving on every frame,
+  which would mean drawing everything again each time.
+* The Qt plot server draws with OpenGL where that is faster: not on macOS,
+  where it is slower than Qt's own drawing, nor over SSH, where it is often
+  slow or broken. Set ``HIPERCAM_PLOT_OPENGL`` to ``1`` or ``0`` to compare.
+
+How fast the plots keep up, measured on a Linux desktop (December 2026),
+drawing on its screen: frames per second of full-frame |hiper| CCDs
+(2048 x 1024 pixels, as four windows), and updates per second of |reduce|'s
+light curves (five panels, 10,000 points each):
+
+==========================  ==================  ================================
+What is drawn               matplotlib windows  Qt plot server
+==========================  ==================  ================================
+images of 1 CCD             40 per second       90 per second (sends 370)
+images of 5 CCDs            22 per second       60 per second (sends 120)
+light curve updates         440 per second      1,400 per second (sends 6,000)
+the same, with ``tkeep``    190 per second      800 per second (sends 6,000)
+==========================  ==================  ================================
+
+With matplotlib, the command waits while each frame is drawn, so these are
+also the most frames a second that it can handle while plotting. With the
+plot server, the command only has to send each frame, which it can do at the
+rate in brackets, and carries on while the server draws. The server shows
+images at the first rate and skips any it cannot keep up with; light curve
+points are never skipped, so the server catches up on them later.
+
+To measure the backends on your own machine, run the timing tests of the
+source code (see the README's section on running the tests)::
+
+  HIPERCAM_TEST_DISPLAY=1 python -m pytest -m perf hipercam/tests/plotting
 
 Environment variables
 =====================

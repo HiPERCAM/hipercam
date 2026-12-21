@@ -71,17 +71,20 @@ into using "pipenv".
 
 Plotting is done with matplotlib. The interactive commands such as
 ``setaper``, ``rtplot`` and ``reduce`` need an interactive matplotlib
-backend; Qt is recommended (``pip install PyQt6``, or ``PyQt5`` /
-``PySide6``), although Tk (``TkAgg``) works too. Select the backend
-with the line ``backend: QtAgg`` in your matplotlibrc file (usually
-~/.config/matplotlib/matplotlibrc), or by setting the environment
-variable ``MPLBACKEND=QtAgg``. See the installation section of the
-documentation for more details.
-
-For faster plots in ``reduce`` and ``rtplot``, also install the optional
-Qt plot server::
+backend, ideally Qt. The simplest way to get it is to install hipercam
+with its ``qt`` extra::
 
   pip install ".[qt]" --user
+
+This adds PySide6, a Qt binding which matplotlib's Qt backend uses, and
+pyqtgraph, for a faster plot server that ``reduce`` and ``rtplot`` then
+use in place of matplotlib windows. Tk (``TkAgg``) works too, without the
+extra. Select the matplotlib backend with the line ``backend: QtAgg`` in
+your matplotlibrc file (usually ~/.config/matplotlib/matplotlibrc), or by
+setting the environment variable ``MPLBACKEND=QtAgg``. PGPLOT is not
+needed; it remains available as an option for ``reduce`` and ``rtplot``
+(see trm.pgplot below). See the installation section of the documentation
+for more details.
 
 Building from Source
 ====================
@@ -178,9 +181,9 @@ your O/S package manager.
 
   matplotlib :
          standard plotting package for Python. The interactive
-         commands also need an interactive backend, ideally Qt
-         (e.g. ``pip install PyQt6``), selected with ``backend: QtAgg``
-         in your matplotlibrc file.
+         commands also need an interactive backend, ideally Qt (the
+         ``qt`` extra's PySide6, or e.g. ``pip install PyQt6``),
+         selected with ``backend: QtAgg`` in your matplotlibrc file.
 
   numpy :
          Python's numerical data package. Highly likely you will have

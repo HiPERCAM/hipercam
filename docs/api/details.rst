@@ -14,6 +14,14 @@ bunch representing a CCD's-worth of them and then into a
 multiple-CCD's worth. Thus you will see this for windows, defects,
 apertures, fringe ampltude pairs etc.
 
+Plotting has two parts. :mod:`hipercam.plotting` is the plotting API that
+|reduce| and |rtplot| use: ``open_figure`` opens a window (or a file) with
+any of the backends, and draws with ``Figure``, ``ImagePanel``, ``XYPanel``
+and ``Series`` (see the section for developers in :doc:`../plotting`).
+:mod:`hipercam.plotting.mpl` holds the matplotlib functions that the other
+commands use, which you can use on your own matplotlib axes, e.g.
+``plot_ccd``, ``plot_ccd_apertures`` and ``plot_ccd_defects``.
+
 .. Note::
 
    There is much more to be added here. TBD.

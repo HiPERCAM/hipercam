@@ -63,9 +63,12 @@ Qt plot server for |reduce| and |rtplot| (see :ref:`plotting`). The
 interactive commands (e.g. |setaper|, |rtplot|, |hplot| and |reduce|) need
 an interactive matplotlib backend:
 
-* **Qt** (``QtAgg``) is recommended. It needs one of the Qt Python bindings,
-  e.g. ``pip install PyQt6`` (``PyQt5``, ``PySide6`` or ``PySide2`` also
-  work), or a package from your system's package manager.
+* **Qt** (``QtAgg``) is recommended. It needs one of the Qt Python bindings.
+  Installing |hiper| with its ``qt`` extra (``pip install "hipercam[qt]"``)
+  gives you one, PySide6, along with the faster Qt plot server for |reduce|
+  and |rtplot|. Otherwise install a binding yourself, e.g. ``pip install
+  PyQt6`` (``PyQt5``, ``PySide6`` or ``PySide2`` also work), or a package
+  from your system's package manager.
 * **Tk** (``TkAgg``) works too, and is often the default as it comes with
   most Python installations.
 * Other backends, such as the native macOS one (``macosx``), should work,
@@ -81,10 +84,10 @@ probably using a non-interactive backend. Choose one with the line
 
 Commands that display an image (e.g. |setaper|, |rtplot| or |reduce|),
 remember the size and position of their windows from one run to the next,
-unless you set the hidden parameter ``memory=no``. Windows drawn by the plot
-server (|rtplot|, |reduce|) remember both. With matplotlib, the size is
-remembered with any backend, but the position only with Qt, Tk and wx; with
-PGPLOT, nothing is remembered.
+unless you set the hidden parameter ``memory=no``. With matplotlib, the size
+is remembered with any backend, but the position only with Qt, Tk and wx.
+For |reduce| and |rtplot|, which can also use the Qt plot server or PGPLOT,
+see :ref:`window_memory`.
 
 Commands that make a single summary plot (e.g. |hist|, |makebias|, |pbands|)
 display it by default. To save it to a file instead, set the hidden parameter

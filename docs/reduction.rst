@@ -307,7 +307,7 @@ objects that can confuse the re-positioning code.  See the sections on
 :ref:`linked apertures <linked_apertures>` and :ref:`aperture
 positioning <aperture_positioning>` for more details.
 
-.. _reduce_files
+.. _reduce_files:
 
 Reduction files
 ===============

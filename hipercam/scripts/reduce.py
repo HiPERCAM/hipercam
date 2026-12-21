@@ -155,7 +155,10 @@ def reduce(args=None):
            it makes sense to lose the earlier points (without affecting the
            saving to disk). This parameter also gives operation similar to that
            of "max_xrange" parameter in the ULTRACAM pipeline whereby just
-           the last few minutes are shown.
+           the last few minutes are shown: the light curve plot shows tkeep
+           minutes (or the reduce file's xrange if that is smaller), jumping
+           forward a tenth of that when the latest point reaches its
+           right-hand edge.
 
         lcplot : bool
            flag to indicate you want to plot the light curve. Saves time not
