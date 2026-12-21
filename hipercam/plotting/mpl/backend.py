@@ -626,19 +626,26 @@ class MplSeries(Series):
         self._ndrawn = len(d)
 
 
+def check_file_type(plotfile):
+    """Raises ValueError unless matplotlib can write a file of plotfile's type,
+    given by its extension, so that programs can check a file name before
+    they start rather than when they write it."""
+    from matplotlib.backend_bases import FigureCanvasBase
+
+    from .. import file_type
+
+    types = FigureCanvasBase.get_supported_filetypes()
+    if file_type(plotfile) not in types:
+        raise ValueError(
+            f"the matplotlib plotting backend cannot write '{plotfile}': its"
+            f" file types are {', '.join(sorted(types))}"
+        )
+
+
 def open_mpl_figure(title, geometry, plotfile=None, default_size=None):
     """Factory for the 'matplotlib' backend (see hipercam.plotting): a
     pyplot window titled 'title', or a file of any type matplotlib can
     write."""
     if plotfile is not None:
-        from matplotlib.backend_bases import FigureCanvasBase
-
-        from .. import file_type
-
-        types = FigureCanvasBase.get_supported_filetypes()
-        if file_type(plotfile) not in types:
-            raise ValueError(
-                f"the matplotlib plotting backend cannot write '{plotfile}': its"
-                f" file types are {', '.join(sorted(types))}"
-            )
+        check_file_type(plotfile)
     return MplFigure(title, geometry, plotfile, default_size)

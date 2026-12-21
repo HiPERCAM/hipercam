@@ -13,6 +13,7 @@ from hipercam.cline import Cline
 from hipercam import plotting
 from hipercam.plotting import PanelSpec, Symbol, cmaps
 from hipercam.plotting.memory import remember, window_geometry
+from hipercam.plotting.mpl.backend import check_file_type
 from hipercam.utils import StopOnInterrupt
 from hipercam.instruments import available_instruments
 from hipercam.reduction import (
@@ -47,7 +48,7 @@ NaN = float("NaN")
 ################################################
 def reduce(args=None):
     """``reduce [source] rfile (run first last [twait tmax]| flist) trim
-    ([ncol nrow]) log lcplot [lcwidth lcheight lcxpos lcypos] implot
+    ([ncol nrow]) log lcplot [lcwidth lcheight lcxpos lcypos lcplotfile] implot
     [imwidth imheight imxpos imypos] psfplot [psfwidth psfheight psfxpos
     psfypos] [memory tupdate plotall] (ccd nx [cmap] msub xlo xhi ylo yhi
     iset (ilo ihi | plo phi))``
@@ -173,6 +174,16 @@ def reduce(args=None):
 
         lcypos : int [hidden]
            light curve plot Y position in screen pixels
+
+        lcplotfile : str [hidden, defaults to 'none']
+           file to save the light curve plot to when reduce ends, e.g.
+           'lc.pdf' ('none' not to), its type given by its extension: any
+           that matplotlib writes (png, pdf, svg, eps ...). It is drawn with
+           matplotlib, whichever backend draws the windows, and shows what
+           the light curve window shows at the end, however the run ends
+           (the last frame, ctrl-C or the image window closed). It is written
+           with lcplot=no too. Its size is lcwidth by lcheight, if set. Reset
+           to 'none' each time, so that a later run doesn't overwrite it.
 
         implot : bool
            flag to indicate you want to plot images.
@@ -306,6 +317,7 @@ def reduce(args=None):
         cl.register("lcheight", Cline.LOCAL, Cline.HIDE)
         cl.register("lcxpos", Cline.LOCAL, Cline.HIDE)
         cl.register("lcypos", Cline.LOCAL, Cline.HIDE)
+        cl.register("lcplotfile", Cline.LOCAL, Cline.HIDE)
         cl.register("implot", Cline.LOCAL, Cline.PROMPT)
         cl.register("imwidth", Cline.LOCAL, Cline.HIDE)
         cl.register("imheight", Cline.LOCAL, Cline.HIDE)
@@ -419,6 +431,17 @@ def reduce(args=None):
         )
         lcxpos = cl.get_value("lcxpos", "light curve plot X position [screen pixels]", 0)
         lcypos = cl.get_value("lcypos", "light curve plot Y position [screen pixels]", 0)
+        cl.set_default("lcplotfile", "none")
+        lcplotfile = cl.get_value(
+            "lcplotfile", "file to save the light curve plot to ['none' not to]",
+            "none", ignore="none",
+        )
+        if lcplotfile is not None:
+            # report a type matplotlib can't write now, not at the end
+            try:
+                check_file_type(lcplotfile)
+            except ValueError as err:
+                raise hcam.HipercamError(str(err))
 
         implot = cl.get_value("implot", "do you want to plot images?", True)
         imwidth = cl.get_value(
@@ -574,6 +597,7 @@ def reduce(args=None):
         },
         plotall=plotall,
         memory=(command, args) if memory else None,
+        lcplotfile=lcplotfile,
     )
 
     # a couple of initialisations
@@ -891,12 +915,18 @@ class ReductionPlotter:
           (command, args) to store the windows' geometries as the command's
           defaults when the plots are closed, or the program ends (window
           memory, see :mod:`hipercam.plotting.memory`); None not to.
+
+       lcplotfile : str | None
+          file to save the light curves to when the plots are closed, drawn
+          with matplotlib from the buffers of points, so whichever backend
+          draws the windows, and with lcplot False too
     """
 
     def __init__(
         self, rfile, ccds, nx, region, implot=True, lcplot=True, psfplot=False,
         msub=False, iset="p", ilim=None, tkeep=0.0, backend=None, cmap=None,
         geometries=None, plotall=False, plotfiles=None, memory=None,
+        lcplotfile=None,
     ):
         self.rfile = rfile
         self.ccds = ccds
@@ -913,6 +943,7 @@ class ReductionPlotter:
         # the on-screen windows by parameter prefix, for window memory
         self.windows = {}
         self.memory = memory
+        self.lcplotfile = lcplotfile
         self.imfig = self.psffig = self.lcfig = None
 
         if implot:
@@ -927,8 +958,10 @@ class ReductionPlotter:
                 ["CCD {:s}".format(cnam) for cnam in ccds], nx, region, cmap
             )
 
-        if lcplot:
-            self._setup_lightcurves(backend)
+        # the light curves are followed for the window, the file or both
+        self.lightcurves = lcplot or lcplotfile is not None
+        if self.lightcurves:
+            self._setup_lightcurves(lcplot, backend)
 
         if memory is not None:
             # also if the program is stopped (Ctrl-C); registered after the
@@ -944,9 +977,10 @@ class ReductionPlotter:
             self.windows[key] = fig
         return fig
 
-    def _setup_lightcurves(self, backend):
+    def _setup_lightcurves(self, window, backend):
+        """Sets up the light curve panels' limits and buffers of points,
+        and opens the window if 'window'."""
         rf = self.rfile
-        self.lcfig = self._open("lc", "reduce: light curves", backend)
 
         # Panels from the top down. The light curve panel is always present,
         # with unit height; the others are optional.
@@ -975,34 +1009,58 @@ class ReductionPlotter:
             keys.append("seeing")
             specs.append(PanelSpec('FWHM (")', 0, x2, 0, ssect["ymax"], ssect["height"]))
 
-        panels = self.lcfig.xy_panels(specs, "Time [mins]")
-        self.panels = dict(zip(keys, panels))
+        self.specs = dict(zip(keys, specs))
 
-        # current limits [x1, x2, y1, y2] of each panel, and those last sent
-        # to the plot
+        # current limits [x1, x2, y1, y2] of each panel
         self.limits = {k: [s.x1, s.x2, s.y1, s.y2] for k, s in zip(keys, specs)}
-        self._sent = {k: list(v) for k, v in self.limits.items()}
 
-        # data buffers, each paired with its plot series
-        def pairs(key, buffers):
-            return [(buf, self.panels[key].series(buf.dcol, buf.ecol)) for buf in buffers]
-
+        # buffers of points by panel, one per series
         self.buffers = {
-            "light": pairs(
-                "light", [LightCurve(cfg, sect["linear"]) for cfg in sect["plot"]]
-            )
+            "light": [LightCurve(cfg, sect["linear"]) for cfg in sect["plot"]]
         }
         if rf.position:
-            self.buffers["x"] = pairs("x", [Xposition(cfg) for cfg in psect["plot"]])
-            self.buffers["y"] = pairs("y", [Yposition(cfg) for cfg in psect["plot"]])
+            self.buffers["x"] = [Xposition(cfg) for cfg in psect["plot"]]
+            self.buffers["y"] = [Yposition(cfg) for cfg in psect["plot"]]
         if rf.transmission:
-            self.buffers["trans"] = pairs(
-                "trans", [Transmission(cfg) for cfg in tsect["plot"]]
-            )
+            self.buffers["trans"] = [Transmission(cfg) for cfg in tsect["plot"]]
         if rf.seeing:
-            self.buffers["seeing"] = pairs(
-                "seeing", [Seeing(cfg, rf["general"]["scale"]) for cfg in ssect["plot"]]
-            )
+            self.buffers["seeing"] = [
+                Seeing(cfg, rf["general"]["scale"]) for cfg in ssect["plot"]
+            ]
+
+        if window:
+            self.lcfig = self._open("lc", "reduce: light curves", backend)
+            self.panels, self.series = self._draw_lightcurves(self.lcfig)
+            # the limits last sent to the window
+            self._sent = {k: list(v) for k, v in self.limits.items()}
+
+    def _draw_lightcurves(self, fig):
+        """Draws the light curve panels in fig, with their current limits
+        and all the points in the buffers. Returns the panels and their
+        series, keyed like the buffers."""
+        panels = dict(
+            zip(self.specs, fig.xy_panels(list(self.specs.values()), "Time [mins]"))
+        )
+        series = {}
+        for key, panel in panels.items():
+            panel.set_limits(*self.limits[key])
+            series[key] = [panel.series(buf.dcol, buf.ecol) for buf in self.buffers[key]]
+            for buf, ser in zip(self.buffers[key], series[key]):
+                buf.send_all(ser)
+        return panels, series
+
+    def save_lightcurves(self):
+        """Writes the light curves to lcplotfile, if set, drawn with
+        matplotlib from the buffers of points."""
+        if self.lcplotfile is None:
+            return
+        fig = plotting.open_figure(
+            "reduce: light curves", self.geometries.get("lc"), self.lcplotfile,
+            backend="matplotlib",
+        )
+        self._draw_lightcurves(fig)
+        fig.close()
+        print(f"light curves saved to {self.lcplotfile}")
 
     def update(self, results, pccd=None):
         """Updates the plots with a new set of results.
@@ -1023,7 +1081,7 @@ class ReductionPlotter:
             self._plot_images(results, pccd)
         if self.psfplot and self.psffig.is_open:
             self._plot_psf(results, pccd)
-        if self.lcplot and self.lcfig.is_open:
+        if self.lightcurves:
             self._plot_lightcurves(results)
 
     @property
@@ -1052,11 +1110,12 @@ class ReductionPlotter:
 
     def close(self):
         """Closes all plots, storing the windows' geometries first if
-        asked to."""
+        asked to, and saves the light curves if asked to."""
         self.remember()
         atexit.unregister(self.remember)
         for fig in self.figures:
             fig.close()
+        self.save_lightcurves()
 
     def _apertures(self, results, cnam):
         """The CcdAper for CCD cnam to plot, or None."""
@@ -1170,7 +1229,7 @@ class ReductionPlotter:
         lim = self.limits["light"]
         ymin, ymax = min(lim[2], lim[3]), max(lim[2], lim[3])
         fmin = fmax = None
-        for buf, series in self.buffers["light"]:
+        for buf in self.buffers["light"]:
             tmax, fmin, fmax = buf.add_point(results, tzero, tmax, fmin, fmax, skipbadt)
             buf.trim(tkeep)
 
@@ -1205,7 +1264,7 @@ class ReductionPlotter:
             for key, fixed in (("x", sect["x_fixed"]), ("y", sect["y_fixed"])):
                 lim = self.limits[key]
                 pmin = pmax = None
-                for buf, series in self.buffers[key]:
+                for buf in self.buffers[key]:
                     tmax, pmin, pmax = buf.add_point(
                         results, tzero, tmax, pmin, pmax, skipbadt
                     )
@@ -1222,7 +1281,7 @@ class ReductionPlotter:
         if rf.transmission:
             # rescale the transmission of any series that exceeds the plot
             lim = self.limits["trans"]
-            for buf, series in self.buffers["trans"]:
+            for buf in self.buffers["trans"]:
                 tmax, ftmax = buf.add_point(results, tzero, tmax, skipbadt)
                 if ftmax is not None and ftmax > lim[3]:
                     buf.fmax *= ftmax / 100
@@ -1234,7 +1293,7 @@ class ReductionPlotter:
             sect = rf["seeing"]
             lim = self.limits["seeing"]
             fmax = None
-            for buf, series in self.buffers["seeing"]:
+            for buf in self.buffers["seeing"]:
                 tmax, fmax = buf.add_point(results, tzero, tmax, fmax, skipbadt)
                 buf.trim(tkeep)
 
@@ -1257,14 +1316,17 @@ class ReductionPlotter:
             for lim in self.limits.values():
                 lim[0] = tstart
 
-        # send everything new to the plot
+        # send everything new to the window, unless closed by the user (the
+        # buffers are kept up all the same, for the file)
+        if self.lcfig is None or not self.lcfig.is_open:
+            return
         for key, panel in self.panels.items():
             lim = self.limits[key]
             if lim != self._sent[key]:
                 panel.set_limits(*lim)
                 self._sent[key] = list(lim)
 
-            for buf, series in self.buffers[key]:
+            for buf, series in zip(self.buffers[key], self.series[key]):
                 buf.send(series)
 
         self.lcfig.refresh()
@@ -1325,6 +1387,22 @@ class BaseBuffer:
             np.array(self.fe[n:]),
             np.array(self.symb[n:], dtype=np.int16),
         )
+
+    def all_points(self):
+        """Returns arrays (t, f, fe, symb) of all the points, as plotted."""
+        return (
+            np.array(self.t),
+            np.array(self.f),
+            np.array(self.fe),
+            np.array(self.symb, dtype=np.int16),
+        )
+
+    def send_all(self, series):
+        """Gives a new :class:`hipercam.plotting.Series` all the points, if
+        there are any. What 'send' has passed on to another series is left
+        alone."""
+        if len(self.t):
+            series.set_data(*self.all_points())
 
     def send(self, series):
         """Passes on any trimming and new points to a
@@ -1655,13 +1733,7 @@ class Transmission(BaseBuffer):
         """Sends points scaled to percentages of fmax; all of them if fmax has
         changed."""
         if self.rescaled:
-            scale = 100 / self.fmax
-            series.set_data(
-                np.array(self.t),
-                scale * np.array(self.f),
-                scale * np.array(self.fe),
-                np.array(self.symb, dtype=np.int16),
-            )
+            series.set_data(*self.all_points())
             self.nsent = len(self.t)
             self.tmin_trim = None
             self.rescaled = False
@@ -1673,6 +1745,15 @@ class Transmission(BaseBuffer):
             if len(t):
                 scale = 100 / self.fmax
                 series.append(t, scale * f, scale * fe, symb)
+
+    def all_points(self):
+        """Returns arrays (t, f, fe, symb) of all the points, scaled to
+        percentages of fmax."""
+        t, f, fe, symb = super().all_points()
+        if self.fmax is not None:
+            scale = 100 / self.fmax
+            f, fe = scale * f, scale * fe
+        return t, f, fe, symb
 
     def add_point(self, results, tzero, tmax, skipbadt):
         """

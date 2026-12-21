@@ -9,11 +9,12 @@ only runs each scenario.
 
 import importlib
 
+import numpy as np
 import pytest
 
 from hipercam import plotting
 from hipercam.tests.plotting import probes
-from hipercam.tests.plotting.data import SCENARIOS
+from hipercam.tests.plotting.data import SCENARIOS, reduce_plotter
 
 
 def have(module):
@@ -118,6 +119,66 @@ def test_reduce(backends, name):
         images = summary[1]["image"]
         assert [panel["title"] for panel in images] == ["CCD 1", "CCD 2"]
         assert all(panel["windows"] for panel in images)
+
+
+@pytest.mark.parametrize("name", ["reduce_flux", "reduce_tkeep"])
+def test_reduce_lcplotfile(backends, monkeypatch, name):
+    """reduce's light curve file (lcplotfile) is drawn with matplotlib from
+    its buffers of points when the plots close, and shows what the window
+    shows at the end: whichever backend draws the window, with no window,
+    and with the window closed halfway through."""
+    import os
+
+    saved = []
+    real = plotting.open_figure
+
+    def record(title, geometry=None, plotfile=None, backend=None, **kwargs):
+        fig = real(title, geometry, plotfile, backend, **kwargs)
+        if plotfile is not None:
+            saved.append(fig)
+        return fig
+
+    monkeypatch.setattr(plotting, "open_figure", record)
+
+    def run(backend, **kwargs):
+        """The summaries of the window (None if none) and of the file."""
+        plotter = reduce_plotter(name, backend, lcplotfile="lc.pdf", **kwargs)
+        window = None
+        if plotter.lcfig is not None:
+            window = backends[backend](plotter.lcfig)
+        assert not os.path.exists("lc.pdf")
+        plotter.close()
+        assert os.path.getsize("lc.pdf") > 1000
+        os.remove("lc.pdf")
+        if backend == "matplotlib" and plotter.lcfig is not None and "stop" not in kwargs:
+            # the points themselves (the summaries count those within the
+            # limits)
+            for wpanel, fpanel in zip(plotter.lcfig._xy_panels, saved[-1]._xy_panels):
+                for wseries, fseries in zip(wpanel._series, fpanel._series):
+                    for attr in ("t", "f", "fe", "symb"):
+                        np.testing.assert_allclose(
+                            getattr(fseries.data, attr), getattr(wseries.data, attr)
+                        )
+        return window, probes.mpl_summary(saved[-1])
+
+    expected, file = run("matplotlib")
+    probes.assert_same(file, expected, "file")
+    for backend in backends:
+        window, file = run(backend)
+        probes.assert_same(file, expected, f"{backend}: file")
+        if window is not None:
+            probes.assert_same(window, expected, f"{backend}: window")
+
+    # no window
+    window, file = run("matplotlib", lcplot=False)
+    assert window is None
+    probes.assert_same(file, expected, "file without a window")
+
+    # the window closed by the user halfway through: the file still has
+    # every point
+    window, file = run("matplotlib", stop=lambda plotter: plotter.lcfig._on_close(None))
+    assert window["xy"][0]["limits"][1] < expected["xy"][0]["limits"][1]
+    probes.assert_same(file, expected, "file after the window closed")
 
 
 @pytest.mark.parametrize("backend", ["pyqtgraph", "matplotlib", "pgplot"])

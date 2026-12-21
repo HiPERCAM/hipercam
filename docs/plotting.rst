@@ -38,6 +38,23 @@ Window                      Contents
 The plot width and height parameters of the commands are in inches; leave them
 at 0 to let the program choose.
 
+Saving the light curves
+-----------------------
+
+|reduce| can save its light curves to a file when it ends, with the hidden
+parameter ``lcplotfile`` (e.g. ``lcplotfile=lc.pdf``). The type of file is
+given by its extension: any that matplotlib writes, such as PNG, PDF, SVG or
+EPS. The file is drawn with matplotlib whichever backend draws the windows,
+and shows what the light curve window shows at the end, however the run ends
+(at the last frame, with ctrl-C, or when the image window is closed). It is
+written with ``lcplot=no`` too, for runs without windows. It takes the size of
+the light curve window (``lcwidth`` and ``lcheight``) if that is set.
+``lcplotfile`` goes back to ``none`` after each run, so that a later run does
+not overwrite the file.
+
+The other plots cannot be saved this way: the last image means little on its
+own, and |grab| and |hplot| cover saving an image.
+
 matplotlib windows
 ==================
 

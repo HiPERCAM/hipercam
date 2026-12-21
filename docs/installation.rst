@@ -90,7 +90,8 @@ Commands that make a single summary plot (e.g. |hist|, |makebias|, |pbands|)
 display it by default. To save it to a file instead, set the hidden parameter
 ``plotfile`` (e.g. ``plotfile=plot.png``), with ``dpi``, ``width`` and
 ``height`` to control the resolution and size. This works without any
-display, e.g. on a remote machine.
+display, e.g. on a remote machine. |reduce| saves its light curves with the
+hidden parameter ``lcplotfile`` (see :ref:`plotting`).
 
 
 Environment variables associated with |hiper|

@@ -480,7 +480,7 @@ def test_reduce_time_axis():
     for lim in p.limits.values():
         assert lim[:2] == [15.0, 20.0]
     # buffers were trimmed to the last 5 minutes (+1 for hysteresis)
-    buf = p.buffers["light"][0][0]
+    buf = p.buffers["light"][0]
     assert buf.t[-1] - buf.t[0] < 6.0
 
 
@@ -488,7 +488,7 @@ def test_reduce_magnitudes_inverted():
     p = run_plotter(0.0)
     y1, y2 = p.limits["light"][2:]
     assert y1 > y2
-    fs = np.concatenate([np.array(b.f) for b, s in p.buffers["light"]])
+    fs = np.concatenate([np.array(b.f) for b in p.buffers["light"]])
     assert y2 <= fs.min() and fs.max() <= y1
 
 
@@ -501,13 +501,13 @@ def test_reduce_flux():
 
 def test_reduce_everything_sent():
     p = run_plotter(0.0, ngroup=3)
-    for pairs in p.buffers.values():
-        for buf, series in pairs:
+    for buffers in p.buffers.values():
+        for buf in buffers:
             assert buf.nsent == len(buf.t)
             assert not getattr(buf, "rescaled", False)
     # transmission drops by 30% after 70% of the run, so its normalisation
     # will have been increased at the start
-    assert all(100 * b.f[0] / b.fmax <= 110 for b, s in p.buffers["trans"])
+    assert all(100 * b.f[0] / b.fmax <= 110 for b in p.buffers["trans"])
 
 
 def test_reduce_geometries(monkeypatch):
@@ -532,8 +532,8 @@ def test_reduce_geometries(monkeypatch):
 
 
 def test_reduce_closed_windows(monkeypatch):
-    # closed windows are no longer drawn in; a closed image window stops
-    # reduce
+    # closed windows are no longer drawn in, though the light curves are
+    # still followed, for lcplotfile; a closed image window stops reduce
     from hipercam.plotting.backends.null import NullFigure
     from hipercam.scripts.reduce import ReductionPlotter
 
@@ -541,14 +541,15 @@ def test_reduce_closed_windows(monkeypatch):
         pdat.make_rfile(), ["1", "2"], 2, (0.5, 512.5, 0.5, 384.5), backend="null"
     )
     assert not plotter.images_closed
-    images, lightcurves = mock.Mock(), mock.Mock()
+    images = mock.Mock()
     monkeypatch.setattr(NullFigure, "is_open", property(lambda self: False))
     monkeypatch.setattr(plotter, "_plot_images", images)
-    monkeypatch.setattr(plotter, "_plot_lightcurves", lightcurves)
     assert plotter.images_closed
-    plotter.update([], None)
+    for results in pdat.make_results(20):
+        plotter.update(results, None)
     images.assert_not_called()
-    lightcurves.assert_not_called()
+    buffers = [buf for bufs in plotter.buffers.values() for buf in bufs]
+    assert all(len(buf.t) > 0 and buf.nsent == 0 for buf in buffers)
 
 
 def mock_image_panels(plotter):

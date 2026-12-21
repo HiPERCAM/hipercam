@@ -304,23 +304,48 @@ def scenario_lightcurves(backend, plotfile=None):
     return [fig]
 
 
-def _reduce(backend, plotfile, nframes, ngroup, tkeep, implot, **kwargs):
-    import os
+#: reduce's plotting scenarios: (nframes, ngroup, tkeep, implot, make_rfile
+#: arguments)
+REDUCE = {
+    "reduce_mag": (400, 1, 0.0, True, dict(linear=False)),
+    "reduce_flux": (400, 4, 0.0, False, dict(
+        linear=True, position=False, transmission=False, seeing=False
+    )),
+    "reduce_tkeep": (400, 1, 5.0, False, dict(linear=False)),
+}
+
+
+def reduce_plotter(name, backend, lcplot=True, lcplotfile=None, plotfiles=None,
+                   stop=None):
+    """Runs reduce's plotting (ReductionPlotter) through the scenario 'name'
+    of REDUCE. 'stop' is called with the plotter halfway through. Returns
+    the plotter."""
     from hipercam.scripts.reduce import ReductionPlotter
+
+    nframes, ngroup, tkeep, implot, kwargs = REDUCE[name]
+    plotter = ReductionPlotter(
+        make_rfile(**kwargs), ["1", "2"], 2, (0.5, 512.5, 0.5, 384.5), implot=implot,
+        lcplot=lcplot, psfplot=False, msub=False, iset="p", ilim=(5.0, 99.5),
+        tkeep=tkeep, backend=backend, plotfiles=plotfiles, lcplotfile=lcplotfile,
+    )
+    mccd = make_mccd()
+    groups = make_results(nframes, ngroup)
+    for n, results in enumerate(groups):
+        if stop is not None and n == len(groups) // 2:
+            stop(plotter)
+        plotter.update(results, mccd.copy())
+    return plotter
+
+
+def _reduce(name, backend, plotfile):
+    import os
 
     plotfiles = None
     if plotfile is not None:
         stem, ext = os.path.splitext(plotfile)
         plotfiles = dict(lc=plotfile, im=f"{stem}_image{ext}")
-    plotter = ReductionPlotter(
-        make_rfile(**kwargs), ["1", "2"], 2, (0.5, 512.5, 0.5, 384.5), implot=implot,
-        lcplot=True, psfplot=False, msub=False, iset="p", ilim=(5.0, 99.5),
-        tkeep=tkeep, backend=backend, plotfiles=plotfiles,
-    )
-    mccd = make_mccd()
-    for results in make_results(nframes, ngroup):
-        plotter.update(results, mccd.copy())
-    figs = [plotter.lcfig] + ([plotter.imfig] if implot else [])
+    plotter = reduce_plotter(name, backend, plotfiles=plotfiles)
+    figs = [plotter.lcfig] + ([plotter.imfig] if plotter.implot else [])
     for fig in figs:
         fig.refresh()
     return figs
@@ -328,18 +353,17 @@ def _reduce(backend, plotfile, nframes, ngroup, tkeep, implot, **kwargs):
 
 def scenario_reduce_mag(backend, plotfile=None):
     """reduce's light curves in magnitudes, and its images."""
-    return _reduce(backend, plotfile, 400, 1, 0.0, True, linear=False)
+    return _reduce("reduce_mag", backend, plotfile)
 
 
 def scenario_reduce_flux(backend, plotfile=None):
     """reduce's light curves in flux, in groups of 4 frames."""
-    return _reduce(backend, plotfile, 400, 4, 0.0, False, linear=True, position=False,
-                   transmission=False, seeing=False)
+    return _reduce("reduce_flux", backend, plotfile)
 
 
 def scenario_reduce_tkeep(backend, plotfile=None):
     """reduce's light curves, keeping the last 5 minutes."""
-    return _reduce(backend, plotfile, 400, 1, 5.0, False, linear=False)
+    return _reduce("reduce_tkeep", backend, plotfile)
 
 
 SCENARIOS = {
