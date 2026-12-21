@@ -21,10 +21,11 @@ else by the environment variable ``HIPERCAM_PLOT_BACKEND``:
 ``null``        draws nothing, for tests
 ==============  =============================================================
 
-With ``auto``, files of other types than png and svg are drawn with
-matplotlib. ``qt``, ``mpl`` and ``pgp`` are short for ``pyqtgraph``,
-``matplotlib`` and ``pgplot``. ``auto`` also falls back to matplotlib, with a
-warning, if the pyqtgraph backend is installed but fails to load.
+With ``auto``, every file is drawn with matplotlib; the other backends
+write files of their own types when asked for by name. ``qt``, ``mpl`` and
+``pgp`` are short for ``pyqtgraph``, ``matplotlib`` and ``pgplot``. ``auto``
+also falls back to matplotlib, with a warning, if the pyqtgraph backend is
+installed but fails to load.
 
 Backends are imported only when first used, so importing this package does
 not require PGPLOT or Qt.
@@ -94,9 +95,8 @@ _ALIASES = {"qt": "pyqtgraph", "mpl": "matplotlib", "pgp": "pgplot"}
 DEFAULT_BACKEND = "pyqtgraph"
 FALLBACK_BACKEND = "matplotlib"
 
-#: file types that 'auto' draws with DEFAULT_BACKEND; others go to
-#: FALLBACK_BACKEND
-DEFAULT_FILE_TYPES = ("png", "svg")
+#: the backend that 'auto' draws every file with
+FILE_BACKEND = "matplotlib"
 
 #: what a backend needs installed, checked before it is loaded, as groups of
 #: modules of which one will do. The pyqtgraph backend imports Qt only in the
@@ -167,7 +167,9 @@ def open_figure(title, geometry=None, plotfile=None, backend=None, default_size=
 
       plotfile : str | None
           file to write instead of showing a window, its type given by its
-          extension (e.g. 'plot.png')
+          extension (e.g. 'plot.png'). With 'auto', any type matplotlib can
+          write, as files are drawn with matplotlib; the other backends
+          write their own types.
 
       backend : str | None
           'auto', 'pyqtgraph' (or 'qt'), 'matplotlib' (or 'mpl'), 'pgplot'
@@ -192,13 +194,12 @@ def open_figure(title, geometry=None, plotfile=None, backend=None, default_size=
         raise ValueError(
             f"unknown plotting backend '{name}'; use one of auto, {', '.join(names)}"
         )
-    ftype = None if plotfile is None else file_type(plotfile)
+    if plotfile is not None:
+        file_type(plotfile)
     auto = name == "auto"
     if auto:
-        name = (
-            DEFAULT_BACKEND if ftype is None or ftype in DEFAULT_FILE_TYPES
-            else FALLBACK_BACKEND
-        )
+        # windows with Qt if installed; every file with matplotlib
+        name = DEFAULT_BACKEND if plotfile is None else FILE_BACKEND
     try:
         factory = _load_backend(name)
     except ImportError as err:

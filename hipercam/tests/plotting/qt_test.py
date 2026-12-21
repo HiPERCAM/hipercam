@@ -128,7 +128,7 @@ def test_png(workdir):
 
 @needs_qt
 def test_svg(workdir):
-    fig = plotting.open_figure("test", (6, 4), "lc.svg")
+    fig = plotting.open_figure("test", (6, 4), "lc.svg", backend="pyqtgraph")
     (panel,) = fig.xy_panels([PanelSpec("Flux", 0, 10, 0, 1)], "Time")
     panel.series("red", "green").append(
         np.arange(10.0), np.linspace(0, 1, 10), 0.05, Symbol.FILLED_CIRCLE

@@ -177,9 +177,11 @@ def test_file_type():
     # an unknown file type is an error when the figure is opened
     with pytest.raises(ValueError, match="cannot write"):
         open_mpl("t", plotfile="plot.xyz")
-    # auto sends the file types the Qt backend cannot write to matplotlib
-    fig = plotting.open_figure("t", plotfile="plot.pdf", backend="auto")
-    assert isinstance(fig, mplb.MplFigure)
+    # auto sends every file to matplotlib, including types the Qt backend
+    # can write
+    for plotfile in ("plot.pdf", "plot.png"):
+        fig = plotting.open_figure("t", plotfile=plotfile, backend="auto")
+        assert isinstance(fig, mplb.MplFigure)
 
 
 def test_without_windows(workdir):

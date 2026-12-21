@@ -215,10 +215,11 @@ range, so neither undoes zooming by the user in the other axis.
 ``open_figure`` takes the window's title, which identifies it, and optionally
 its size in inches; ``default_size`` gives new windows a shape that suits
 their plots when no size is given. ``plotfile="lc.png"`` writes the plot to a
-file when the figure is closed instead of showing a window: PNG or SVG with
-pyqtgraph, any type matplotlib can write (PNG, PDF, SVG, PostScript ...) with
-matplotlib, which ``auto`` uses for types other than PNG and SVG, and PNG or
-PostScript (``.ps``) with PGPLOT. ``backend`` overrides
+file when the figure is closed instead of showing a window. With ``auto``,
+as the commands use it, files are drawn with matplotlib, of any type it can
+write (PNG, PDF, SVG, PostScript ...). Backends asked for by name write their
+own types: PNG or SVG with pyqtgraph, and PNG or PostScript (``.ps``) with
+PGPLOT, which new backends can follow. ``backend`` overrides
 ``HIPERCAM_PLOT_BACKEND``.
 
 Overlays are lists of simple primitives (``hipercam.plotting.primitives``).

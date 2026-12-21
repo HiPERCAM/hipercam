@@ -80,11 +80,19 @@ def test_file_type():
 def test_backend_auto(opened):
     plotting.open_figure("t")
     assert opened[-1][0] == plotting.DEFAULT_BACKEND
-    plotting.open_figure("t", plotfile="p.svg")
-    assert opened[-1][0] == plotting.DEFAULT_BACKEND
-    # file types the default backend cannot write
-    plotting.open_figure("t", plotfile="p.ps")
-    assert opened[-1][0] == plotting.FALLBACK_BACKEND
+    # auto draws every file with matplotlib, including the types the default
+    # backend can write
+    for plotfile in ("p.png", "p.svg", "p.pdf"):
+        plotting.open_figure("t", plotfile=plotfile)
+        assert opened[-1][0] == plotting.FILE_BACKEND == "matplotlib"
+        assert opened[-1][3] == plotfile
+
+
+@pytest.mark.parametrize("backend", ["pyqtgraph", "pgplot", "null"])
+def test_files_by_name(opened, backend):
+    # a backend asked for by name draws the file itself
+    plotting.open_figure("t", plotfile="p.png", backend=backend)
+    assert opened[-1][0] == backend
 
 
 def test_backend_choice(opened, monkeypatch):
@@ -145,10 +153,7 @@ def test_backend_fallback(opened, monkeypatch, error):
         warnings.simplefilter("always")
         plotting.open_figure("t")
         assert opened[-1][0] == plotting.FALLBACK_BACKEND
-        # files too, of the default backend's types
-        plotting.open_figure("t", plotfile="p.svg")
-        assert opened[-1][0] == plotting.FALLBACK_BACKEND
-    assert len(caught) == (0 if error is plotting.BackendNotInstalled else 2)
+    assert len(caught) == (0 if error is plotting.BackendNotInstalled else 1)
     # no fallback if the backend was asked for explicitly
     with pytest.raises(error):
         plotting.open_figure("t", backend=plotting.DEFAULT_BACKEND)
